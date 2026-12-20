@@ -1,77 +1,77 @@
 # Shazydoc — Security Baseline & DoD Checklist
 
-**Status Dokumen:** Aktif (Wajib Lulus Sebelum Rilis)
-**Berlaku Untuk:** Frontend (Vanilla JS + CodeMirror 6), Backend (Golang + PostgreSQL), CLI, dan Dual MCP Server.
+**Document status:** Active (must pass before release)
+**Applies to:** Frontend (Vanilla JS + CodeMirror 6), Backend (Go + PostgreSQL), CLI, and the Dual MCP Server.
 
-Dokumen ini menjadi acuan wajib bagi *coding agent* maupun *reviewer* manusia. Karena **Auth, RBAC, dan Pricing (QRIS)** sudah ditarik ke **Phase 1**, seluruh kontrol keamanan di Bagian 1 wajib selesai **sebelum Phase 1 rilis publik** (milestone M6). M1 (MVP local-first) cukup lulus Bagian 1A karena belum ada akun maupun pembayaran.
+This document is the required reference for *coding agents* and human *reviewers*. Because **Auth, RBAC, and Pricing (QRIS)** moved into **Phase 1**, every security control in Section 1 must be done **before Phase 1's public release** (milestone M6). M1 (the local-first MVP) only needs to pass Section 1A, since it has no accounts or payments yet.
 
 ---
 
-## 1. Security Phase 1 — UI, Base Functional, RBAC & Pricing
+## 1. Phase 1 Security — UI, Base Functionality, RBAC & Pricing
 
-### A. Frontend, Rendering Markdown & Browser Hardening
-* **Anti-XSS Ketat:** Seluruh hasil render Markdown, preview catatan, metadata YAML frontmatter, *Public Share Link* (`/p/<slug>`), dan hasil *Export `.html`* wajib disanitasi dengan *allowlist* ketat. Blokir `<script>`, inline event handler (`onclick`, `onerror`, dll.), serta skema URI `javascript:` dan `data:` berbahaya. Larang penyisipan string user langsung ke DOM mentah (`innerHTML`); gunakan *text node* atau sanitizer terverifikasi.
-* **Safe Parser & Anti-ReDoS:** Parser YAML frontmatter, `#nested/tag`, dan blok `<!-- role:... -->` (di JS maupun Go) wajib memakai mode aman tanpa eksekusi tipe kustom, membatasi kedalaman/ukuran input, serta diuji terhadap *YAML anchor bomb* dan input panjang ekstrem.
-* **Security Headers & CSP:** Terapkan header berikut pada server produksi:
-  * `Content-Security-Policy` ketat: `script-src 'self'` tanpa `unsafe-inline`/`unsafe-eval`. CodeMirror menyisipkan `<style>`, jadi `style-src` memakai nonce acak per respons (bukan `unsafe-inline`). Mermaid dirender di iframe same-origin `/mermaid-frame.html` yang punya CSP sendiri (satu-satunya tempat `style-src 'unsafe-inline'`, tetap tanpa skrip inline), `securityLevel: 'strict'`, SVG disanitasi lalu ditampilkan sebagai `<img>`.
+### A. Frontend, Markdown Rendering & Browser Hardening
+* **Strict Anti-XSS:** All rendered Markdown, note previews, YAML frontmatter metadata, *Public Share Links* (`/p/<slug>`), and *`.html` exports* must be sanitized with a strict *allowlist*. Block `<script>`, inline event handlers (`onclick`, `onerror`, etc.), and dangerous `javascript:` and `data:` URI schemes. Never insert user strings straight into the raw DOM (`innerHTML`); use *text nodes* or a vetted sanitizer.
+* **Safe Parsers & Anti-ReDoS:** The YAML frontmatter, `#nested/tag`, and `<!-- role:... -->` block parsers (in JS and Go) must run in safe mode with no custom type execution, limit input depth/size, and be tested against *YAML anchor bombs* and extremely long input.
+* **Security Headers & CSP:** Send these headers from the production server:
+  * A strict `Content-Security-Policy`: `script-src 'self'` with no `unsafe-inline`/`unsafe-eval`. CodeMirror injects a `<style>`, so `style-src` uses a random per-response nonce (not `unsafe-inline`). Mermaid renders in the same-origin iframe `/mermaid-frame.html`, which has its own CSP (the only place with `style-src 'unsafe-inline'`, still no inline scripts), `securityLevel: 'strict'`, and the SVG is sanitized and then shown as an `<img>`.
   * `X-Content-Type-Options: nosniff`
   * `Strict-Transport-Security` (HSTS)
-  * `Referrer-Policy: no-referrer` atau `strict-origin-when-cross-origin`
-  * Halaman publik `/p/<slug>` tidak boleh mengeksekusi konten user yang bisa mencuri cookie sesi pengguna login.
-* **Supply Chain:** Kunci versi paket *CodeMirror 6* dan dependensi Go (`go.sum`, lockfile), jalankan audit kerentanan di CI, dan hindari CDN pihak ketiga tanpa verifikasi integritas (SRI).
+  * `Referrer-Policy: no-referrer` or `strict-origin-when-cross-origin`
+  * The public `/p/<slug>` page must not run user content that could steal a signed-in user's session cookie.
+* **Supply Chain:** Pin *CodeMirror 6* package versions and Go dependencies (`go.sum`, lockfile), run vulnerability audits in CI, and avoid third-party CDNs without integrity checks (SRI).
 
-### B. Autentikasi, Sesi & Batas Perangkat
+### B. Authentication, Sessions & Device Limits
 * **Magic Link & Google OAuth:**
-  * Token Magic Link wajib acak kriptografis (minimal 256-bit), *single-use*, kadaluwarsa 10–15 menit, dan **disimpan dalam bentuk hash** di database. Pasang *rate limit* per IP dan email untuk mencegah *email bombing* dan *account enumeration*.
-  * Google OAuth wajib memvalidasi parameter `state`, PKCE, dan klaim `id_token` (`iss`, `aud`, `exp`).
-* **Cookie Sesi & CSRF:** Gunakan cookie `HttpOnly`, `Secure`, `SameSite=Lax` (minimal). Rotasi ID sesi saat login atau saat role berubah. Terapkan proteksi CSRF pada seluruh endpoint mutasi (`POST`, `PUT`, `PATCH`, `DELETE`).
-* **Revocation Perangkat:** Saat user mencabut akses perangkat (maks. 3 perangkat aktif), menghapus anggota, atau mengubah role, sesi/token perangkat tersebut wajib langsung diinvalidasi di server—bukan sekadar menghapus token di browser klien.
+  * Magic Link tokens must be cryptographically random (at least 256-bit), *single-use*, expire in 10–15 minutes, and be **stored as a hash** in the database. Rate limit per IP and per email to prevent *email bombing* and *account enumeration*.
+  * Google OAuth must validate the `state` parameter, PKCE, and the `id_token` claims (`iss`, `aud`, `exp`).
+* **Session Cookies & CSRF:** Use `HttpOnly`, `Secure`, `SameSite=Lax` (at minimum) cookies. Rotate the session ID on sign-in and when the role changes. Apply CSRF protection to every mutating endpoint (`POST`, `PUT`, `PATCH`, `DELETE`).
+* **Device Revocation:** When a user revokes a device (max. 3 active devices), removes a member, or changes a role, that device's session/token must be invalidated on the server immediately, not just deleted from the client browser.
 
-### C. Otorisasi & RBAC Server-Side (Zero Trust ke Klien)
-* **Filter Wajib di Server:** Catatan `draft` dan blok terbatasi seperti `<!-- role:backend-only -->` **tidak boleh** dikirim oleh API Go ke browser `viewer/marketing` lalu disembunyikan dengan CSS/JS. Pemangkasan harus terjadi di server sebelum JSON dikirim.
-* **Anti-IDOR & Isolasi Workspace:** Setiap query PostgreSQL wajib memverifikasi kombinasi `(workspace_id, user_id, role)` di sisi server untuk CRUD catatan, pencarian, tag, ekspor, dan billing. Jangan pernah mempercayai `workspace_id` atau `role` yang dikirim klien.
-* **Pemisahan Tier Pricing di Server:** Untuk paket **Pro Individual Contributor** (1 user, tanpa RBAC), server wajib menolak endpoint undang anggota / mutasi role. Untuk **Pro Team**, server wajib membatasi maksimal **10 anggota aktif**.
-* **Audit Log RBAC:** Catat perubahan sensitif (undang/hapus anggota, ubah role, ubah visibilitas publik/privat, hapus permanen, cabut perangkat) dalam tabel log *append-only* tanpa menyimpan isi catatan.
+### C. Server-Side Authorization & RBAC (Zero Trust Toward the Client)
+* **Mandatory Server-Side Filtering:** `draft` notes and restricted blocks like `<!-- role:backend-only -->` **must not** be sent by the Go API to a `viewer/marketing` browser and then hidden with CSS/JS. Stripping must happen on the server before the JSON is sent.
+* **Anti-IDOR & Workspace Isolation:** Every PostgreSQL query must check the `(workspace_id, user_id, role)` combination on the server for note CRUD, search, tags, export, and billing. Never trust a `workspace_id` or `role` sent by the client.
+* **Server-Side Pricing Tiers:** For the **Pro Individual Contributor** plan (1 user, no RBAC), the server must reject member-invite / role-change endpoints. For **Pro Team**, the server must cap active members at **10**.
+* **RBAC Audit Log:** Record sensitive changes (invite/remove member, change role, change public/private visibility, permanent delete, revoke device) in an *append-only* log table without storing note content.
 
-### D. Pricing, Payment Webhook & Anti-Abuse
-* **Callback Pembayaran QRIS** (alur sama dengan `shaziadev-toolbox`):
-  * Callback `transaction.paid` dari qr-notifier wajib diverifikasi HMAC-SHA256 (`X-QRN-Signature` atas `timestamp + "." + body`, `X-QRN-Timestamp` maks. selisih 5 menit, perbandingan *constant-time*). Jalur notifikasi DANA mentah wajib Bearer token terpisah.
-  * Wajib mencocokkan nominal & mata uang terhadap harga paket di database server (abaikan harga dari klien).
-  * Wajib menerapkan **idempotency key** (`X-QRN-Delivery`, unik di database) agar callback berulang tidak memperpanjang masa aktif dua kali.
-* **Aktivasi Berbasis Server-State:** Status langganan hanya aktif dari callback `transaction.paid` yang lolos verifikasi di backend, bukan dari halaman *redirect* sukses browser. Saat langganan berakhir, mode baca & ekspor data tetap berjalan (*graceful downgrade*).
-* **Rate Limiting & Kuota Payload:** Pasang *rate limit* per IP dan akun pada endpoint login, sinkronisasi, ekspor, *report abuse*, dan `/p/<slug>`. Batasi ukuran maksimal per catatan dan kuota total workspace.
+### D. Pricing, Payment Webhooks & Anti-Abuse
+* **QRIS Payment Callback** (same flow as `shaziadev-toolbox`):
+  * The `transaction.paid` callback from qr-notifier must be verified with HMAC-SHA256 (`X-QRN-Signature` over `timestamp + "." + body`, `X-QRN-Timestamp` max. 5 minutes skew, *constant-time* comparison). The raw DANA notification path needs a separate Bearer token.
+  * The amount & currency must be matched against the plan price in the server database (ignore any price from the client).
+  * An **idempotency key** (`X-QRN-Delivery`, unique in the database) is required so repeated callbacks can't extend a subscription twice.
+* **Server-State Activation:** A subscription becomes active only from a `transaction.paid` callback that passed verification on the backend, never from the browser's success *redirect* page. When a subscription ends, read & export keep working (*graceful downgrade*).
+* **Rate Limiting & Payload Quotas:** Rate limit per IP and per account on the sign-in, sync, export, *report abuse*, and `/p/<slug>` endpoints. Cap the maximum size per note and the total workspace quota.
 
-### E. Infrastruktur, Backup & Privasi
-* **Backup Terenkripsi & Least Privilege:** Wajib HTTPS di semua jalur, enkripsi arsip backup PostgreSQL sebelum disimpan di luar VPS, uji *restore* berkala, dan pisahkan akun DB runtime aplikasi dari akun migrasi/admin.
-* **Secret Management & Error Hygiene:** Larang `.env` dan kredensial masuk repo (pasang *secret scanning*). Gunakan *allowlist* CORS spesifik dan sembunyikan *stack trace* / SQL error pada respons produksi.
-* **Kejujuran Privasi & Hak Data:** Nyatakan tegas bahwa mode Cloud **bukan E2E encrypted**, serta beri peringatan risiko perangkat bersama (*shared browser*) di mode lokal. Sediakan fitur ekspor seluruh data dan hapus akun permanen.
+### E. Infrastructure, Backups & Privacy
+* **Encrypted Backups & Least Privilege:** HTTPS on every path, encrypt PostgreSQL backup archives before storing them off the VPS, test *restores* regularly, and keep the application's runtime DB account separate from the migration/admin account.
+* **Secret Management & Error Hygiene:** No `.env` files or credentials in the repo (enable *secret scanning*). Use a specific CORS *allowlist* and hide *stack traces* / SQL errors in production responses.
+* **Honest Privacy & Data Rights:** State clearly that Cloud mode is **not E2E encrypted**, and warn about the risk of shared devices (*shared browser*) in local mode. Provide full data export and permanent account deletion.
 
 ---
 
-## 2. Security Phase 2 — AI Context, Role Lens Compiler, Dual MCP & Git Bridge
+## 2. Phase 2 Security — AI Context, Role Lens Compiler, Dual MCP & Git Bridge
 
-* **Automated Secret & PII Scanner sebelum `ai_safe`:** Tambahkan pemindai otomatis berbasis pola dan entropi pada jalur kompilasi *Context Pack*, *Read-Only Feed URL*, dan `propose_update`. Jika terdeteksi API key, token JWT, string koneksi DB, atau URL staging internal, tahan proses sampai manusia meninjau.
-* **Pertahanan *Indirect Prompt Injection*:**
-  * Bungkus output MCP dan *Context Pack* dengan pembatas tegas yang memisahkan instruksi sistem dari isi dokumen.
-  * Bersihkan komentar HTML asing saat kompilasi (izinkan hanya penanda blok role resmi).
-  * Pada *AI Review Queue*, tampilkan karakter Unicode tersembunyi (*zero-width* atau *bidi override*) di tampilan *diff* agar manusia tidak tertipu saat menekan *Verify*.
+* **Automated Secret & PII Scanner before `ai_safe`:** Add an automatic pattern- and entropy-based scanner to the *Context Pack*, *Read-Only Feed URL*, and `propose_update` paths. If it finds an API key, JWT token, DB connection string, or internal staging URL, hold the process until a human reviews it.
+* **Defense Against *Indirect Prompt Injection*:**
+  * Wrap MCP and *Context Pack* output in clear delimiters that separate system instructions from document content.
+  * Strip foreign HTML comments during compilation (allow only the official role block markers).
+  * In the *AI Review Queue*, show hidden Unicode characters (*zero-width* or *bidi override*) in the *diff* view so humans aren't fooled when pressing *Verify*.
 * **Scoped Role Tokens & Dual MCP:**
-  * Token MCP, CLI, dan *Feed URL* wajib terikat ke `(workspace_id, user_id, role, scope)`, disimpan dalam bentuk **hash**, ditampilkan sekali saat dibuat, punya masa berlaku, serta tombol **Rotate / Revoke** instan.
-  * Server wajib mengabaikan argumen `role` dari AI client dan selalu memaksa filter sesuai role yang tertanam pada token.
-  * Kunci keras di server: permintaan dengan `author_type: ai-agent` otomatis ditolak saat mencoba mengubah status `draft → verified`, menyalakan `ai_safe: true`, atau menghapus permanen. Batasi laju `propose_update` dan `flag_mismatch` per token.
-* **Anti-Path Traversal & Anti-SSRF:**
-  * CLI & MCP lokal wajib mengunci operasi file hanya di dalam direktori workspace yang diizinkan (tolak `../` dan *symlink* ke luar folder proyek).
-  * *GitHub One-Way Sync* wajib memverifikasi `X-Hub-Signature-256`, memakai izin minimal (`Contents: Read-only`), dan memblokir akses jaringan keluar ke IP lokal/metadata internal.
-* **Keamanan *Read-Only Context Feed URL*:** Kirim header `Cache-Control: no-store` dan `X-Robots-Tag: noindex`, catat log akses per token tanpa menyimpan isi dokumen, dan utamakan header `Authorization: Bearer`.
+  * MCP, CLI, and *Feed URL* tokens must be bound to `(workspace_id, user_id, role, scope)`, stored as a **hash**, shown once at creation, have an expiry, and come with instant **Rotate / Revoke** buttons.
+  * The server must ignore any `role` argument from the AI client and always force the filter for the role embedded in the token.
+  * Hard server-side lock: requests with `author_type: ai-agent` are automatically rejected when they try to change status `draft → verified`, turn on `ai_safe: true`, or delete permanently. Rate limit `propose_update` and `flag_mismatch` per token.
+* **Anti Path Traversal & Anti-SSRF:**
+  * The local CLI & MCP must lock file operations to the allowed workspace directory only (reject `../` and *symlinks* outside the project folder).
+  * *GitHub One-Way Sync* must verify `X-Hub-Signature-256`, use minimal permissions (`Contents: Read-only`), and block outbound network access to local IPs/internal metadata.
+* ***Read-Only Context Feed URL* Security:** Send `Cache-Control: no-store` and `X-Robots-Tag: noindex` headers, log access per token without storing document content, and prefer the `Authorization: Bearer` header.
 
 ---
 
-## 3. Security Gate Checklist (Wajib Lulus Sebelum Rilis)
+## 3. Security Gate Checklist (Must Pass Before Release)
 
-| Area | Gate Wajib Phase 1 | Gate Wajib Phase 2 |
+| Area | Phase 1 Required Gate | Phase 2 Required Gate |
 | :--- | :--- | :--- |
-| **Input & Web** | Sanitasi Markdown/HTML, CSP ketat, *safe* YAML/regex parser | Sanitasi komentar HTML asing & deteksi Unicode tersembunyi di *diff* |
-| **Auth & Akses** | Token auth ter-hash, CSRF, *device revoke*, RBAC & filter blok di server, batas 1 vs 10 user, anti-IDOR | *Scoped token* MCP/CLI ter-hash + rotasi, larang override parameter `role` oleh AI |
-| **Billing & Abuse** | Verifikasi signature + nominal + idempotency callback QRIS, *rate limit* | *Rate limit* `propose_update`/`flag_mismatch`, kuota *Feed URL*, `no-store` |
-| **Data & Rahasia** | HTTPS, backup DB terenkripsi + uji *restore*, *secret scanning* repo, hapus akun | *Automated secret/PII scanner* sebelum `ai_safe`/Context Pack/MCP |
-| **Integrasi & Audit** | Audit log RBAC *append-only*, *error hygiene*, disclosure non-E2E | Anti-path traversal (CLI/MCP lokal), webhook signature & *read-only* GitHub App, anti-SSRF |
+| **Input & Web** | Markdown/HTML sanitizing, strict CSP, *safe* YAML/regex parsers | Foreign HTML comment stripping & hidden Unicode detection in *diffs* |
+| **Auth & Access** | Hashed auth tokens, CSRF, *device revoke*, server-side RBAC & block filtering, 1 vs 10 user limit, anti-IDOR | Hashed *scoped* MCP/CLI tokens + rotation, AI can't override the `role` parameter |
+| **Billing & Abuse** | QRIS callback signature + amount + idempotency checks, *rate limits* | `propose_update`/`flag_mismatch` *rate limits*, *Feed URL* quotas, `no-store` |
+| **Data & Secrets** | HTTPS, encrypted DB backups + *restore* tests, repo *secret scanning*, account deletion | *Automated secret/PII scanner* before `ai_safe`/Context Pack/MCP |
+| **Integration & Audit** | *Append-only* RBAC audit log, *error hygiene*, non-E2E disclosure | Anti path traversal (local CLI/MCP), webhook signatures & *read-only* GitHub App, anti-SSRF |

@@ -115,10 +115,10 @@ figure.diagram{margin:16px 0;text-align:center}table{border-collapse:collapse}th
 export function toStandaloneHtml(title, text, bodyHtml) {
   const body = bodyHtml ?? renderMarkdown(text);
   return `<!doctype html>
-<html lang="id"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title || 'Catatan')}</title><style>${EXPORT_CSS}</style></head>
+<title>${escapeHtml(title || 'Note')}</title><style>${EXPORT_CSS}</style></head>
 <body><article class="doc">${body}</article></body></html>`;
 }
 
@@ -162,7 +162,7 @@ export function readZip(bytes) {
   const entries = unzipSync(bytes, {
     filter: (f) => {
       total += f.originalSize;
-      if (total > MAX_UNZIPPED) throw new Error('Isi ZIP terlalu besar (maks 100 MB).');
+      if (total > MAX_UNZIPPED) throw new Error('ZIP contents are too large (max 100 MB).');
       return f.name === 'backup.json' || /\.(md|markdown)$/i.test(f.name);
     },
   });

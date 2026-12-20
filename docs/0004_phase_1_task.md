@@ -1,92 +1,94 @@
-# Shazydoc — Urutan Tugas Phase 1 (Milestone)
+# Shazydoc — Phase 1 Task Order (Milestones)
 
-Phase 1 tetap besar (app lokal + akun + sync + RBAC + pricing), tapi dipecah jadi milestone yang masing-masing **bisa di-deploy sendiri**. Selesaikan dan uji satu milestone utuh, deploy, baru lanjut.
+Phase 1 stays big (local app + accounts + sync + RBAC + pricing), but it's split into milestones that are **each deployable on their own**. Finish and test one whole milestone, deploy it, then move on.
 
-Aturan umum tiap milestone:
-- `npm test` dan `go test ./...` hijau, `npm audit` bersih.
-- Image Docker build dari `Dockerfile` dan healthcheck sehat.
-- Gate keamanan yang relevan di `docs/0006_security_base_line.md` lulus untuk milestone itu.
+General rules for every milestone:
+- `npm test` and `go test ./...` are green, `npm audit` is clean.
+- The Docker image builds from `Dockerfile` and its healthcheck is healthy.
+- The security gates in `docs/0006_security_base_line.md` that apply to the milestone pass.
+- All product text, buttons, config and naming are in English (the product is global).
 
 ---
 
-## M1 — MVP Local-First (deploy pertama ke `note.shaziadev.id`)
+## M1 — Local-First MVP (first deploy to `note.shaziadev.id`)
 
-Gratis, tanpa akun, semua data di browser. Ini yang pertama naik ke production.
+Free, no account, all data in the browser. This is what goes to production first.
 
 **App shell & server**
-- [x] Go static server (stdlib `net/http`, tanpa dependensi) yang meng-embed `web/`, plus `/healthz` dan subcommand `shazydoc healthcheck` untuk Docker.
-- [x] Security header dari Go: CSP ketat `script-src 'self'`, nonce per respons untuk `<style>` CodeMirror, HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `frame-ancestors 'none'`.
-- [x] `tokens.css` Light (Alabaster) & Dark (Warm Charcoal). Font `Inter`, `Newsreader`, `JetBrains Mono` **di-host sendiri** (paket `@fontsource-variable`), bukan Google Fonts.
-- [x] Layout 3 kolom *collapsible* + Focus Mode (`Esc` untuk keluar), transisi Light/Dark tanpa kedip.
+- [x] Go static server (stdlib `net/http`, no dependencies) that embeds `web/`, plus `/healthz` and a `shazydoc healthcheck` subcommand for Docker.
+- [x] Security headers from Go: strict CSP `script-src 'self'`, per-response nonce for CodeMirror's `<style>`, HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `frame-ancestors 'none'`.
+- [x] `tokens.css` Light (Alabaster) & Dark (Warm Charcoal). Fonts `Inter`, `Newsreader`, `JetBrains Mono` are **self-hosted** (`@fontsource-variable` packages), not Google Fonts.
+- [x] Collapsible 3-column layout + Focus Mode (`Esc` to exit), light/dark switch without flashing.
 
 **Editor**
-- [x] CodeMirror 6 (`@codemirror/lang-markdown`) dibundel `esbuild` ke `web/dist/`.
-- [x] *Live decoration* (marker `#`, `**`, `_`, link disembunyikan saat baris tidak aktif), kursor 2px terracotta, *floating bubble toolbar* (`B`, `I`, `</>`, Link, Tag). Tanpa toolbar permanen.
-- [x] **Mermaid lazy-loaded**: blok ```` ```mermaid ```` dirender jadi diagram di editor, export `.html`, dan PDF. Library Mermaid (±5 MB) **hanya diunduh saat ada blok mermaid**, di-host sendiri, `securityLevel: 'strict'`, dirender di iframe same-origin dengan CSP sendiri, SVG disanitasi DOMPurify lalu ditampilkan sebagai `<img>` (skrip di SVG tidak jalan).
+- [x] CodeMirror 6 (`@codemirror/lang-markdown`) bundled by `esbuild` into `web/dist/`.
+- [x] *Live decoration* (`#`, `**`, `_` and link marks hide when the line isn't active), 2px terracotta cursor, *floating bubble toolbar* (`B`, `I`, `</>`, Link, Tag). No permanent toolbar.
+- [x] **Lazy-loaded Mermaid**: ```` ```mermaid ```` blocks render as diagrams in the editor, `.html` export and PDF. The Mermaid library (~5 MB) is **downloaded only when a note has a mermaid block**, self-hosted, `securityLevel: 'strict'`, rendered in a same-origin iframe with its own CSP, SVG sanitized with DOMPurify and shown as an `<img>` (scripts in the SVG can't run).
 
 **Storage & data**
-- [x] IndexedDB dengan skema 10 field siap-sync (lihat `docs/0002_stack_decision.md` §3A) + store `history`.
-- [x] All Notes, Pinned, Trash, pencarian, filter tag.
-- [x] Parser `#nested/tag` (abaikan `#heading`, code block/inline code, warna hex, URL fragment). JS dan Go diuji dengan vektor yang sama di `shared/test-vectors/tags.json`.
-- [x] Permintaan *persistent storage*, Export `.md`/`.html`/PDF (print), Import `.md`, Backup/Restore JSON & ZIP.
-- [x] Restore memakai aturan sync **last-write-wins**; versi yang kalah masuk `history` (sama dengan aturan cloud nanti).
+- [x] IndexedDB with the 10-field sync-ready schema (see `docs/0002_stack_decision.md` §3A) + a `history` store.
+- [x] All Notes, Pinned, Trash, search, tag filter.
+- [x] `#nested/tag` parser (ignores `#heading`, code blocks/inline code, hex colors, URL fragments). JS and Go are tested with the same vectors in `shared/test-vectors/tags.json`.
+- [x] *Persistent storage* request, Export `.md`/`.html`/PDF (print), Import `.md`, Backup/Restore JSON & ZIP.
+- [x] Restore uses the **last-write-wins** sync rule; losing versions go to `history` (same as the cloud rule later).
 
-**Produktivitas & polish**
-- [x] Quick Switcher `⌘K` / `Ctrl+K` (catatan + tag).
-- [x] Context menu kustom (fallback menu browser: `Shift + Klik Kanan`) dan Empty State (`⌘N`; di browser pakai `Ctrl+Alt+N` karena `Ctrl+N` dipakai browser).
-- [x] *App-as-a-Landing-Page*: animasi typewriter untuk pengunjung baru tanpa catatan lokal.
-- [x] Mobile `390×844` dengan *bottom accessory bar* (`#`, `B`, `I`, `☐`, Tag).
+**Productivity & polish**
+- [x] Quick Switcher `⌘K` / `Ctrl+K` (notes + tags).
+- [x] Custom context menu (browser menu fallback: `Shift + right-click`) and empty state (`⌘N`; in browsers it's `Ctrl+Alt+N` because `Ctrl+N` belongs to the browser).
+- [x] *App-as-a-Landing-Page*: typewriter animation for first-time visitors with no local notes.
+- [x] Mobile `390×844` with a *bottom accessory bar* (`#`, `B`, `I`, `☐`, Tag).
 
 **Deploy**
-- [x] Dockerfile multi-stage (Node build → Go build → distroless nonroot), `HEALTHCHECK`, port `8080`. Tes JS dan Go jalan di dalam build.
-- [ ] Deploy di Dokploy ke `note.shaziadev.id` (HTTPS via Traefik Dokploy).
+- [x] Multi-stage Dockerfile (Node build → Go build → distroless nonroot), `HEALTHCHECK`, port `8080`. JS and Go tests run inside the build.
+- [x] CI on GitHub Actions: install, test, build and audit from a clean checkout.
+- [ ] Deploy on Dokploy to `note.shaziadev.id` (HTTPS via Dokploy's Traefik).
 
 ---
 
-## M2 — Akun & Sesi
+## M2 — Accounts & Sessions
 
-Belum ada sync. Tujuannya user bisa login dan mengelola perangkat.
+No sync yet. The goal is that users can sign in and manage their devices.
 
-- [ ] PostgreSQL + migrasi: `users`, `sessions`, `magic_links`, `devices`.
-- [ ] Login Magic Link (token 256-bit, di-hash, single-use, kadaluwarsa 15 menit, rate limit per IP & email). Google OAuth (state + PKCE + validasi `id_token`) boleh menyusul di milestone ini juga.
-- [ ] Cookie sesi `HttpOnly; Secure; SameSite=Lax`, rotasi sesi saat login, CSRF untuk semua mutasi.
-- [ ] Maks. 3 perangkat aktif, cabut perangkat menginvalidasi sesi di server.
-- [ ] Drawer *Account* di UI. Mode lokal tetap jalan tanpa login.
-- [ ] Router: stdlib `net/http` (pattern Go 1.22+) cukup untuk API ini. Pindah ke Chi hanya kalau middleware-nya mulai repot.
+- [ ] PostgreSQL + migrations: `users`, `sessions`, `magic_links`, `devices`.
+- [ ] Magic Link sign-in (256-bit token, hashed, single-use, expires in 15 minutes, rate limited per IP & email). Google OAuth (state + PKCE + `id_token` validation) can follow in this milestone too.
+- [ ] Session cookie `HttpOnly; Secure; SameSite=Lax`, session rotation on sign-in, CSRF on all mutations.
+- [ ] Max. 3 active devices; revoking a device invalidates its session on the server.
+- [ ] *Account* drawer in the UI. Local mode keeps working without signing in.
+- [ ] Router: stdlib `net/http` (Go 1.22+ patterns) is enough for this API. Move to Chi only if the middleware gets messy.
 
 ## M3 — Cloud Sync (Pro Individual)
 
-- [ ] Tabel `notes` dan `note_history` di PostgreSQL (kolom sama dengan IndexedDB).
-- [ ] Endpoint pull (perubahan sejak `updated_at` terakhir) dan push (dengan `base_version`).
-- [ ] Konflik: **last-write-wins** (lihat `docs/0002_stack_decision.md` §3D). Versi yang kalah disimpan ke `note_history`, tidak pernah dibuang diam-diam.
-- [ ] Hapus = tombstone (`deleted_at`) supaya penghapusan ikut tersinkron.
-- [ ] Migrasi satu arah dari IndexedDB lokal ke akun cloud saat upgrade, dengan backup otomatis dulu.
-- [ ] Kuota ukuran per catatan dan total, rate limit endpoint sync.
+- [ ] `notes` and `note_history` tables in PostgreSQL (same columns as IndexedDB).
+- [ ] Pull endpoint (changes since the last `updated_at`) and push endpoint (with `base_version`).
+- [ ] Conflicts: **last-write-wins** (see `docs/0002_stack_decision.md` §3D). The losing version is saved to `note_history`, never silently dropped.
+- [ ] Delete = tombstone (`deleted_at`) so deletions sync too.
+- [ ] One-way migration from local IndexedDB to the cloud account on upgrade, with an automatic backup first.
+- [ ] Size quotas per note and in total, rate limits on sync endpoints.
 
-## M4 — Workspace & RBAC (Pro Team)
+## M4 — Workspaces & RBAC (Pro Team)
 
-- [ ] Tabel `workspaces`, `workspace_members`, `audit_log` (append-only, tanpa isi catatan).
-- [ ] Middleware RBAC (`owner`, `editor`, `viewer`) di server; guard UI hanya untuk tampilan.
-- [ ] Setiap query memeriksa `(workspace_id, user_id, role)` di server (anti-IDOR).
-- [ ] Batas tier di server: Pro Individual menolak undang anggota, Pro Team maks. 10 anggota aktif.
-- [ ] Undang/hapus anggota, ubah role, cabut sesi anggota yang dihapus.
+- [ ] `workspaces`, `workspace_members`, `audit_log` tables (append-only, no note content).
+- [ ] RBAC middleware (`owner`, `editor`, `viewer`) on the server; UI guards are for display only.
+- [ ] Every query checks `(workspace_id, user_id, role)` on the server (anti-IDOR).
+- [ ] Tier limits on the server: Pro Individual rejects member invites, Pro Team allows max. 10 active members.
+- [ ] Invite/remove members, change roles, revoke sessions of removed members.
 
-## M5 — Pricing & Pembayaran QRIS
+## M5 — Pricing & QRIS Payments
 
-Alur pembayaran **sama dengan `shaziadev-toolbox`**. SPayLater dipikirkan nanti, di luar Phase 1.
+The payment flow is **the same as `shaziadev-toolbox`**. SPayLater comes later, outside Phase 1.
 
-- [ ] Halaman/modal Pricing 4 tier (lihat `docs/0001_roadmap.md` §4).
-- [ ] Order langganan: QRIS dinamis EMVCo dari QRIS statis DANA (tag `54` nominal, CRC16-CCITT-FALSE dihitung ulang), nominal unik per order supaya pembayaran bisa dicocokkan, TTL order, halaman bayar dengan hitung mundur dan polling status.
-- [ ] Konfirmasi lewat callback `transaction.paid` dari qr-notifier yang ditandatangani HMAC (`X-QRN-Signature`, `X-QRN-Timestamp` maks. selisih 5 menit, idempotensi `X-QRN-Delivery`), atau notifikasi DANA mentah dengan Bearer token (mode lokal).
-- [ ] Nominal dicocokkan dengan harga paket di database server, bukan dari klien. Callback yang sama tidak boleh memperpanjang langganan dua kali.
-- [ ] Langganan per periode (bulanan/tahunan), tanpa auto-debit. Saat habis: baca & ekspor tetap jalan (*graceful downgrade*).
-- [ ] Enterprise: tombol Chat Admin, tanpa checkout.
+- [ ] Pricing page/modal with the 4 tiers (see `docs/0001_roadmap.md` §4).
+- [ ] Subscription orders: dynamic EMVCo QRIS generated from the static DANA QRIS (tag `54` amount, CRC16-CCITT-FALSE recomputed), a unique amount per order so payments can be matched, order TTL, and a payment page with a countdown and status polling.
+- [ ] Confirmation via a `transaction.paid` callback from qr-notifier signed with HMAC (`X-QRN-Signature`, `X-QRN-Timestamp` max. 5 minutes skew, `X-QRN-Delivery` idempotency), or raw DANA notifications with a Bearer token (local mode).
+- [ ] The amount is matched against the plan price in the server database, never from the client. The same callback must not extend a subscription twice.
+- [ ] Per-period subscriptions (monthly/yearly), no auto-debit. When it ends, reading & export keep working (*graceful downgrade*).
+- [ ] Enterprise: a Chat with Admin button, no checkout.
 
-## M6 — Share Link & Gate Rilis Publik
+## M6 — Share Links & Public Release Gate
 
-- [ ] *Public Share Link* `/p/<slug>` untuk Pro (render tersanitasi, tanpa skrip, `noindex` opsional, rate limit).
-- [ ] Seluruh **Security Gate Phase 1** di `docs/0006_security_base_line.md` lulus.
-- [ ] Backup PostgreSQL terenkripsi + uji restore.
+- [ ] *Public share link* `/p/<slug>` for Pro (sanitized render, no scripts, optional `noindex`, rate limited).
+- [ ] Every point of the **Phase 1 Security Gate** in `docs/0006_security_base_line.md` passes.
+- [ ] Encrypted PostgreSQL backups + restore test.
 
 ---
-**Gerbang Lanjut Phase 2:** Setelah M1–M6 stabil di desktop/mobile, lanjut ke *Role Lens Filter*, *AI Context Pack Compiler*, *AI Review Queue*, dan *Dual MCP Server*.
+**Gate to Phase 2:** Once M1–M6 are stable on desktop/mobile, move on to the *Role Lens Filter*, *AI Context Pack Compiler*, *AI Review Queue*, and *Dual MCP Server*.

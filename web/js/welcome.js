@@ -1,14 +1,14 @@
 // First-visit note, typed out by the landing typewriter.
-export const WELCOME = `# Selamat datang di Shazydoc
+export const WELCOME = `# Welcome to Shazydoc
 
-Catatan **Markdown** yang tenang, gratis, dan *100% lokal* di browser kamu. Tanpa login, tanpa server.
+Calm **Markdown** notes, free and *100% local* in your browser. No login, no server.
 
-> Klik di mana saja untuk mulai menulis. Catatan ini boleh kamu hapus.
+> Click anywhere to start writing. Feel free to delete this note.
 
-- [x] Tulis pakai Markdown biasa, tanda \`#\` dan \`**\` tersembunyi saat kursor pergi
-- [ ] Blok teks untuk memunculkan toolbar kecil
-- [ ] Ketik #ide atau #kerja/backend untuk membuat tag bersarang
-- [ ] Tekan Ctrl/⌘ K untuk mencari catatan, tag, dan aksi
+- [x] Write plain Markdown; \`#\` and \`**\` marks hide when the cursor moves away
+- [ ] Select text to bring up a small toolbar
+- [ ] Type #ideas or #work/backend to create nested tags
+- [ ] Press Ctrl/⌘ K to search notes, tags, and actions
 
-Backup rutin lewat menu **Local-first** di kiri bawah. #mulai
+Back up regularly from the **Local-first** menu at the bottom left. #start
 `;

@@ -12,20 +12,20 @@ test('raw HTML from the note is escaped, not rendered', () => {
 
 test('dangerous link schemes are not linked', () => {
   for (const url of ['javascript:alert(1)', 'vbscript:x', 'data:text/html;base64,PHNjcmlwdD4=']) {
-    assert.ok(!renderUnsafe(`[klik](${url})`).includes('href'), url);
+    assert.ok(!renderUnsafe(`[click](${url})`).includes('href'), url);
   }
   assert.ok(renderUnsafe('[ok](https://shaziadev.id)').includes('href="https://shaziadev.id"'));
 });
 
 test('frontmatter is not rendered and tasks become checkboxes', () => {
-  const html = renderUnsafe('---\nid: x\n---\n- [x] selesai\n- [ ] belum');
+  const html = renderUnsafe('---\nid: x\n---\n- [x] done\n- [ ] todo');
   assert.ok(!html.includes('id: x'));
   assert.equal((html.match(/type="checkbox"/g) || []).length, 2);
   assert.ok(html.includes('checked'));
 });
 
 test('zip backup round-trips', () => {
-  const notes = [makeNote('# Satu\nisi'), makeNote('# Satu\nduplikat judul')];
+  const notes = [makeNote('# One\nbody'), makeNote('# One\nduplicate title')];
   const zip = backupZip(notes);
   const r = readZip(zip);
   assert.equal(parseBackup(r.backup).length, 2);

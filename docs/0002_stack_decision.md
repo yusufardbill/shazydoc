@@ -1,51 +1,51 @@
-# Shazydoc — Arsitektur Teknis & Skema Data
+# Shazydoc — Technical Architecture & Data Schema
 
-## 1. Tech Stack (Ringan & Cepat)
-* **Frontend (Browser):** HTML + CSS Variables murni + **Vanilla JS (ES Modules)** (tanpa React/TypeScript agar *footprint* tipis).
-* **Core Editor:** **CodeMirror 6** (`@codemirror/lang-markdown` + *live decoration* + *floating bubble toolbar*), dibundel `esbuild`.
-* **Render & Export:** `markdown-it` (`html: false`) + DOMPurify, Mermaid di-load hanya saat ada blok ```` ```mermaid ````, ZIP via `fflate`. Semua versi dikunci di `package-lock.json`, font di-host sendiri.
-* **Local Storage (Phase 1):** IndexedDB (dengan permintaan *persistent storage* API).
-* **Backend & CLI (Single Binary):** **Golang** + **PostgreSQL** (untuk Cloud Sync, Auth, RBAC, Billing, dan nanti MCP/CLI). M1 cukup stdlib `net/http` tanpa dependensi; Chi dipertimbangkan lagi saat API M2 mulai butuh banyak middleware.
-* **Deployment:** Satu image Docker (distroless, nonroot) di VPS lewat **Dokploy**, domain `note.shaziadev.id`.
+## 1. Tech Stack (Light & Fast)
+* **Frontend (browser):** HTML + plain CSS variables + **Vanilla JS (ES modules)** (no React/TypeScript, to keep the footprint small).
+* **Core editor:** **CodeMirror 6** (`@codemirror/lang-markdown` + *live decoration* + *floating bubble toolbar*), bundled with `esbuild`.
+* **Render & export:** `markdown-it` (`html: false`) + DOMPurify, Mermaid loaded only when a note has a ```` ```mermaid ```` block, ZIP via `fflate`. All versions are pinned in `package-lock.json`; fonts are self-hosted.
+* **Local storage (Phase 1):** IndexedDB (with a *persistent storage* API request).
+* **Backend & CLI (single binary):** **Go** + **PostgreSQL** (for cloud sync, auth, RBAC, billing, and later MCP/CLI). M1 uses only stdlib `net/http` with no dependencies; Chi will be reconsidered when the M2 API needs a lot of middleware.
+* **Deployment:** One Docker image (distroless, nonroot) on a VPS via **Dokploy**, domain `note.shaziadev.id`.
 
-## 2. Struktur Folder Proyek
-Yang ditandai *(M2+)* belum ada di M1.
+## 2. Project Folder Structure
+Items marked *(M2+)* don't exist yet in M1.
 ```text
 shazydoc/
-├─ cmd/shazydoc/             # Entry point: server + subcommand healthcheck
+├─ cmd/shazydoc/             # Entry point: server + healthcheck subcommand
 ├─ internal/
-│  ├─ core/                  # Pure Go: parser tag (nanti YAML frontmatter, RBAC logic)
-│  ├─ server/                # Static server, security header, CSP nonce
-│  ├─ api/                   # (M2+) Handler REST: Auth, Notes Sync, Billing, RBAC
-│  └─ db/                    # (M2+) Query PostgreSQL & migrasi
-├─ web/                      # Frontend statis, di-embed ke binary
-│  ├─ index.html             # App Shell + Landing Page
-│  ├─ mermaid-frame.html     # Iframe render Mermaid (CSP sendiri)
+│  ├─ core/                  # Pure Go: tag parser (later YAML frontmatter, RBAC logic)
+│  ├─ server/                # Static server, security headers, CSP nonce
+│  ├─ api/                   # (M2+) REST handlers: auth, notes sync, billing, RBAC
+│  └─ db/                    # (M2+) PostgreSQL queries & migrations
+├─ web/                      # Static frontend, embedded into the binary
+│  ├─ index.html             # App shell + landing page
+│  ├─ mermaid-frame.html     # Mermaid render iframe (its own CSP)
 │  ├─ styles/                # tokens.css, app.css
 │  ├─ js/                    # app, db, editor, notes, parser, exporter, mermaid, ...
-│  └─ dist/                  # Hasil esbuild (tidak di-commit)
-├─ scripts/build.mjs         # Bundel esbuild + salin font
-├─ shared/test-vectors/      # Vektor tes bersama: parser JS == Go
+│  └─ dist/                  # esbuild output (not committed)
+├─ scripts/build.mjs         # esbuild bundle + font copy
+├─ shared/test-vectors/      # Shared test vectors: JS parser == Go parser
 └─ docs/
 ```
 
-## 3. Skema Data Siap-Phase-2
+## 3. Phase-2-Ready Data Schema
 
-### A. Tabel `notes` (IndexedDB & PostgreSQL)
-Menjaga 10 field wajib agar migrasi dari lokal ke cloud mulus tanpa perubahan besar:
-* `id` (UUID client)
-* `workspace_id` (UUID, nullable saat mode lokal)
+### A. `notes` table (IndexedDB & PostgreSQL)
+Keeps 10 required fields so moving from local to cloud is smooth, with no big changes:
+* `id` (client UUID)
+* `workspace_id` (UUID, null in local mode)
 * `title` (string)
-* `snippet` (string, 2 baris preview)
-* `content_md` (text — *canonical Markdown* + opsional YAML frontmatter)
+* `snippet` (string, 2-line preview)
+* `content_md` (text — *canonical Markdown* + optional YAML frontmatter)
 * `is_pinned` (boolean)
 * `is_trashed` (boolean)
 * `updated_at` (ISO-8601 / server timestamp)
-* `deleted_at` (timestamp, nullable untuk *soft delete*)
-* `version` (integer, mulai dari `1`, wajib dikirim sebagai `base_version` saat update)
+* `deleted_at` (timestamp, null unless *soft deleted*)
+* `version` (integer, starts at `1`, must be sent as `base_version` on update)
 
-### B. Kontrak YAML Frontmatter (Jangkar Phase 2)
-Parser sudah membaca struktur ini sejak Phase 1 (disimpan murni di dalam `content_md`):
+### B. YAML Frontmatter Contract (Phase 2 anchor)
+The parser reads this structure from Phase 1 on (stored as-is inside `content_md`):
 ```yaml
 ---
 id: api-checkout-v1
@@ -58,19 +58,19 @@ last_verified: 2026-12-20
 ---
 ```
 
-### C. Tabel RBAC & Billing (Phase 1 Cloud)
+### C. RBAC & Billing Tables (Phase 1 cloud)
 * `users`: `id`, `email`, `name`, `created_at`
 * `workspaces`: `id`, `name`, `owner_id`, `plan` (`free` | `pro_individual` | `pro_team` | `enterprise`)
 * `workspace_members`: `workspace_id`, `user_id`, `role` (`owner` | `editor` | `viewer`)
-* `devices`: `id`, `user_id`, `device_name`, `last_seen_at` (maks. 3 perangkat aktif)
-* `subscriptions`: `workspace_id`, `plan`, `billing_period` (`monthly` | `yearly`), `status`, `period_end`, `payment_method` (`qris`; metode lain seperti SPayLater nanti setelah Phase 1)
-* `orders`: `id`, `order_code`, `workspace_id`, `plan`, `billing_period`, `base_amount`, `unique_code`, `total_amount`, `qr_string`, `status` (`pending` | `paid` | `expired` | `cancelled`), `expires_at`, `paid_at`, `provider_delivery_id` (unik, untuk idempotensi callback). Alur sama dengan `shaziadev-toolbox`, lihat `docs/0004_phase_1_task.md` M5.
+* `devices`: `id`, `user_id`, `device_name`, `last_seen_at` (max. 3 active devices)
+* `subscriptions`: `workspace_id`, `plan`, `billing_period` (`monthly` | `yearly`), `status`, `period_end`, `payment_method` (`qris`; other methods such as SPayLater after Phase 1)
+* `orders`: `id`, `order_code`, `workspace_id`, `plan`, `billing_period`, `base_amount`, `unique_code`, `total_amount`, `qr_string`, `status` (`pending` | `paid` | `expired` | `cancelled`), `expires_at`, `paid_at`, `provider_delivery_id` (unique, for callback idempotency). Same flow as `shaziadev-toolbox`; see `docs/0004_phase_1_task.md` M5.
 
-### D. Aturan Sync & Konflik (Last-Write-Wins)
-Dipakai sama persis di Restore backup lokal (M1) dan Cloud Sync (M3):
-1. Versi dengan `updated_at` lebih baru menang.
-2. Kalau `updated_at` sama, `version` lebih tinggi menang.
-3. Kalau masih sama, salinan yang sudah ada dipertahankan.
-4. Versi yang kalah **disimpan ke history** kalau isinya beda, tidak pernah dibuang diam-diam. Hapus dicatat sebagai tombstone (`deleted_at`).
+### D. Sync & Conflict Rule (Last-Write-Wins)
+Used exactly the same way for local backup restore (M1) and cloud sync (M3):
+1. The version with the newer `updated_at` wins.
+2. If `updated_at` is equal, the higher `version` wins.
+3. If still equal, the existing copy is kept.
+4. The losing version is **saved to history** when its content differs, never silently dropped. Deletes are recorded as tombstones (`deleted_at`).
 
-Store `history` (IndexedDB) / tabel `note_history` (PostgreSQL): `id`, `note_id`, `title`, `content_md`, `version`, `updated_at`, `saved_at`, `reason` (`conflict` | `restore`).
+`history` store (IndexedDB) / `note_history` table (PostgreSQL): `id`, `note_id`, `title`, `content_md`, `version`, `updated_at`, `saved_at`, `reason` (`conflict` | `restore`).

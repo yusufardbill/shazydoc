@@ -213,7 +213,7 @@ class MermaidWidget extends WidgetType {
   toDOM() {
     const box = document.createElement('div');
     box.className = 'md-mermaid';
-    box.textContent = 'Merender diagram...';
+    box.textContent = 'Rendering diagram...';
     // Wait for typing to pause; a widget replaced meanwhile is detached.
     setTimeout(() => {
       if (!box.isConnected) return;
@@ -227,7 +227,7 @@ class MermaidWidget extends WidgetType {
       }, (e) => {
         box.classList.add('error');
         const msg = String((e && e.message) || e).split('\n')[0].slice(0, 200);
-        box.textContent = `Diagram belum bisa dirender: ${msg}`;
+        box.textContent = `Couldn't render diagram: ${msg}`;
       });
     }, 350);
     return box;
@@ -310,7 +310,7 @@ function toggleLinePrefix(view, prefix, re) {
 
 function makeLink(view) {
   const r = view.state.selection.main;
-  const text = view.state.sliceDoc(r.from, r.to) || 'teks';
+  const text = view.state.sliceDoc(r.from, r.to) || 'text';
   const insert = `[${text}](https://)`;
   const urlStart = r.from + text.length + 3;
   view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: { anchor: urlStart, head: urlStart + 8 }, userEvent: 'input.format' });
@@ -382,7 +382,7 @@ export function createEditor({ parent, bubble, onChange }) {
     new LanguageSupport(markdownLanguage),
     livePreview,
     mermaidField,
-    placeholder('Mulai menulis...'),
+    placeholder('Start writing...'),
     keymap.of([
       { key: 'Mod-b', run: formats.bold },
       { key: 'Mod-i', run: formats.italic },
@@ -393,7 +393,7 @@ export function createEditor({ parent, bubble, onChange }) {
       ...defaultKeymap,
       indentWithTab,
     ]),
-    EditorView.contentAttributes.of({ 'aria-label': 'Isi catatan', spellcheck: 'true', autocapitalize: 'sentences' }),
+    EditorView.contentAttributes.of({ 'aria-label': 'Note content', spellcheck: 'true', autocapitalize: 'sentences' }),
     EditorView.updateListener.of((u) => { if (u.docChanged && !suppress) onChange(u.state.doc.toString()); }),
     bubblePlugin(bubble),
   ];

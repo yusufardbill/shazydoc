@@ -38,7 +38,7 @@ test('deriveMeta', () => {
 
 import { tagRangesInLine } from './parser.js';
 test('tagRangesInLine uses UTF-16 offsets', () => {
-  const line = '😀 #a dan `#b` #a #c/d.';
+  const line = '😀 #a and `#b` #a #c/d.';
   const r = tagRangesInLine(line);
   assert.deepEqual(r.map(({ from, to }) => line.slice(from, to)), ['#a', '#a', '#c/d']);
 });

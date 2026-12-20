@@ -4,7 +4,7 @@ import DOMPurify from 'dompurify';
 import * as db from './db.js';
 import { createEditor } from './editor.js';
 import { extractTags, expandTag, countWords } from './parser.js';
-import { makeNote, withChanges, tombstone, isLive, mergeLWW, historyEntry, parseBackup, noteFromMarkdownFile, relativeTime } from './notes.js';
+import { makeNote, withChanges, tombstone, isLive, mergeLWW, historyEntry, parseBackup, noteFromMarkdownFile, relativeTime, plural } from './notes.js';
 import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, download, noteFilename, backupJson, backupZip, readZip } from './exporter.js';
 import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
@@ -97,7 +97,7 @@ function renderSidebar() {
   const tree = $('#tag-tree');
   tree.replaceChildren();
   const sorted = [...counts.keys()].sort((a, b) => a.localeCompare(b));
-  if (!sorted.length) tree.append(el('div', { class: 'tags-empty' }, 'Ketik #tag di catatan'));
+  if (!sorted.length) tree.append(el('div', { class: 'tags-empty' }, 'Type a #tag in a note'));
   for (const t of sorted) {
     const depth = t.split('/').length - 1;
     const b = el('button', { class: `tag-item${state.tag === t ? ' active' : ''}`, dataset: { tag: t } },
@@ -115,9 +115,9 @@ function renderList() {
   const title = $('#list-title');
   title.replaceChildren();
   if (label) title.append(el('span', {}, label));
-  if (label && state.view === 'trash' && list.length) title.append(el('button', { class: 'text-btn danger', dataset: { action: 'empty-trash' } }, 'Kosongkan'));
+  if (label && state.view === 'trash' && list.length) title.append(el('button', { class: 'text-btn danger', dataset: { action: 'empty-trash' } }, 'Empty'));
   if (!list.length) {
-    box.append(el('div', { class: 'list-empty' }, state.view === 'trash' ? 'Trash kosong.' : 'Belum ada catatan di sini.'));
+    box.append(el('div', { class: 'list-empty' }, state.view === 'trash' ? 'Trash is empty.' : 'No notes here yet.'));
     return;
   }
   const now = new Date();
@@ -127,7 +127,7 @@ function renderList() {
       class: `note${n.id === state.currentId ? ' active' : ''}`, role: 'option', tabindex: '0',
       'aria-selected': String(n.id === state.currentId), dataset: { id: n.id },
     },
-    el('div', { class: 'note-title' }, n.is_pinned ? icon('pin') : null, el('span', {}, n.title || 'Tanpa judul')),
+    el('div', { class: 'note-title' }, n.is_pinned ? icon('pin') : null, el('span', {}, n.title || 'Untitled')),
     el('div', { class: 'note-snippet' }, n.snippet),
     el('div', { class: 'note-foot' }, el('span', { class: 'note-tag' }, tags[0] ? `#${tags[0]}` : ''), el('span', { class: 'note-time' }, relativeTime(n.updated_at, now)))));
   }
@@ -144,7 +144,7 @@ function renderPane() {
 function updateMeta() {
   const n = current();
   const text = n ? editor.view.state.doc.toString() : '';
-  $('#word-count').textContent = n ? `${countWords(text).toLocaleString('id-ID')} kata • ${text.length.toLocaleString('id-ID')} karakter` : '';
+  $('#word-count').textContent = n ? `${plural(countWords(text), 'word')} • ${plural(text.length, 'character')}` : '';
 }
 
 function renderAll() { renderSidebar(); renderList(); renderPane(); renderStorage(); }
@@ -153,14 +153,14 @@ async function renderStorage() {
   const persisted = await db.isPersisted();
   $('#storage-dot').classList.toggle('ok', persisted);
   $('#storage-label').textContent = 'Local-first • Sync Off';
-  $('.storage-status').title = persisted ? 'Tersimpan permanen di browser ini' : 'Browser belum menjamin data tidak dihapus otomatis. Backup rutin.';
+  $('.storage-status').title = persisted ? 'Stored persistently in this browser' : 'This browser may clear the data automatically. Back up regularly.';
   const hint = $('#backup-hint');
   const last = Number(LS.get('lastBackup') || 0);
   const first = Number(LS.get('firstUse') || Date.now());
   const days = Math.floor((Date.now() - (last || first)) / 86400000);
   const show = live().some((n) => !n.is_trashed) && days >= 7;
   hint.hidden = !show;
-  if (show) hint.replaceChildren(last ? `Backup terakhir ${days} hari lalu. ` : 'Belum pernah backup. ', el('button', { dataset: { action: 'backup-zip' } }, 'Backup sekarang'));
+  if (show) hint.replaceChildren(last ? `Last backup ${plural(days, 'day')} ago. ` : 'Never backed up. ', el('button', { dataset: { action: 'backup-zip' } }, 'Back up now'));
 }
 
 // ---------- open / edit / save ----------
@@ -182,7 +182,7 @@ function onEditorChange(text) {
   const n = current();
   if (!n || n.is_trashed) return;
   state.dirty = true;
-  $('#save-state').textContent = 'Menyimpan…';
+  $('#save-state').textContent = 'Saving…';
   updateMeta();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => flushSave(text), 400);
@@ -198,9 +198,9 @@ function flushSave(text) {
   const next = withChanges(n, { content_md: content });
   indexNote(next);
   persist([next]).then(() => {
-    $('#save-state').textContent = 'Tersimpan';
+    $('#save-state').textContent = 'Saved';
     maybePersistStorage();
-  }).catch((e) => { $('#save-state').textContent = 'Gagal menyimpan'; toast(`Gagal menyimpan: ${e.message}`); });
+  }).catch((e) => { $('#save-state').textContent = 'Save failed'; toast(`Save failed: ${e.message}`); });
   renderSidebar();
   renderList();
 }
@@ -246,7 +246,7 @@ async function updateNote(id, changes, msg) {
 
 async function deleteForever(id) {
   const n = state.notes.get(id);
-  if (!n || !confirm(`Hapus permanen "${n.title || 'Tanpa judul'}"? Ini tidak bisa dibatalkan.`)) return;
+  if (!n || !confirm(`Delete "${n.title || 'Untitled'}" forever? This can't be undone.`)) return;
   const t = tombstone(n);
   indexNote(t);
   await persist([t]);
@@ -258,7 +258,7 @@ async function deleteForever(id) {
 
 async function emptyTrash() {
   const trashed = live().filter((n) => n.is_trashed);
-  if (!trashed.length || !confirm(`Hapus permanen ${trashed.length} catatan di Trash?`)) return;
+  if (!trashed.length || !confirm(`Delete ${plural(trashed.length, 'note')} in Trash forever?`)) return;
   const ts = trashed.map((n) => tombstone(n));
   ts.forEach(indexNote);
   await persist(ts);
@@ -293,9 +293,9 @@ function exportNote(n, kind) {
     // Exports always use the light diagram theme.
     renderWithDiagrams(n.content_md, (src) => renderMermaidSvg(src, 'light'))
       .then((body) => download(noteFilename(n, 'html'), toStandaloneHtml(n.title, n.content_md, body), 'text/html;charset=utf-8'))
-      .catch((e) => toast(`Export gagal: ${e.message}`));
+      .catch((e) => toast(`Export failed: ${e.message}`));
   }
-  if (kind === 'pdf') printNote(n).catch((e) => toast(`Export gagal: ${e.message}`));
+  if (kind === 'pdf') printNote(n).catch((e) => toast(`Export failed: ${e.message}`));
 }
 
 async function printNote(n) {
@@ -319,7 +319,7 @@ async function printNote(n) {
   root.replaceChildren(article);
   await Promise.all([...root.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
   const prevTitle = document.title;
-  document.title = n.title || 'Catatan';
+  document.title = n.title || 'Note';
   const cleanup = () => {
     root.replaceChildren();
     urls.forEach((u) => URL.revokeObjectURL(u));
@@ -340,7 +340,7 @@ function backup(kind) {
   if (kind === 'json') download(`shazydoc-backup-${stamp()}.json`, backupJson(notes), 'application/json');
   else download(`shazydoc-backup-${stamp()}.zip`, new Blob([backupZip(notes)], { type: 'application/zip' }));
   markBackup();
-  toast('Backup diunduh.');
+  toast('Backup downloaded.');
 }
 
 async function mergeIncoming(incoming) {
@@ -365,7 +365,7 @@ async function mergeIncoming(incoming) {
 const MAX_FILE = 50 * 1024 * 1024;
 
 async function restoreFile(file) {
-  if (file.size > MAX_FILE) throw new Error('File lebih dari 50 MB.');
+  if (file.size > MAX_FILE) throw new Error('File is larger than 50 MB.');
   let incoming;
   if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
     const r = readZip(new Uint8Array(await file.arrayBuffer()));
@@ -377,16 +377,16 @@ async function restoreFile(file) {
   if (!state.currentId) pickCurrent(); else if (state.notes.get(state.currentId)) openNote(state.currentId);
   renderAll();
   const extra = [
-    r.skipped ? `${r.skipped} dilewati karena versi di sini lebih baru` : '',
-    r.kept ? `${r.kept} versi kalah masuk riwayat` : '',
+    r.skipped ? `${r.skipped} skipped because the copy here is newer` : '',
+    r.kept ? `${plural(r.kept, 'older version')} moved to history` : '',
   ].filter(Boolean).join(', ');
-  toast(`Restore selesai: ${r.added} baru, ${r.updated} diperbarui${extra ? `, ${extra}` : ''}.`, 5000);
+  toast(`Restore done: ${r.added} added, ${r.updated} updated${extra ? `, ${extra}` : ''}.`, 5000);
 }
 
 async function importMarkdown(files) {
   const notes = [];
   for (const f of files) {
-    if (f.size > MAX_FILE) { toast(`${f.name} terlalu besar.`); continue; }
+    if (f.size > MAX_FILE) { toast(`${f.name} is too large.`); continue; }
     try { notes.push(noteFromMarkdownFile(f.name, await f.text())); } catch (e) { toast(e.message); }
   }
   if (!notes.length) return;
@@ -394,17 +394,17 @@ async function importMarkdown(files) {
   await persist(notes);
   setView('all');
   openNote(notes[0].id);
-  toast(`${notes.length} catatan diimpor.`);
+  toast(`${plural(notes.length, 'note')} imported.`);
 }
 
 // ---------- history (versions that lost a last-write-wins merge) ----------
 async function showHistory(n, x, y) {
   const items = await db.historyFor(n.id);
-  if (!items.length) { toast('Belum ada riwayat versi untuk catatan ini.'); return; }
+  if (!items.length) { toast('No version history for this note yet.'); return; }
   openMenu(x, y, items.slice(0, 15).map((h) => ({
-    label: `${new Date(h.updated_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}`,
+    label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}`,
     run: async () => {
-      if (!confirm('Pulihkan versi ini? Isi sekarang disimpan ke riwayat.')) return;
+      if (!confirm('Restore this version? The current content will be saved to history.')) return;
       flushSave();
       const cur = state.notes.get(n.id);
       const next = withChanges(cur, { content_md: h.content_md });
@@ -412,7 +412,7 @@ async function showHistory(n, x, y) {
       await persist([next], [historyEntry(cur, 'restore')]);
       openNote(n.id);
       renderAll();
-      toast('Versi dipulihkan.');
+      toast('Version restored.');
     },
   })));
 }
@@ -436,32 +436,32 @@ function closeMenu() { $('#menu').hidden = true; }
 function noteMenuItems(n) {
   if (n.is_trashed) {
     return [
-      { label: 'Pulihkan', run: () => updateNote(n.id, { is_trashed: false }, 'Catatan dipulihkan.') },
-      { label: 'Hapus permanen', danger: true, run: () => deleteForever(n.id) },
+      { label: 'Restore', run: () => updateNote(n.id, { is_trashed: false }, 'Note restored.') },
+      { label: 'Delete forever', danger: true, run: () => deleteForever(n.id) },
     ];
   }
   return [
-    { label: n.is_pinned ? 'Lepas pin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
+    { label: n.is_pinned ? 'Unpin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
     '-',
     { label: 'Export .md', run: () => exportNote(n, 'md') },
     { label: 'Export .html', run: () => exportNote(n, 'html') },
     { label: 'Export PDF', run: () => exportNote(n, 'pdf') },
     '-',
-    { label: 'Pindah ke Trash', danger: true, run: () => updateNote(n.id, { is_trashed: true, is_pinned: false }, 'Dipindah ke Trash.') },
+    { label: 'Move to Trash', danger: true, run: () => updateNote(n.id, { is_trashed: true, is_pinned: false }, 'Moved to Trash.') },
   ];
 }
 
 // ---------- quick switcher ----------
 const actions = () => [
-  { label: 'Catatan baru', hint: `${MOD}${IS_MAC ? '⌥N' : 'Alt N'}`, icon: 'plus', run: () => createNote() },
-  { label: 'Ganti tema terang/gelap', icon: 'moon', run: toggleTheme },
-  { label: 'Focus mode', hint: 'Esc keluar', icon: 'expand', run: () => toggleFocus(true) },
-  { label: 'Export catatan ini (.md)', icon: 'download', run: () => exportNote(current(), 'md') },
-  { label: 'Export catatan ini (PDF)', icon: 'download', run: () => exportNote(current(), 'pdf') },
-  { label: 'Backup semua (ZIP)', icon: 'download', run: () => backup('zip') },
-  { label: 'Restore dari backup', icon: 'bolt', run: () => $('#file-restore').click() },
-  { label: 'Import file .md', icon: 'note', run: () => $('#file-import').click() },
-  { label: 'Buka Trash', icon: 'trash', run: () => setView('trash') },
+  { label: 'New note', hint: `${MOD}${IS_MAC ? '⌥N' : 'Alt N'}`, icon: 'plus', run: () => createNote() },
+  { label: 'Toggle light/dark theme', icon: 'moon', run: toggleTheme },
+  { label: 'Focus mode', hint: 'Esc to exit', icon: 'expand', run: () => toggleFocus(true) },
+  { label: 'Export this note (.md)', icon: 'download', run: () => exportNote(current(), 'md') },
+  { label: 'Export this note (PDF)', icon: 'download', run: () => exportNote(current(), 'pdf') },
+  { label: 'Back up everything (ZIP)', icon: 'download', run: () => backup('zip') },
+  { label: 'Restore from backup', icon: 'bolt', run: () => $('#file-restore').click() },
+  { label: 'Import .md files', icon: 'note', run: () => $('#file-import').click() },
+  { label: 'Open Trash', icon: 'trash', run: () => setView('trash') },
 ];
 
 let swItems = [];
@@ -500,12 +500,12 @@ function renderSwitcher() {
       if (s) scored.push([s, n]);
     }
     scored.sort((a, b) => b[0] - a[0] || b[1].updated_at.localeCompare(a[1].updated_at));
-    groups.push([q ? 'Catatan' : 'Terbaru', scored.slice(0, 8).map(([, n]) => ({
-      label: n.title || 'Tanpa judul', hint: relativeTime(n.updated_at), icon: 'note', run: () => { setView('all'); openNote(n.id, { focus: true }); },
+    groups.push([q ? 'Notes' : 'Recent', scored.slice(0, 8).map(([, n]) => ({
+      label: n.title || 'Untitled', hint: relativeTime(n.updated_at), icon: 'note', run: () => { setView('all'); openNote(n.id, { focus: true }); },
     }))]);
     const tags = [...new Set(notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)))].filter((t) => q && t.includes(q)).sort().slice(0, 5);
     if (tags.length) groups.push(['Tags', tags.map((t) => ({ label: `#${t}`, icon: 'hash', run: () => setView('all', t) }))]);
-    groups.push(['Aksi', actions().filter((a) => !q || a.label.toLowerCase().includes(q))]);
+    groups.push(['Actions', actions().filter((a) => !q || a.label.toLowerCase().includes(q))]);
   }
   for (const [name, items] of groups) {
     if (!items.length) continue;
@@ -517,7 +517,7 @@ function renderSwitcher() {
         icon(it.icon), el('span', { class: 'sw-label' }, it.label), it.hint ? el('span', { class: 'sw-hint' }, it.hint) : null));
     }
   }
-  if (!swItems.length) box.append(el('div', { class: 'sw-empty' }, 'Tidak ada hasil. Enter untuk membuat catatan baru dengan judul ini.'));
+  if (!swItems.length) box.append(el('div', { class: 'sw-empty' }, 'No results. Press Enter to create a note with this title.'));
   selectSwitcher(0);
 }
 
@@ -552,7 +552,7 @@ function toggleTheme() {
 
 function toggleFocus(on = !app.classList.contains('focus')) {
   app.classList.toggle('focus', on);
-  if (on) toast('Focus mode. Tekan Esc untuk keluar.', 1800);
+  if (on) toast('Focus mode. Press Esc to exit.', 1800);
 }
 
 function toggleSidebar() {
@@ -595,7 +595,7 @@ const actionHandlers = {
   restore: () => $('#file-restore').click(),
   'import-md': () => $('#file-import').click(),
   'empty-trash': emptyTrash,
-  'restore-current': () => updateNote(state.currentId, { is_trashed: false }, 'Catatan dipulihkan.'),
+  'restore-current': () => updateNote(state.currentId, { is_trashed: false }, 'Note restored.'),
   'delete-current': () => deleteForever(state.currentId),
   'dismiss-intro': () => { $('#intro-strip').hidden = true; },
   back: () => { flushSave(); app.classList.remove('editing'); },
@@ -603,7 +603,7 @@ const actionHandlers = {
   'open-export': (e, btn) => {
     const r = btn.getBoundingClientRect();
     const n = current();
-    if (!n) return toast('Pilih catatan dulu.');
+    if (!n) return toast('Select a note first.');
     openMenu(r.left, r.bottom + 4, [
       { label: 'Markdown (.md)', run: () => exportNote(n, 'md') },
       { label: 'HTML (.html)', run: () => exportNote(n, 'html') },
@@ -614,7 +614,7 @@ const actionHandlers = {
     const n = current();
     if (!n) return;
     const r = btn.getBoundingClientRect();
-    openMenu(r.right - 200, r.bottom + 4, [...noteMenuItems(n), '-', { label: 'Riwayat versi', run: () => showHistory(n, r.right - 220, r.bottom + 4) }]);
+    openMenu(r.right - 200, r.bottom + 4, [...noteMenuItems(n), '-', { label: 'Version history', run: () => showHistory(n, r.right - 220, r.bottom + 4) }]);
   },
 };
 
@@ -623,10 +623,10 @@ async function openData() {
   const persisted = await db.isPersisted();
   const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
   const last = Number(LS.get('lastBackup') || 0);
-  $('#data-status').textContent = `${notes.filter((n) => !n.is_trashed).length} catatan, ${notes.filter((n) => n.is_trashed).length} di Trash. `
-    + `${persisted ? 'Penyimpanan permanen aktif.' : 'Penyimpanan belum permanen (browser bisa menghapusnya saat ruang penuh).'} `
-    + `${est ? `Terpakai ${(est.usage / 1048576).toFixed(1)} MB. ` : ''}`
-    + `${last ? `Backup terakhir ${new Date(last).toLocaleDateString('id-ID')}.` : 'Belum pernah backup.'}`;
+  $('#data-status').textContent = `${plural(notes.filter((n) => !n.is_trashed).length, 'note')}, ${notes.filter((n) => n.is_trashed).length} in Trash. `
+    + `${persisted ? 'Persistent storage is on.' : 'Storage is not persistent yet (the browser may clear it when space runs low).'} `
+    + `${est ? `Using ${(est.usage / 1048576).toFixed(1)} MB. ` : ''}`
+    + `${last ? `Last backup ${new Date(last).toLocaleDateString()}.` : 'Never backed up.'}`;
   $('#data-dialog').hidden = false;
 }
 
@@ -680,7 +680,7 @@ function bindEvents() {
     e.target.value = '';
     if (!f) return;
     $('#data-dialog').hidden = true;
-    try { await restoreFile(f); } catch (err) { toast(`Restore gagal: ${err.message}`, 5000); }
+    try { await restoreFile(f); } catch (err) { toast(`Restore failed: ${err.message}`, 5000); }
   });
   $('#file-import').addEventListener('change', async (e) => {
     const files = [...e.target.files];
@@ -694,7 +694,7 @@ function bindEvents() {
     const k = e.key.toLowerCase();
     if (mod && k === 'k') { e.preventDefault(); $('#switcher').hidden ? openSwitcher() : closeSwitcher(); return; }
     if (mod && k === 'n' && (e.altKey || IS_MAC)) { e.preventDefault(); createNote(); return; }
-    if (mod && k === 's') { e.preventDefault(); flushSave(); toast('Tersimpan di browser ini.'); return; }
+    if (mod && k === 's') { e.preventDefault(); flushSave(); toast('Saved in this browser.'); return; }
     if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar(); return; }
     if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); toggleFocus(); return; }
     if (e.key === 'Escape') {
@@ -747,7 +747,7 @@ async function boot() {
   try {
     for (const n of await db.allNotes()) indexNote(n);
   } catch (e) {
-    toast(`Penyimpanan lokal tidak tersedia: ${e.message}`, 8000);
+    toast(`Local storage is unavailable: ${e.message}`, 8000);
   }
   pickCurrent();
   renderAll();

@@ -92,10 +92,10 @@ function validDate(v) {
 // Strictly validate an untrusted backup. Unknown fields are dropped and
 // title/snippet are recomputed from content, never trusted.
 export function parseBackup(data) {
-  if (!data || typeof data !== 'object' || data.app !== 'shazydoc') throw new Error('Bukan file backup Shazydoc.');
-  if (data.format !== BACKUP_FORMAT) throw new Error(`Format backup ${data.format} tidak didukung.`);
-  if (!Array.isArray(data.notes)) throw new Error('Backup tidak berisi catatan.');
-  if (data.notes.length > MAX_NOTES) throw new Error(`Backup berisi lebih dari ${MAX_NOTES} catatan.`);
+  if (!data || typeof data !== 'object' || data.app !== 'shazydoc') throw new Error('Not a Shazydoc backup file.');
+  if (data.format !== BACKUP_FORMAT) throw new Error(`Backup format ${data.format} is not supported.`);
+  if (!Array.isArray(data.notes)) throw new Error('The backup has no notes.');
+  if (data.notes.length > MAX_NOTES) throw new Error(`The backup has more than ${MAX_NOTES} notes.`);
   const out = [];
   const ids = new Set();
   for (const n of data.notes) {
@@ -116,7 +116,7 @@ export function parseBackup(data) {
 }
 
 export function noteFromMarkdownFile(name, text, now = new Date()) {
-  if (text.length > MAX_NOTE_BYTES) throw new Error(`${name} terlalu besar (maks 1 MB).`);
+  if (text.length > MAX_NOTE_BYTES) throw new Error(`${name} is too large (max 1 MB).`);
   let content = text.replace(/^\uFEFF/, '');
   const firstLine = content.split('\n').find((l) => l.trim()) || '';
   if (!/^#{1,6}\s/.test(firstLine.trim()) && !/^---\s*$/.test(firstLine)) {
@@ -126,7 +126,7 @@ export function noteFromMarkdownFile(name, text, now = new Date()) {
   return makeNote(content, now);
 }
 
-export function slugify(s, fallback = 'catatan') {
+export function slugify(s, fallback = 'note') {
   const slug = String(s)
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -140,13 +140,18 @@ export function slugify(s, fallback = 'catatan') {
 export function relativeTime(isoStr, now = new Date()) {
   const d = new Date(isoStr);
   const s = (now - d) / 1000;
-  if (s < 45) return 'baru saja';
-  if (s < 3600) return `${Math.round(s / 60)}m lalu`;
-  if (s < 86400 && d.getDate() === now.getDate()) return `${Math.round(s / 3600)}j lalu`;
+  if (s < 45) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400 && d.getDate() === now.getDate()) return `${Math.round(s / 3600)}h ago`;
   const y = new Date(now);
   y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Kemarin';
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
   const opts = { day: 'numeric', month: 'short' };
   if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
-  return d.toLocaleDateString('id-ID', opts);
+  return d.toLocaleDateString(undefined, opts);
+}
+
+// "1 note", "3 notes". Number formatting follows the browser locale.
+export function plural(n, word) {
+  return `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 }

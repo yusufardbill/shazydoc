@@ -1,17 +1,17 @@
 # CLAUDE.md
 
-Shazydoc: catatan Markdown local-first. Go (stdlib, tanpa dependensi) meng-embed `web/`. Frontend Vanilla JS ES modules, tanpa framework, dibundel esbuild ke `web/dist/` (tidak di-commit).
+Shazydoc: local-first Markdown notes. Go (stdlib, no dependencies) embeds `web/`. The frontend is Vanilla JS ES modules, no framework, bundled by esbuild into `web/dist/` (not committed).
 
-## Perintah
-- Build frontend: `npm run build` (wajib sebelum `go run`/`go build`)
-- Jalankan: `go run ./cmd/shazydoc` (port dari `PORT`, default 8080)
-- Tes: `npm test && go test ./...`
+## Commands
+- Build frontend: `npm run build` (required before `go run`/`go build`)
+- Run: `go run ./cmd/shazydoc` (port from `PORT`, default 8080)
+- Test: `npm test && go test ./...`
 
-## Aturan
-- Rencana kerja ada di `docs/0004_phase_1_task.md` (milestone M1–M6). Keamanan: `docs/0006_security_base_line.md`.
-- Jaga CSP: tidak boleh skrip inline, CDN, atau `unsafe-*` di halaman utama. Style yang disuntik runtime pakai nonce (`CSP_NONCE` di `editor.js`). Mermaid hanya di iframe `/mermaid-frame.html`.
-- Jangan pakai `innerHTML` untuk teks user. Render Markdown lewat `exporter.js` (markdown-it `html:false` + DOMPurify).
-- Aturan tag diubah di `shared/test-vectors/tags.json` dulu; parser JS (`web/js/parser.js`) dan Go (`internal/core/tags.go`) harus lulus vektor yang sama.
-- Skema catatan 10 field dan aturan last-write-wins ada di `docs/0002_stack_decision.md` §3. Versi kalah masuk store `history`.
-- Versi npm dikunci exact. Jangan tambah dependensi tanpa alasan jelas; user tidak suka over-engineering.
-- Teks UI dalam Bahasa Indonesia.
+## Rules
+- **English only, always.** Shazydoc is a global product: all UI text (buttons, labels, placeholders, toasts, errors, empty states, landing copy), export output, config keys, file and identifier names, code comments, tests, commit messages and docs are in English. Dates and numbers follow the browser locale. This holds for all future work. (Chatting with the owner can stay in Indonesian.)
+- The work plan is in `docs/0004_phase_1_task.md` (milestones M1–M6). Security: `docs/0006_security_base_line.md`.
+- Keep the CSP: no inline scripts, CDNs, or `unsafe-*` on the main page. Styles injected at runtime use the nonce (`CSP_NONCE` in `editor.js`). Mermaid runs only inside the `/mermaid-frame.html` iframe.
+- Never use `innerHTML` for user text. Render Markdown through `exporter.js` (markdown-it `html:false` + DOMPurify).
+- Change tag rules in `shared/test-vectors/tags.json` first; the JS parser (`web/js/parser.js`) and Go parser (`internal/core/tags.go`) must pass the same vectors.
+- The 10-field note schema and the last-write-wins rule are in `docs/0002_stack_decision.md` §3. Losing versions go to the `history` store.
+- npm versions are pinned exactly. Don't add dependencies without a clear reason; the owner dislikes over-engineering.

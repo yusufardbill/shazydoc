@@ -1,46 +1,46 @@
 # Shazydoc
 
-Catatan Markdown local-first. M1 (MVP) jalan 100% di browser: data di IndexedDB, tanpa akun. Satu binary Go meng-embed frontend statis.
+Local-first Markdown notes. M1 (the MVP) runs 100% in the browser: data lives in IndexedDB, no account needed. A single Go binary embeds the static frontend.
 
-Rencana lengkap: `docs/0001_roadmap.md`, milestone Phase 1: `docs/0004_phase_1_task.md`.
+Full plan: `docs/0001_roadmap.md`. Phase 1 milestones: `docs/0004_phase_1_task.md`.
 
-## Jalankan lokal
+## Run locally
 
-Butuh Node 22+ dan Go 1.23+.
+Requires Node 22+ and Go 1.23+.
 
 ```sh
 npm ci
-npm run build          # bundel ke web/dist (wajib sebelum go run/build)
+npm run build          # bundle into web/dist (required before go run/build)
 go run ./cmd/shazydoc  # http://localhost:8080
 ```
 
-`npm run watch` untuk rebuild otomatis saat edit `web/js`. Ganti port lewat `PORT=8099`.
+Use `npm run watch` to rebuild automatically while editing `web/js`. Change the port with `PORT=8099`.
 
-## Tes
+## Tests
 
 ```sh
-npm test               # parser tag, LWW, export (node --test)
-go test ./...          # parser tag Go (vektor sama), server & header keamanan
+npm test               # tag parser, LWW, export (node --test)
+go test ./...          # Go tag parser (same vectors), server & security headers
 npm audit
 ```
 
-Parser tag JS dan Go diuji dengan file yang sama: `shared/test-vectors/tags.json`. Ubah aturan tag di sana dulu.
+The JS and Go tag parsers are tested against the same file: `shared/test-vectors/tags.json`. Change tag rules there first.
 
 ## Deploy (Dokploy)
 
-1. Di Dokploy buat Application, sumber repo ini, build type **Dockerfile** (path `Dockerfile`).
-2. Port container `8080`. Env opsional: `PORT`.
-3. Domain `note.shaziadev.id`, aktifkan HTTPS (Let's Encrypt lewat Traefik Dokploy).
-4. Deploy. Image sudah punya `HEALTHCHECK` (`/shazydoc healthcheck` → `GET /healthz`).
+1. In Dokploy, create an Application with this repo as the source and build type **Dockerfile** (path `Dockerfile`).
+2. Container port `8080`. Optional env: `PORT`.
+3. Domain `note.shaziadev.id`, with HTTPS enabled (Let's Encrypt via Dokploy's Traefik).
+4. Deploy. The image has a `HEALTHCHECK` (`/shazydoc healthcheck` → `GET /healthz`).
 
-Build image menjalankan `npm test` dan `go test` sendiri, jadi build gagal kalau tes merah.
+The image build runs `npm test` and `go test` itself, so the build fails if tests are red.
 
-Server mengirim HSTS, jadi domain ini harus selalu lewat HTTPS.
+The server sends HSTS, so this domain must always be served over HTTPS.
 
-## Catatan keamanan
+## Security notes
 
-- CSP: `script-src 'self'`, tanpa CDN. Font di-host sendiri.
-- CodeMirror menyisipkan `<style>`, jadi `index.html` dilayani dengan nonce acak per respons (`__CSP_NONCE__` diganti server, `Cache-Control: no-store`).
-- Mermaid (±5 MB) hanya diunduh saat catatan punya blok ```` ```mermaid ````, dirender di iframe `/mermaid-frame.html` dengan CSP sendiri, `securityLevel: 'strict'`, lalu ditampilkan sebagai `<img>`.
-- Markdown dirender `markdown-it` dengan `html: false` lalu DOMPurify.
-- Semua versi npm dikunci exact di `package.json` + `package-lock.json`.
+- CSP: `script-src 'self'`, no CDNs. Fonts are self-hosted.
+- CodeMirror injects a `<style>`, so `index.html` is served with a random per-response nonce (the server replaces `__CSP_NONCE__`, `Cache-Control: no-store`).
+- Mermaid (~5 MB) is downloaded only when a note has a ```` ```mermaid ```` block, rendered in the `/mermaid-frame.html` iframe with its own CSP and `securityLevel: 'strict'`, then shown as an `<img>`.
+- Markdown is rendered by `markdown-it` with `html: false`, then DOMPurify.
+- All npm versions are pinned exactly in `package.json` + `package-lock.json`.

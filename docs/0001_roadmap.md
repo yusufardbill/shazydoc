@@ -1,55 +1,55 @@
 # Shazydoc — Product Requirements & Roadmap
 
-**Status Dokumen:** Aktif (Siap Eksekusi Phase 1)
-**Payung Domain:** `note.shaziadev.id`
-**Target Infrastruktur:** VPS mandiri via Dokploy (satu image Docker)
-**Model Produk:** Open-Core (Local-First Gratis + Cloud Workspace Berbayar)
+**Document status:** Active (Phase 1 in progress)
+**Domain:** `note.shaziadev.id`
+**Infrastructure:** Self-managed VPS via Dokploy (single Docker image)
+**Product model:** Open-core (free local-first + paid cloud workspace)
 
-## 1. Ringkasan Produk
+## 1. Product Summary
 
-**Shazydoc** adalah platform catatan Markdown kolaboratif lintas peran (*role*) yang dirancang untuk menjembatani anggota tim teknis (Backend, Frontend) dan non-teknis (Marketing, Product) dalam satu *source of truth* berformat `.md`.
+**Shazydoc** is a collaborative Markdown note platform across roles, built to bridge technical team members (Backend, Frontend) and non-technical ones (Marketing, Product) around one `.md` source of truth.
 
-### Masalah yang Diselesaikan
-* Developer nyaman di GitHub/repo, tetapi tim non-teknis (misalnya Marketing) kesulitan mengakses informasi terbaru tanpa friksi Git.
-* Dokumentasi yang disalin manual ke Google Docs atau chat cepat basi.
-* Pada Phase 2 nanti, setiap anggota tim dapat menggunakan AI dengan konteks yang selaras (*Role Lens*) tanpa saling berbeda fakta atau membocorkan catatan internal.
+### Problems it solves
+* Developers are comfortable in GitHub and repos, but non-technical teams (e.g. Marketing) struggle to get the latest information without Git friction.
+* Documentation copied by hand into Google Docs or chat goes stale quickly.
+* In Phase 2, every team member can use AI with aligned context (*Role Lens*) without disagreeing on facts or leaking internal notes.
 
-## 2. Pembagian Fase Pengembangan
+## 2. Development Phases
 
-### Phase 1 — Core App, UI, Pricing, RBAC & Security Baseline (Tanpa AI Collaboration)
-**Tujuan:** Membangun aplikasi catatan Markdown lokal-first yang tenang dan ringan, dilengkapi fondasi akun, RBAC, sistem *pricing* 4 tier, serta **Security Baseline** sebelum rilis.
-Dikerjakan bertahap dalam milestone M1–M6 yang masing-masing bisa di-deploy (detail di `docs/0004_phase_1_task.md`). **M1 = MVP local-first** yang naik ke production lebih dulu.
-* **UI & Editor:** Layout 3 kolom *collapsible*, Light/Dark mode, Focus Mode, *App-as-a-Landing-Page*, editor **CodeMirror 6** (*live decoration* + *floating bubble toolbar*), dan renderer **Mermaid** yang di-load hanya saat dibutuhkan.
-* **Base Functional:** CRUD catatan, *Pinned*, *Trash*, parser `#nested/tag` otomatis, Quick Switcher (`⌘K`), Export (`.md`, `.html`, PDF), Import `.md`, dan Backup/Restore JSON/ZIP.
-* **Local-First Storage:** IndexedDB dengan skema siap-sync + peringatan backup berkala. Konflik sync memakai *last-write-wins*; versi yang kalah masuk history.
-* **RBAC User & Workspace:** Autentikasi ringan (Magic Link / Google OAuth), manajemen anggota workspace, dan pembagian peran (`Owner/Admin`, `Editor`, `Viewer`) untuk paket **Pro Team** dan **Enterprise**.
-* **Pricing & Billing:** 4 tier paket (Gratis, Pro Individual Contributor, Pro Team maks. 10 user, Enterprise) dengan pembayaran **QRIS** (alur sama dengan `shaziadev-toolbox`) per periode, tanpa *auto-debit* jebakan. SPayLater dipertimbangkan setelah Phase 1.
-* **Security Gate Phase 1:** Wajib lulus sanitasi XSS, CSP ketat, filter RBAC di server, anti-IDOR, verifikasi webhook pembayaran, *rate limiting*, dan audit log sesuai `docs/0006_security_base_line.md`.
+### Phase 1 — Core App, UI, Pricing, RBAC & Security Baseline (no AI collaboration)
+**Goal:** Build a calm, lightweight local-first Markdown note app, with account foundations, RBAC, a 4-tier pricing system, and a **Security Baseline** before release.
+Delivered in milestones M1–M6, each deployable on its own (details in `docs/0004_phase_1_task.md`). **M1 = local-first MVP**, which ships to production first.
+* **UI & Editor:** Collapsible 3-column layout, light/dark mode, Focus Mode, *App-as-a-Landing-Page*, **CodeMirror 6** editor (*live decoration* + *floating bubble toolbar*), and a **Mermaid** renderer that loads only when needed.
+* **Base functionality:** Note CRUD, *Pinned*, *Trash*, automatic `#nested/tag` parser, Quick Switcher (`⌘K`), Export (`.md`, `.html`, PDF), Import `.md`, and Backup/Restore JSON/ZIP.
+* **Local-first storage:** IndexedDB with a sync-ready schema + periodic backup reminders. Sync conflicts use *last-write-wins*; the losing version goes to history.
+* **User & workspace RBAC:** Lightweight auth (Magic Link / Google OAuth), workspace member management, and roles (`Owner/Admin`, `Editor`, `Viewer`) for the **Pro Team** and **Enterprise** plans.
+* **Pricing & billing:** 4 plans (Free, Pro Individual Contributor, Pro Team up to 10 users, Enterprise), paid per period with **QRIS** (same flow as `shaziadev-toolbox`), no sneaky auto-debit. SPayLater will be considered after Phase 1.
+* **Phase 1 security gate:** Must pass XSS sanitization, strict CSP, server-side RBAC filtering, anti-IDOR, payment webhook verification, *rate limiting*, and audit logging as per `docs/0006_security_base_line.md`.
 
 ### Phase 2 — AI Context Integration & Dual MCP
-**Tujuan:** Mengaktifkan lapisan kecerdasan konteks lintas *role* di atas fondasi Phase 1.
-* **Role Lens & YAML Frontmatter:** Penyaringan blok `<!-- role:backend-only -->`, `status: verified`, dan `ai_safe: true` secara dinamis per peran.
-* **AI Context Pack Compiler:** Ekspor satu klik bundel `.md` siap tempel (dengan *system header* & estimasi token) untuk alat AI non-MCP (misal tim Marketing).
-* **AI Review Queue:** Antrean draf usulan AI (`propose_update` dan `flag_mismatch`) dengan pengecekan `base_version` (*human-only verify*).
-* **Dual MCP Server:** Memisahkan **Read & Feedback MCP** (Marketing/Observer) dari **Developer Two-Way MCP** (Backend/Frontend).
-* **GitHub One-Way Sync & CLI Bridge:** Sinkronisasi satu arah repo/OpenAPI ke folder Markdown dan CLI Golang (`pull`, `propose`, `pack`).
-* **Security Gate Phase 2:** Wajib lulus *secret/PII scanner*, proteksi *indirect prompt injection*, *scoped token* MCP ter-hash, anti-path traversal, dan anti-SSRF.
+**Goal:** Turn on a cross-role context intelligence layer on top of the Phase 1 foundation.
+* **Role Lens & YAML frontmatter:** Dynamic per-role filtering of `<!-- role:backend-only -->` blocks, `status: verified`, and `ai_safe: true`.
+* **AI Context Pack Compiler:** One-click export of a ready-to-paste `.md` bundle (with *system header* & token estimate) for non-MCP AI tools (e.g. the Marketing team).
+* **AI Review Queue:** A queue of AI-proposed drafts (`propose_update` and `flag_mismatch`) checked against `base_version` (*human-only verify*).
+* **Dual MCP Server:** Separate **Read & Feedback MCP** (Marketing/Observer) from **Developer Two-Way MCP** (Backend/Frontend).
+* **GitHub One-Way Sync & CLI Bridge:** One-way sync from repo/OpenAPI into a Markdown folder, plus a Go CLI (`pull`, `propose`, `pack`).
+* **Phase 2 security gate:** Must pass *secret/PII scanning*, *indirect prompt injection* protection, hashed *scoped* MCP tokens, anti-path traversal, and anti-SSRF.
 
-## 3. Matriks RBAC User (Berlaku di Pro Team & Enterprise)
+## 3. User RBAC Matrix (Pro Team & Enterprise)
 
-| Role | Hak Akses Phase 1 (Base App) | Kesiapan Phase 2 (AI Collaboration) |
+| Role | Phase 1 access (base app) | Phase 2 readiness (AI collaboration) |
 | :--- | :--- | :--- |
-| **Owner / Backend** *(mis. Rozak)* | Baca, Tulis, Hapus, Kelola Member & Billing | Full access, **Human-Only Verify**, Two-Way MCP |
-| **Editor / Frontend** *(mis. Kifli)* | Baca, Tulis, Usulkan Perubahan, Kelola Tag | Draft preview, `propose_update`, `flag_mismatch`, Two-Way MCP |
-| **Viewer / Marketing** *(mis. Andi)* | Baca-saja (*Read-Only*), Export `.md`/PDF | Hanya `verified` + `ai_safe`, Context Pack, Read & Feedback MCP |
+| **Owner / Backend** *(e.g. Rozak)* | Read, write, delete, manage members & billing | Full access, **human-only verify**, Two-Way MCP |
+| **Editor / Frontend** *(e.g. Kifli)* | Read, write, propose changes, manage tags | Draft preview, `propose_update`, `flag_mismatch`, Two-Way MCP |
+| **Viewer / Marketing** *(e.g. Andi)* | Read-only, export `.md`/PDF | Only `verified` + `ai_safe`, Context Pack, Read & Feedback MCP |
 
-## 4. Strategi Pricing & Monetisasi (4 Tier)
+## 4. Pricing & Monetization (4 Tiers)
 
-| Tier | Target & Kapasitas | Fitur Utama | Skema Harga / Metode |
+| Tier | Audience & capacity | Main features | Price / method |
 | :--- | :--- | :--- | :--- |
-| **Free (Local-First)** | Semua orang, 100% lokal di browser | Unlimited notes, `#nested/tag`, pencarian lokal, Export `.md`/`.html`/PDF, Backup/Restore JSON/ZIP | **Rp0** selamanya |
-| **Pro Individual Contributor** | **1 user** (tanpa RBAC) | Cloud Sync (maks. 3 perangkat), *Public Share Link*, akses fitur personal Phase 2 (*AI Context Pack* & MCP personal) | Bulanan / Tahunan via **QRIS** *(validasi: ~Rp15rb–20rb/bln atau ~Rp120rb–149rb/thn)* |
-| **Pro Team** | **Sampai 10 user** | Semua fitur Pro + Shared Workspace, **RBAC penuh** (`Owner`, `Editor`, `Viewer`), Audit Log RBAC, fitur kolaborasi Phase 2 | Paket Tim Bulanan / Tahunan via **QRIS** *(harga ditetapkan saat validasi)* |
-| **Enterprise** | **>10 user / kebutuhan khusus** | Kustomisasi kuota, dukungan prioritas, opsi *self-host* / SLA / integrasi khusus | **Chat Admin** |
+| **Free (Local-First)** | Everyone, 100% local in the browser | Unlimited notes, `#nested/tag`, local search, export `.md`/`.html`/PDF, backup/restore JSON/ZIP | **Rp0** forever |
+| **Pro Individual Contributor** | **1 user** (no RBAC) | Cloud sync (max. 3 devices), *public share link*, personal Phase 2 features (*AI Context Pack* & personal MCP) | Monthly / yearly via **QRIS** *(to validate: ~Rp15k–20k/month or ~Rp120k–149k/year)* |
+| **Pro Team** | **Up to 10 users** | Everything in Pro + shared workspace, **full RBAC** (`Owner`, `Editor`, `Viewer`), RBAC audit log, Phase 2 collaboration features | Team plan monthly / yearly via **QRIS** *(price set during validation)* |
+| **Enterprise** | **>10 users / special needs** | Custom quotas, priority support, *self-host* / SLA / custom integration options | **Chat with admin** |
 
-*Catatan pemasaran:* Hindari janji "Lifetime / sekali bayar selamanya" demi keberlanjutan biaya VPS mandiri.
+*Marketing note:* Avoid "lifetime / pay once forever" promises so the self-managed VPS costs stay sustainable.

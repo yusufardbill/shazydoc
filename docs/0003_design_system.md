@@ -1,15 +1,15 @@
-# Shazydoc — Design System & Acuan Visual
+# Shazydoc — Design System & Visual Reference
 
-**Filosofi:** *Typography is the UI* — tenang, editorial, tanpa *drop shadow* berat, tanpa gradien mencolok, hanya garis pemisah tipis `1px hairline`.
+**Philosophy:** *Typography is the UI* — calm, editorial, no heavy *drop shadows*, no loud gradients, only thin `1px hairline` dividers.
 
-## 1. Tipografi
-Font utama di-host sendiri (paket `@fontsource-variable`, ikut di image Docker), tidak memanggil Google Fonts supaya CSP tetap `font-src 'self'` dan tidak ada request ke pihak ketiga. Font kedua di tiap baris hanya fallback kalau terpasang di perangkat.
+## 1. Typography
+The main fonts are self-hosted (`@fontsource-variable` packages, shipped in the Docker image). Google Fonts is not used, so the CSP stays `font-src 'self'` and there are no third-party requests. The second font on each line is only a fallback if it's installed on the device.
 
 * **UI Controls:** `Inter`, `Plus Jakarta Sans`, system-ui, sans-serif
-* **Editor Canvas:** `Newsreader`, `Lora`, Georgia, serif (lebar baca optimal `max-width: 680px`)
+* **Editor Canvas:** `Newsreader`, `Lora`, Georgia, serif (optimal reading width `max-width: 680px`)
 * **Code, Tags & Meta:** `JetBrains Mono`, ui-monospace, monospace
 
-## 2. Token Warna (`tokens.css`)
+## 2. Color Tokens (`tokens.css`)
 
 ### Light Mode (Default — Alabaster + Terracotta)
 * `--bg-canvas`: `#FAF9F6`
@@ -19,9 +19,9 @@ Font utama di-host sendiri (paket `@fontsource-variable`, ikut di image Docker),
 * `--text-primary`: `#1F1E1C`
 * `--text-muted`: `#757169`
 * `--accent`: `#C85A3F` (pill bg: `#C85A3F14`)
-* `--sage`: `#4F6D56` (status *Verified*)
+* `--sage`: `#4F6D56` (*Verified* status)
 
-### Dark Mode (Warm Charcoal — Bukan Hitam Murni)
+### Dark Mode (Warm Charcoal — Not Pure Black)
 * `--bg-sidebar`: `#121211`
 * `--bg-list`: `#191917`
 * `--bg-canvas`: `#1E1E1C`
@@ -31,8 +31,8 @@ Font utama di-host sendiri (paket `@fontsource-variable`, ikut di image Docker),
 * `--accent`: `#E07A5F` (pill bg: `#E07A5F1F`)
 * `--sage`: `#9DB59B`
 
-## 3. Acuan Layar (Dari Google Stitch)
-* **Layar 1 (Desktop 3-Kolom):** Sidebar tag (232px) · Note List (296px) · Editor Canvas (fluid, `max-width: 680px`).
-* **Layar 6 (Quick Switcher `⌘K`):** Modal terpusat 580px untuk cari catatan, tag, dan pindah aksi keyboard.
-* **Layar 7 (Mobile `390×844`):** Fokus satu kolom dengan *bottom accessory bar* (`#`, `B`, `I`, `☐`, `Tag`).
-* **Layar 8 (App-as-a-Landing-Page):** Editor live langsung tampil di atas lipatan (*above the fold*) tanpa login, disertai animasi *typewriter* tipis *terracotta* `|` khusus untuk pengunjung baru.
+## 3. Screen References (from Google Stitch)
+* **Screen 1 (Desktop 3-column):** Tag sidebar (232px) · Note list (296px) · Editor canvas (fluid, `max-width: 680px`).
+* **Screen 6 (Quick Switcher `⌘K`):** Centered 580px modal to search notes and tags and run keyboard actions.
+* **Screen 7 (Mobile `390×844`):** Single-column focus with a *bottom accessory bar* (`#`, `B`, `I`, `☐`, `Tag`).
+* **Screen 8 (App-as-a-Landing-Page):** The live editor shows *above the fold* with no login, with a thin *terracotta* `|` *typewriter* animation for first-time visitors only.

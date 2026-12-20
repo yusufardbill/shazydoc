@@ -10,14 +10,14 @@
   "tag_cases": [
     {
       "name": "simple tag",
-      "input": "Belajar #golang hari ini",
+      "input": "Learning #golang today",
       "tags": [
         "golang"
       ]
     },
     {
       "name": "nested tag",
-      "input": "Catatan #work/backend dan #project/shaziadev",
+      "input": "Notes #work/backend and #project/shaziadev",
       "tags": [
         "work/backend",
         "project/shaziadev"
@@ -25,43 +25,43 @@
     },
     {
       "name": "tag at line start",
-      "input": "#ideas\nisi",
+      "input": "#ideas\nbody",
       "tags": [
         "ideas"
       ]
     },
     {
       "name": "heading is not a tag",
-      "input": "# Judul\n## Sub judul\n### Lagi",
+      "input": "# Title\n## Subtitle\n### Again",
       "tags": []
     },
     {
       "name": "tag inside heading text",
-      "input": "## Rencana #work/backend",
+      "input": "## Plan #work/backend",
       "tags": [
         "work/backend"
       ]
     },
     {
       "name": "heading without space at start is a tag",
-      "input": "#journal hari ini",
+      "input": "#journal today",
       "tags": [
         "journal"
       ]
     },
     {
       "name": "hex colors ignored",
-      "input": "warna #C85A3F dan #e07a5f serta #1f1e1c",
+      "input": "colors #C85A3F and #e07a5f plus #1f1e1c",
       "tags": []
     },
     {
       "name": "short hex with digit ignored",
-      "input": "pakai #f0a atau #a1b2",
+      "input": "use #f0a or #a1b2",
       "tags": []
     },
     {
       "name": "all-letter short hex stays a tag",
-      "input": "warna #fff dan #abad",
+      "input": "colors #fff and #abad",
       "tags": [
         "fff",
         "abad"
@@ -69,34 +69,34 @@
     },
     {
       "name": "url fragment ignored",
-      "input": "lihat https://note.shaziadev.id/docs#intro dan page#sec",
+      "input": "see https://note.shaziadev.id/docs#intro and page#sec",
       "tags": []
     },
     {
       "name": "link anchor ignored",
-      "input": "[lompat](#bagian-dua)",
+      "input": "[jump](#part-two)",
       "tags": []
     },
     {
       "name": "escaped hash ignored",
-      "input": "bukan \\#tag ini",
+      "input": "not a \\#tag here",
       "tags": []
     },
     {
       "name": "must start with a letter",
-      "input": "nomor #123 dan #2026/plan",
+      "input": "number #123 and #2026/plan",
       "tags": []
     },
     {
       "name": "digits allowed after first letter",
-      "input": "#q4/2026 rilis",
+      "input": "#q4/2026 release",
       "tags": [
         "q4/2026"
       ]
     },
     {
       "name": "trailing punctuation stripped",
-      "input": "Selesai #done. Lalu #next, dan (#paren) #last!",
+      "input": "Finished #done. Then #next, and (#paren) #last!",
       "tags": [
         "done",
         "next",
@@ -105,7 +105,7 @@
     },
     {
       "name": "trailing and double slash normalized",
-      "input": "#work/ dan #a//b",
+      "input": "#work/ and #a//b",
       "tags": [
         "work",
         "a/b"
@@ -138,7 +138,7 @@
     },
     {
       "name": "fenced code ignored",
-      "input": "Teks #a\n```go\n// #notatag\nx := \"#nope\"\n```\nLalu #b",
+      "input": "Text #a\n```go\n// #notatag\nx := \"#nope\"\n```\nThen #b",
       "tags": [
         "a",
         "b"
@@ -167,44 +167,44 @@
     },
     {
       "name": "inline code ignored",
-      "input": "jalankan `git tag #v1` lalu #release",
+      "input": "run `git tag #v1` then #release",
       "tags": [
         "release"
       ]
     },
     {
       "name": "double backtick inline code",
-      "input": "pakai ``kode `#x` di sini`` dan #ok",
+      "input": "use ``code `#x` here`` and #ok",
       "tags": [
         "ok"
       ]
     },
     {
       "name": "unmatched backtick is literal",
-      "input": "harga ` #murah",
+      "input": "price ` #cheap",
       "tags": [
-        "murah"
+        "cheap"
       ]
     },
     {
       "name": "frontmatter ignored",
-      "input": "---\ntitle: Kontrak\ntags: '#nope'\n---\nIsi #yes",
+      "input": "---\ntitle: Contract\ntags: '#nope'\n---\nBody #yes",
       "tags": [
         "yes"
       ]
     },
     {
       "name": "frontmatter needs closing line",
-      "input": "---\n#yes\nbukan frontmatter",
+      "input": "---\n#yes\nnot frontmatter",
       "tags": [
         "yes"
       ]
     },
     {
       "name": "unicode letters",
-      "input": "#catatan/é-tude #日本",
+      "input": "#notes/é-tude #日本",
       "tags": [
-        "catatan/é-tude",
+        "notes/é-tude",
         "日本"
       ]
     },
@@ -245,14 +245,14 @@
     },
     {
       "name": "tag inside task list",
-      "input": "- [ ] beli kopi #errand",
+      "input": "- [ ] buy coffee #errand",
       "tags": [
         "errand"
       ]
     },
     {
       "name": "tag after markdown emphasis start",
-      "input": "**#bold** dan _#ital_",
+      "input": "**#bold** and _#ital_",
       "tags": []
     },
     {
@@ -280,18 +280,18 @@
   "frontmatter_cases": [
     {
       "name": "no frontmatter",
-      "input": "# Judul\nIsi",
+      "input": "# Title\nBody",
       "frontmatter_lines": null,
-      "body": "# Judul\nIsi"
+      "body": "# Title\nBody"
     },
     {
       "name": "basic",
-      "input": "---\ntitle: A\nstatus: draft\n---\n# Judul",
+      "input": "---\ntitle: A\nstatus: draft\n---\n# Title",
       "frontmatter_lines": [
         "title: A",
         "status: draft"
       ],
-      "body": "# Judul"
+      "body": "# Title"
     },
     {
       "name": "dots close",

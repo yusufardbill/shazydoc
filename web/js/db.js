@@ -15,7 +15,7 @@ function done(tx) {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('Transaksi dibatalkan'));
+    tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
   });
 }
 
@@ -36,7 +36,7 @@ export function openDB() {
     };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
-    r.onblocked = () => reject(new Error('Database diblokir tab lain. Tutup tab Shazydoc lain lalu muat ulang.'));
+    r.onblocked = () => reject(new Error('The database is blocked by another tab. Close other Shazydoc tabs and reload.'));
   });
   return dbPromise;
 }
