@@ -23,7 +23,7 @@ Delivered in milestones M1–M6, each deployable on its own (details in `docs/00
 * **Base functionality:** Note CRUD, *Pinned*, *Trash*, automatic `#nested/tag` parser, Quick Switcher (`⌘K`), Export (`.md`, `.html`, PDF), Import `.md`, and Backup/Restore JSON/ZIP.
 * **Local-first storage:** IndexedDB with a sync-ready schema + periodic backup reminders. Sync conflicts use *last-write-wins*; the losing version goes to history.
 * **User & workspace RBAC:** Lightweight auth (Magic Link / Google OAuth), workspace member management, and roles (`Owner/Admin`, `Editor`, `Viewer`) for the **Pro Team** and **Enterprise** plans.
-* **Pricing & billing:** 4 plans (Free, Pro Individual Contributor, Pro Team up to 10 users, Enterprise), paid per period with **QRIS** (same flow as `shaziadev-toolbox`), no sneaky auto-debit. SPayLater will be considered after Phase 1.
+* **Pricing & billing:** 4 plans (Free, Pro Individual Contributor, Pro Team up to 10 users, Enterprise), paid per period through an official payment gateway (integration on hold, gateway chosen later), no sneaky auto-debit.
 * **Personal MCP server (read-only, in M4):** A user's own AI tools can read (never write) their own cloud notes through `list_docs`, `get_doc` and `search`, with hashed, expiring personal tokens. Pulled forward from Phase 2 so the AI angle can be tried early; the Dual MCP and `propose_update` stay in Phase 2.
 * **Phase 1 security gate:** Must pass XSS sanitization, strict CSP, server-side RBAC filtering, anti-IDOR, payment webhook verification, *rate limiting*, and audit logging as per `docs/0006_security_base_line.md`.
 
@@ -49,8 +49,8 @@ Delivered in milestones M1–M6, each deployable on its own (details in `docs/00
 | Tier | Audience & capacity | Main features | Price / method |
 | :--- | :--- | :--- | :--- |
 | **Free (Local-First)** | Everyone, 100% local in the browser | Unlimited notes, `#nested/tag`, local search, export `.md`/`.html`/PDF, backup/restore JSON/ZIP | **Rp0** forever |
-| **Pro Individual Contributor** | **1 user** (no RBAC) | Cloud sync (max. 3 devices), *public share link*, personal Phase 2 features (*AI Context Pack* & personal MCP) | Monthly / yearly via **QRIS** *(to validate: ~Rp15k–20k/month or ~Rp120k–149k/year)* |
-| **Pro Team** | **Up to 10 users** | Everything in Pro + shared workspace, **full RBAC** (`Owner`, `Editor`, `Viewer`), RBAC audit log, Phase 2 collaboration features | Team plan monthly / yearly via **QRIS** *(price set during validation)* |
+| **Pro Individual Contributor** | **1 user** (no RBAC) | Cloud sync (max. 3 devices), *public share link*, personal Phase 2 features (*AI Context Pack* & personal MCP) | Monthly / yearly *(to validate: ~Rp15k–20k/month or ~Rp120k–149k/year)* |
+| **Pro Team** | **Up to 10 users** | Everything in Pro + shared workspace, **full RBAC** (`Owner`, `Editor`, `Viewer`), RBAC audit log, Phase 2 collaboration features | Team plan monthly / yearly *(price set during validation)* |
 | **Enterprise** | **>10 users / special needs** | Custom quotas, priority support, *self-host* / SLA / custom integration options | **Chat with admin** |
 
 *Marketing note:* Avoid "lifetime / pay once forever" promises so the self-managed VPS costs stay sustainable.

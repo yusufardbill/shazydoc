@@ -64,8 +64,9 @@ last_verified: 2026-12-20
 * `workspaces`: `id`, `name`, `owner_id`, `plan` (`free` | `pro_individual` | `pro_team` | `enterprise`)
 * `workspace_members`: `workspace_id`, `user_id`, `role` (`owner` | `editor` | `viewer`)
 * `devices`: `id`, `user_id`, `device_name`, `last_seen_at` (max. 3 active devices)
-* `subscriptions`: `workspace_id`, `plan`, `billing_period` (`monthly` | `yearly`), `status`, `period_end`, `payment_method` (`qris`; other methods such as SPayLater after Phase 1)
-* `orders`: `id`, `order_code`, `workspace_id`, `plan`, `billing_period`, `base_amount`, `unique_code`, `total_amount`, `qr_string`, `status` (`pending` | `paid` | `expired` | `cancelled`), `expires_at`, `paid_at`, `provider_delivery_id` (unique, for callback idempotency). Same flow as `shaziadev-toolbox`; see `docs/0004_phase_1_task.md` M5.
+* `subscriptions`: `workspace_id`, `plan`, `billing_period` (`monthly` | `yearly`), `status`, `period_end`, `payment_provider` (the official payment gateway, chosen later; integration on hold)
+* `orders`: `id`, `order_code`, `workspace_id`, `plan`, `billing_period`, `amount`, `currency`, `status` (`pending` | `paid` | `expired` | `cancelled`), `expires_at`, `paid_at`, `provider_ref` (unique, for callback idempotency). Final columns follow the chosen gateway; see `docs/0004_phase_1_task.md` M5.
+* `audit_log`, `workspace_invites`, `workspace_notes`, `mcp_tokens`: added in M4, see `internal/db/migrations/0003_workspaces.sql`.
 
 ### D. Sync & Conflict Rule (Last-Write-Wins)
 Used exactly the same way for local backup restore (M1) and cloud sync (M3):

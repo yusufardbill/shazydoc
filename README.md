@@ -1,6 +1,6 @@
 # Shazydoc
 
-Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, up to 3 devices) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
+Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, up to 3 devices), cloud sync (M3), team workspaces with roles and a read-only MCP server for your own AI tools (M4) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
 
 Full plan: `docs/0001_roadmap.md`. Phase 1 milestones: `docs/0004_phase_1_task.md`.
 
@@ -75,8 +75,34 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `SMTP_FROM` | with `SMTP_HOST` | Sender, e.g. `Shazydoc <no-reply@shaziadev.id>`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Set both to show "Continue with Google". OAuth client type **Web application**, authorized redirect URI `https://note.shaziadev.id/auth/google/callback`. |
 | `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails allowed to use cloud sync, e.g. your own while testing. Unset means every signed-in account can sync (until billing in M5 decides this). |
+| `TEAM_ALLOWED_EMAILS` | no | Comma-separated emails allowed to create team workspaces. Unset means every account that can sync. New workspaces get the Pro Team plan (10 members) until billing in M5 sets plans. Invited members only need an account. |
 
 Cloud sync needs no extra service: it uses the same database. The migration adds the `notes` and `note_history` tables on the next deploy. In the app, open the Account drawer and press **Turn on sync**; it downloads a backup of this browser's notes before uploading them.
+
+Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (without SMTP the invite link is only in the logs, but the invited person also sees the invite in their Account drawer).
+
+Payments are on hold: no payment integration is built yet. It will use an official payment gateway, chosen later (see `docs/0004_phase_1_task.md` M5).
+
+## Connect your AI tools (MCP, read-only)
+
+Shazydoc has a personal MCP server at `https://note.shaziadev.id/mcp`. It can only read your own synced personal notes (not workspace notes, not trash) with three tools: `list_docs`, `get_doc` and `search`. It can't change anything.
+
+1. Turn on sync, then open the Account drawer, **AI access**, and create a token. It is shown once; copy it then.
+2. Add the server to your client. Claude Code:
+
+   ```sh
+   claude mcp add --transport http shazydoc https://note.shaziadev.id/mcp --header "Authorization: Bearer shz_mcp_..."
+   ```
+
+   Other clients that support remote Streamable HTTP servers with custom headers usually take JSON like:
+
+   ```json
+   { "mcpServers": { "shazydoc": { "url": "https://note.shaziadev.id/mcp", "headers": { "Authorization": "Bearer shz_mcp_..." } } } }
+   ```
+
+3. Custom connectors in claude.ai and the Claude apps sign in with OAuth, which Shazydoc doesn't offer yet, so use a client that accepts a header.
+
+Tokens expire (7 to 365 days), can be rotated or revoked any time in the same drawer, and are deleted with the account. Note content in responses sits between `<<<BEGIN UNTRUSTED NOTE DATA …>>>` markers so the AI treats it as data, not instructions.
 
 Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy's environment settings, never in the repo.
 
@@ -91,3 +117,5 @@ Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy'
 - Session cookie `__Host-sd_session` (`HttpOnly; Secure; SameSite=Lax`), rotated on every sign-in. Every mutation checks the `Origin` header and a per-session CSRF token (`X-CSRF-Token`).
 - At most 3 active devices per account. A 4th sign-in waits until a device is removed; removing a device revokes its session on the server immediately.
 - Google sign-in uses state, PKCE (S256) and a nonce, and checks the `id_token` issuer, audience, expiry and `email_verified`.
+- Workspaces: the server checks the caller's membership and role in the same transaction as every workspace read and write; the browser's workspace id and role are never trusted. Non-members get 404. Sensitive changes go to an append-only `audit_log` (database triggers block updates and deletes) without note content.
+- MCP tokens are 256-bit, stored only as SHA-256 hashes, scoped to read, rate limited per token (60/min) and per IP, and checked against the same sync entitlement on every call. Browser requests from other origins are refused.

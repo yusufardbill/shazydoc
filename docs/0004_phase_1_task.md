@@ -75,29 +75,40 @@ How it works (code in `internal/notesync` and `web/js/sync.js`, `web/js/syncplan
 
 ## M4 — Workspaces & RBAC (Pro Team)
 
-- [ ] `workspaces`, `workspace_members`, `audit_log` tables (append-only, no note content).
-- [ ] RBAC middleware (`owner`, `editor`, `viewer`) on the server; UI guards are for display only.
-- [ ] Every query checks `(workspace_id, user_id, role)` on the server (anti-IDOR).
-- [ ] Tier limits on the server: Pro Individual rejects member invites, Pro Team allows max. 10 active members.
-- [ ] Invite/remove members, change roles, revoke sessions of removed members.
+- [x] `workspaces`, `workspace_members`, `audit_log` tables (append-only, no note content).
+- [x] RBAC middleware (`owner`, `editor`, `viewer`) on the server; UI guards are for display only.
+- [x] Every query checks `(workspace_id, user_id, role)` on the server (anti-IDOR).
+- [x] Tier limits on the server: Pro Individual rejects member invites, Pro Team allows max. 10 active members.
+- [x] Invite/remove members, change roles, revoke sessions of removed members.
 
 **Personal MCP server (read-only, pulled forward from Phase 2)**
 
 Lets a user's own AI tools read their own cloud notes early. Strictly read-only: the Dual MCP, `propose_update` and the rest stay in Phase 2 (`docs/0005_phase_2_task.md`).
 
-- [ ] Read-only tools only: `list_docs`, `get_doc`, `search` over the signed-in user's own cloud notes (never other users' or workspaces' notes, never tombstones). No tool writes, deletes or changes anything.
-- [ ] Personal tokens: scoped to `(user_id, scope=read)`, stored as a **hash**, shown once at creation, with an expiry and instant **Rotate / Revoke** in the Account drawer. Revoking a device or signing out everywhere doesn't need to revoke tokens, but deleting the account does.
-- [ ] Rate limited per token, with size limits on responses.
-- [ ] Output wraps note content in clear delimiters that separate tool instructions from document content (indirect prompt injection, `docs/0006_security_base_line.md` §2).
-- [ ] Only for plans with cloud sync (same server-side entitlement check as M3).
+- [x] Read-only tools only: `list_docs`, `get_doc`, `search` over the signed-in user's own cloud notes (never other users' or workspaces' notes, never tombstones). No tool writes, deletes or changes anything.
+- [x] Personal tokens: scoped to `(user_id, scope=read)`, stored as a **hash**, shown once at creation, with an expiry and instant **Rotate / Revoke** in the Account drawer. Revoking a device or signing out everywhere doesn't need to revoke tokens, but deleting the account does.
+- [x] Rate limited per token, with size limits on responses.
+- [x] Output wraps note content in clear delimiters that separate tool instructions from document content (indirect prompt injection, `docs/0006_security_base_line.md` §2).
+- [x] Only for plans with cloud sync (same server-side entitlement check as M3).
 
-## M5 — Pricing & QRIS Payments
+How it works (code in `internal/workspace`, `internal/mcp`, `internal/audit`, `web/js/teamui.js`):
 
-The payment flow is **the same as `shaziadev-toolbox`**. SPayLater comes later, outside Phase 1.
+- Migration `0003_workspaces.sql` adds `workspaces` (with a `plan` field), `workspace_members` (exactly one owner), `workspace_invites`, `workspace_notes` and `workspace_note_history` (same LWW engine and `seq` as personal notes), `audit_log` and `mcp_tokens`.
+- Workspace sync uses the same `/api/sync/*` endpoints with `?workspace=<id>`. The server loads the caller's role in the same transaction as every read and write: non-members get 404, viewers get 403 on push, only the owner can delete a workspace note forever. The client's `workspace_id` and role are never trusted.
+- Roles: owners invite, remove, change roles, rename and delete; editors edit notes; viewers read. The UI hides what a role can't do, but the server is the check.
+- Plan limits come from `workspaces.plan`: `pro_individual` rejects invites and role changes, `pro_team` allows 10 members (pending invites count). A user can own up to 3 workspaces and belong to 20. Invites are emailed with the sign-in mailer and expire after 14 days; they are accepted from the Account drawer by the invited email.
+- Removing a member: access is checked live on every request, so a removed member's next sync gets 404 and the browser deletes that workspace's cached notes. Their personal account and devices stay signed in.
+- Who may create a workspace: until M5 it is `TEAM_ALLOWED_EMAILS` (empty means every account that can sync), and new workspaces get plan `pro_team`. M5 sets `plan` from the subscription.
+- `audit_log` records invite, accept, remove, leave, role change, rename, workspace delete, permanent note delete, device revoke and MCP token create/rotate/revoke. A trigger blocks `UPDATE` and `DELETE` on it. Owners see the workspace's entries under Activity.
+- MCP: `POST /mcp`, Streamable HTTP without sessions or SSE, JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`). Tokens look like `shz_mcp_…`, only their SHA-256 is stored, up to 5 active per user, expiry 7/30/90/365 days, 60 requests a minute per token. `get_doc` cuts a note at 100 KB, `search` returns up to 20 results. Responses are `Cache-Control: no-store`. Personal notes only, never workspace notes, trash or tombstones. Connecting a client is in the README.
+
+## M5 — Pricing & Payments
+
+> **Payment integration is on hold.** Don't build it yet. It will connect to an official payment gateway, chosen later. The earlier plan (dynamic QRIS from a static DANA QRIS confirmed by a notification listener) is dropped. Until then, plans are set on the server (`workspaces.plan`, `SYNC_ALLOWED_EMAILS`, `TEAM_ALLOWED_EMAILS`).
 
 - [ ] Pricing page/modal with the 4 tiers (see `docs/0001_roadmap.md` §4).
-- [ ] Subscription orders: dynamic EMVCo QRIS generated from the static DANA QRIS (tag `54` amount, CRC16-CCITT-FALSE recomputed), a unique amount per order so payments can be matched, order TTL, and a payment page with a countdown and status polling.
-- [ ] Confirmation via a `transaction.paid` callback from qr-notifier signed with HMAC (`X-QRN-Signature`, `X-QRN-Timestamp` max. 5 minutes skew, `X-QRN-Delivery` idempotency), or raw DANA notifications with a Bearer token (local mode).
+- [ ] Plan & entitlement plumbing: subscriptions per period drive `notesync.Entitlement`, workspace creation and `workspaces.plan` (the hooks exist since M3/M4).
+- [ ] *(On hold)* Checkout and payment confirmation through the chosen official payment gateway, following `docs/0006_security_base_line.md` §1D: verified gateway signature, amount checked against the server price, idempotent callbacks, activation from server state only.
 - [ ] The amount is matched against the plan price in the server database, never from the client. The same callback must not extend a subscription twice.
 - [ ] Per-period subscriptions (monthly/yearly), no auto-debit. When it ends, reading & export keep working (*graceful downgrade*).
 - [ ] Enterprise: a Chat with Admin button, no checkout.

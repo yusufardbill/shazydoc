@@ -7,7 +7,7 @@ Shazydoc: local-first Markdown notes. Go (stdlib `net/http`; only dependency is 
 - Run: `go run ./cmd/shazydoc` (port from `PORT`, default 8080)
 - Test: `npm test && go test ./...`
 - Accounts locally: `docker compose up -d`, then run with `DATABASE_URL=postgres://shazydoc:shazydoc@localhost:5432/shazydoc?sslmode=disable`. Without `DATABASE_URL` the server runs in local mode (no accounts).
-- Integration tests: `TEST_DATABASE_URL=postgres://shazydoc:shazydoc@localhost:5432/shazydoc_test?sslmode=disable go test ./...` (auth tests drop the test DB's public schema; sync tests use their own `notesync_test` schema).
+- Integration tests: `TEST_DATABASE_URL=postgres://shazydoc:shazydoc@localhost:5432/shazydoc_test?sslmode=disable go test ./...` (auth tests drop the test DB's public schema; sync, workspace and MCP tests use their own schemas).
 
 ## Rules
 - **English only, always.** Shazydoc is a global product: all UI text (buttons, labels, placeholders, toasts, errors, empty states, landing copy), export output, config keys, file and identifier names, code comments, tests, commit messages and docs are in English. Dates and numbers follow the browser locale. This holds for all future work. (Chatting with the owner can stay in Indonesian.)
@@ -17,5 +17,8 @@ Shazydoc: local-first Markdown notes. Go (stdlib `net/http`; only dependency is 
 - Change tag rules in `shared/test-vectors/tags.json` first; the JS parser (`web/js/parser.js`) and Go parser (`internal/core/tags.go`) must pass the same vectors.
 - The 10-field note schema and the last-write-wins rule are in `docs/0002_stack_decision.md` §3. Losing versions go to the `history` store.
 - Cloud sync (M3): the server decides every conflict (`internal/notesync`). Browser-side decisions are pure functions in `web/js/syncplan.js` (tested); `web/js/sync.js` only moves data. Every sync query is scoped to the signed-in user. Versions of a note never go down on any device.
+- Workspaces (M4): every workspace query loads the caller's role from `workspace_members` in the same transaction (`internal/workspace`, `notesync.Scope`). Never trust a `workspace_id` or role from the client; non-members get 404. Sensitive changes call `audit.Log`; `audit_log` is append-only and never holds note content.
+- MCP (M4) stays read-only: no tool may write, delete or change anything. It reads only the token owner's live personal notes, wraps note text in nonce delimiters, and tokens are stored as hashes. Write tools (`propose_update`, Dual MCP) are Phase 2.
+- Payments are on hold until an official payment gateway is chosen; don't build payment flows.
 - The server must always boot and serve local mode without `DATABASE_URL`.
 - npm versions are pinned exactly. Don't add dependencies without a clear reason; the owner dislikes over-engineering.

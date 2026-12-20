@@ -3,7 +3,7 @@
 **Document status:** Active (must pass before release)
 **Applies to:** Frontend (Vanilla JS + CodeMirror 6), Backend (Go + PostgreSQL), CLI, and the Dual MCP Server.
 
-This document is the required reference for *coding agents* and human *reviewers*. Because **Auth, RBAC, and Pricing (QRIS)** moved into **Phase 1**, every security control in Section 1 must be done **before Phase 1's public release** (milestone M6). M1 (the local-first MVP) only needs to pass Section 1A, since it has no accounts or payments yet.
+This document is the required reference for *coding agents* and human *reviewers*. Because **Auth, RBAC, and Pricing** moved into **Phase 1**, every security control in Section 1 must be done **before Phase 1's public release** (milestone M6). M1 (the local-first MVP) only needs to pass Section 1A, since it has no accounts or payments yet.
 
 ---
 
@@ -34,11 +34,11 @@ This document is the required reference for *coding agents* and human *reviewers
 * **RBAC Audit Log:** Record sensitive changes (invite/remove member, change role, change public/private visibility, permanent delete, revoke device) in an *append-only* log table without storing note content.
 
 ### D. Pricing, Payment Webhooks & Anti-Abuse
-* **QRIS Payment Callback** (same flow as `shaziadev-toolbox`):
-  * The `transaction.paid` callback from qr-notifier must be verified with HMAC-SHA256 (`X-QRN-Signature` over `timestamp + "." + body`, `X-QRN-Timestamp` max. 5 minutes skew, *constant-time* comparison). The raw DANA notification path needs a separate Bearer token.
+* **Payment Gateway Callback** (integration on hold; it will use an official payment gateway chosen later):
+  * Every callback/webhook must be verified with the gateway's own signature scheme (*constant-time* comparison, timestamp/replay window where the gateway provides one), or confirmed by querying the gateway's API from the server.
   * The amount & currency must be matched against the plan price in the server database (ignore any price from the client).
-  * An **idempotency key** (`X-QRN-Delivery`, unique in the database) is required so repeated callbacks can't extend a subscription twice.
-* **Server-State Activation:** A subscription becomes active only from a `transaction.paid` callback that passed verification on the backend, never from the browser's success *redirect* page. When a subscription ends, read & export keep working (*graceful downgrade*).
+  * An **idempotency key** (the gateway's event or transaction id, unique in the database) is required so repeated callbacks can't extend a subscription twice.
+* **Server-State Activation:** A subscription becomes active only from a payment the backend verified, never from the browser's success *redirect* page. When a subscription ends, read & export keep working (*graceful downgrade*).
 * **Rate Limiting & Payload Quotas:** Rate limit per IP and per account on the sign-in, sync, export, *report abuse*, and `/p/<slug>` endpoints. Cap the maximum size per note and the total workspace quota.
 
 ### E. Infrastructure, Backups & Privacy
@@ -72,6 +72,6 @@ This document is the required reference for *coding agents* and human *reviewers
 | :--- | :--- | :--- |
 | **Input & Web** | Markdown/HTML sanitizing, strict CSP, *safe* YAML/regex parsers | Foreign HTML comment stripping & hidden Unicode detection in *diffs* |
 | **Auth & Access** | Hashed auth tokens, CSRF, *device revoke*, server-side RBAC & block filtering, 1 vs 10 user limit, anti-IDOR | Hashed *scoped* MCP/CLI tokens + rotation, AI can't override the `role` parameter |
-| **Billing & Abuse** | QRIS callback signature + amount + idempotency checks, *rate limits* | `propose_update`/`flag_mismatch` *rate limits*, *Feed URL* quotas, `no-store` |
+| **Billing & Abuse** | Payment callback signature + amount + idempotency checks, *rate limits* | `propose_update`/`flag_mismatch` *rate limits*, *Feed URL* quotas, `no-store` |
 | **Data & Secrets** | HTTPS, encrypted DB backups + *restore* tests, repo *secret scanning*, account deletion | *Automated secret/PII scanner* before `ai_safe`/Context Pack/MCP |
 | **Integration & Audit** | *Append-only* RBAC audit log, *error hygiene*, non-E2E disclosure | Anti path traversal (local CLI/MCP), webhook signatures & *read-only* GitHub App, anti-SSRF |
