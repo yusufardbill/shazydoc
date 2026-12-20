@@ -7,7 +7,7 @@ import { syntaxTree, LanguageSupport } from '@codemirror/language';
 // markdownLanguage (GFM) without markdown(): skips the embedded HTML/JS/CSS
 // parsers and keeps the bundle ~170 KB smaller.
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
-import { splitFrontmatter, tagRangesInLine } from './parser.js';
+import { splitFrontmatter, tagRangesInLine, parseTable } from './parser.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 
 const HIDE = Decoration.replace({});
@@ -262,6 +262,72 @@ const mermaidField = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+// ---------- tables ----------
+// A GFM table shows as a real table unless the cursor is inside it; then
+// the source lines come back for editing. Cells are plain text.
+class TableWidget extends WidgetType {
+  constructor(src, from) { super(); this.src = src; this.from = from; }
+  eq(o) { return o.src === this.src && o.from === this.from; }
+  ignoreEvent() { return false; }
+  toDOM(view) {
+    const t = parseTable(this.src);
+    const table = document.createElement('table');
+    table.className = 'md-table';
+    const addRow = (parent, cells, tag) => {
+      const tr = document.createElement('tr');
+      const n = t.head.length;
+      for (let i = 0; i < n; i++) {
+        const c = document.createElement(tag);
+        c.textContent = cells[i] ?? '';
+        if (t.align[i]) c.classList.add(`align-${t.align[i]}`);
+        tr.append(c);
+      }
+      parent.append(tr);
+    };
+    const thead = document.createElement('thead');
+    addRow(thead, t.head, 'th');
+    const tbody = document.createElement('tbody');
+    for (const r of t.rows) addRow(tbody, r, 'td');
+    table.append(thead, tbody);
+    const box = document.createElement('div');
+    box.className = 'md-table-wrap';
+    box.title = 'Click to edit the table';
+    box.append(table);
+    box.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      view.dispatch({ selection: { anchor: this.from } });
+      view.focus();
+    });
+    return box;
+  }
+}
+
+function tableDecos(state) {
+  const out = [];
+  const sel = state.selection.ranges;
+  syntaxTree(state).iterate({
+    enter(node) {
+      if (node.name !== 'Table') return undefined;
+      const from = state.doc.lineAt(node.from).from;
+      const to = state.doc.lineAt(node.to).to;
+      if (sel.some((r) => r.to >= from && r.from <= to)) return false;
+      const src = state.sliceDoc(from, to);
+      if (parseTable(src)) out.push(Decoration.replace({ widget: new TableWidget(src, from), block: true }).range(from, to));
+      return false;
+    },
+  });
+  return Decoration.set(out);
+}
+
+const tableField = StateField.define({
+  create: tableDecos,
+  update(value, tr) {
+    if (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return tableDecos(tr.state);
+    return value;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 // ---------- formatting commands ----------
 function toggleWrap(view, before, after = before) {
   const { state } = view;
@@ -382,6 +448,7 @@ export function createEditor({ parent, bubble, onChange }) {
     new LanguageSupport(markdownLanguage),
     livePreview,
     mermaidField,
+    tableField,
     placeholder('Start writing...'),
     keymap.of([
       { key: 'Mod-b', run: formats.bold },

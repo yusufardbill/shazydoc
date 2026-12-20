@@ -159,11 +159,16 @@ export function expandTag(tag) {
   return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
 }
 
+const WORD_END = /[\p{L}\p{N}]$/u;
+const WORD_START = /^[\p{L}\p{N}]/u;
+
 function stripInline(s) {
   return s
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_~`]+/g, '')
+    .replace(/[*~`]+/g, '')
+    // Underscores inside a word (aws_access_key_id) are text, not emphasis.
+    .replace(/_+/g, (m, at, str) => (WORD_END.test(str.slice(0, at)) && WORD_START.test(str.slice(at + m.length)) ? m : ''))
     .replace(/<[^>]*>/g, '')
     .trim();
 }
@@ -197,4 +202,33 @@ export function deriveMeta(text) {
 export function countWords(text) {
   const m = String(text).match(/\S+/g);
   return m ? m.length : 0;
+}
+
+// GFM table source (header, delimiter, rows) to cells and alignments.
+function splitRow(line) {
+  let t = line.trim();
+  if (t.startsWith('|')) t = t.slice(1);
+  if (t.endsWith('|') && !t.endsWith('\\|')) t = t.slice(0, -1);
+  const cells = [];
+  let cur = '';
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === '\\' && t[i + 1] === '|') { cur += '|'; i++; continue; }
+    if (t[i] === '|') { cells.push(cur.trim()); cur = ''; continue; }
+    cur += t[i];
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+export function parseTable(src) {
+  const lines = src.split('\n').filter((l) => l.trim());
+  if (lines.length < 2) return null;
+  const head = splitRow(lines[0]);
+  const align = splitRow(lines[1]).map((c) => {
+    const l = c.startsWith(':');
+    const r = c.endsWith(':');
+    return l && r ? 'center' : r ? 'right' : l ? 'left' : '';
+  });
+  const rows = lines.slice(2).map(splitRow);
+  return { head, align, rows };
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { extractTags, splitFrontmatter, deriveMeta, expandTag } from './parser.js';
+import { extractTags, splitFrontmatter, deriveMeta, expandTag, parseTable } from './parser.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../shared/test-vectors/tags.json', import.meta.url)));
 
@@ -41,4 +41,12 @@ test('tagRangesInLine uses UTF-16 offsets', () => {
   const line = '😀 #a and `#b` #a #c/d.';
   const r = tagRangesInLine(line);
   assert.deepEqual(r.map(({ from, to }) => line.slice(from, to)), ['#a', '#a', '#c/d']);
+});
+
+test('parseTable reads cells and alignment', () => {
+  const t = parseTable('| a | b | c |\n|:--|:-:|--:|\n| 1 | x \\| y |\n');
+  assert.deepEqual(t.head, ['a', 'b', 'c']);
+  assert.deepEqual(t.align, ['left', 'center', 'right']);
+  assert.deepEqual(t.rows, [['1', 'x | y']]);
+  assert.equal(parseTable('| only header |'), null);
 });

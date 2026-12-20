@@ -3,6 +3,7 @@ package core
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 )
 
@@ -13,7 +14,7 @@ import (
 var (
 	reImage   = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
 	reLink    = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	reEmph    = regexp.MustCompile("[*_~`]+")
+	reEmph    = regexp.MustCompile("[*~`]+")
 	reTag     = regexp.MustCompile(`<[^>]*>`)
 	reHeading = regexp.MustCompile(`^#{1,6}\s+`)
 	reQuote   = regexp.MustCompile(`^>\s?`)
@@ -25,8 +26,36 @@ func stripInline(s string) string {
 	s = reImage.ReplaceAllString(s, "$1")
 	s = reLink.ReplaceAllString(s, "$1")
 	s = reEmph.ReplaceAllString(s, "")
+	s = stripUnderscores(s)
 	s = reTag.ReplaceAllString(s, "")
 	return strings.TrimSpace(s)
+}
+
+// stripUnderscores drops runs of _ used as emphasis but keeps the ones
+// inside a word, such as aws_access_key_id.
+func stripUnderscores(s string) string {
+	if !strings.Contains(s, "_") {
+		return s
+	}
+	r := []rune(s)
+	word := func(c rune) bool { return unicode.IsLetter(c) || unicode.IsNumber(c) }
+	var b strings.Builder
+	for i := 0; i < len(r); {
+		if r[i] != '_' {
+			b.WriteRune(r[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(r) && r[j] == '_' {
+			j++
+		}
+		if i > 0 && j < len(r) && word(r[i-1]) && word(r[j]) {
+			b.WriteString(string(r[i:j]))
+		}
+		i = j
+	}
+	return b.String()
 }
 
 // sliceUTF16 cuts s to n UTF-16 code units, like String.prototype.slice.

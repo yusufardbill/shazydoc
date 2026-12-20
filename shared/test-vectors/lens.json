@@ -17,6 +17,12 @@
       "name": "fenced code skipped",
       "snippet": "quote",
       "title": "Title line"
+    },
+    {
+      "input": "# Keys\nSet aws_access_key_id and __AWS__ to _x_ in my_file_.",
+      "name": "intra-word underscores kept",
+      "snippet": "Set aws_access_key_id and AWS to x in my_file.",
+      "title": "Keys"
     }
   ],
   "hidden_cases": [

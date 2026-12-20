@@ -93,7 +93,7 @@ export function openPricing() {
     const current = t.id === mine;
     let action;
     if (t.id === 'enterprise') {
-      action = contactLink('Chat with Admin') || el('button', { class: 'btn wide', disabled: true }, 'Chat with Admin');
+      action = contactLink('Chat with Admin') || el('button', { class: 'btn wide', disabled: true, title: 'The admin contact isn\'t set up yet' }, 'Chat with Admin');
     } else if (t.id === 'free') {
       action = null;
     } else if (!current) {

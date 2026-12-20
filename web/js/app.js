@@ -40,6 +40,7 @@ const app = $('#app');
 let editor;
 let saveTimer = null;
 let stopIntro = null;
+let introTyping = null; // set while the welcome note is being typed out
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('shazydoc') : null;
 
 function el(tag, attrs = {}, ...children) {
@@ -272,6 +273,7 @@ function openNote(id, { focus = false } = {}) {
 function onEditorChange(text) {
   const n = current();
   if (!n || !editable(n)) return;
+  if (introTyping?.id === n.id) return; // the full welcome text is already saved
   state.dirty = true;
   $('#save-state').textContent = 'Saving…';
   updateMeta();
@@ -427,7 +429,11 @@ async function printNote(n) {
 }
 
 // ---------- backup / restore / import ----------
-function markBackup() { LS.set('lastBackup', String(Date.now())); renderStorage(); }
+function markBackup() {
+  LS.set('lastBackup', String(Date.now()));
+  renderStorage();
+  if (!$('#data-dialog').hidden) renderDataStatus();
+}
 const stamp = () => new Date().toISOString().slice(0, 10);
 
 // Backups hold personal notes only: workspace notes belong to the workspace
@@ -697,8 +703,14 @@ function toggleSidebar() {
 function startIntro() {
   LS.set('introSeen', '1');
   $('#intro-strip').hidden = false;
-  createNote('', { focus: false }).then(() => {
-    const stop = editor.typeIn(WELCOME, { onDone: () => { stopIntro = null; } });
+  // The note is stored with the whole welcome text up front, so the list
+  // shows its real title and snippet while the editor only animates it.
+  createNote(WELCOME, { focus: false }).then((n) => {
+    if (!n) return;
+    const typing = { id: n.id };
+    introTyping = typing;
+    editor.load('', { editable: editable(n) });
+    const stop = editor.typeIn(WELCOME, { onDone: () => { stopIntro = null; if (introTyping === typing) introTyping = null; } });
     stopIntro = stop;
     const interrupt = (e) => {
       if (e.target.closest?.('.intro-strip')) return;
@@ -768,6 +780,11 @@ function openPack() {
 }
 
 async function openData() {
+  await renderDataStatus();
+  $('#data-dialog').hidden = false;
+}
+
+async function renderDataStatus() {
   const notes = personalNotes().filter(isLive);
   const persisted = await db.isPersisted();
   const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
@@ -776,7 +793,6 @@ async function openData() {
     + `${persisted ? 'Persistent storage is on.' : 'Storage is not persistent yet (the browser may clear it when space runs low).'} `
     + `${est ? `Using ${(est.usage / 1048576).toFixed(1)} MB. ` : ''}`
     + `${last ? `Last backup ${new Date(last).toLocaleDateString()}.` : 'Never backed up.'}`;
-  $('#data-dialog').hidden = false;
 }
 
 function bindEvents() {

@@ -1,4 +1,5 @@
 /* Public share page: the note on the canvas, nothing else. */
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg-canvas); color: var(--text-primary); }
 body { font: 400 15px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; }
 .share { max-width: var(--w-canvas); margin: 0 auto; padding: 48px 24px 64px; }
