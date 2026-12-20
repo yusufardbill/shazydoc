@@ -1,12 +1,13 @@
 // Bundles web/js/app.js and copies self-hosted fonts into web/dist.
 import { build, context } from 'esbuild';
-import { mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { mkdirSync, copyFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const out = 'web/dist';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'fonts'), { recursive: true });
-copyFileSync('scripts/gitkeep', join(out, '.gitkeep'));
+// Keep web/dist non-empty so go:embed works even before the bundle lands.
+writeFileSync(join(out, '.gitkeep'), '');
 
 const fonts = {
   '@fontsource-variable/inter': ['inter-latin-wght-normal.woff2', 'inter-latin-ext-wght-normal.woff2'],
