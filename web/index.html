@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shazydoc — catatan Markdown local-first</title>
+  <meta name="description" content="Catatan Markdown yang tenang, gratis dan 100% lokal di browser. Tanpa login.">
+  <meta name="theme-color" content="#FAF9F6">
+  <meta name="csp-nonce" content="__CSP_NONCE__">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/app.css">
+  <script src="/theme-init.js"></script>
+  <script type="module" src="/dist/app.js"></script>
+</head>
+<body>
+  <div id="app" class="app">
+    <aside class="sidebar" aria-label="Navigasi">
+      <header class="sidebar-head">
+        <div class="brand"><span class="brand-name">note<span class="brand-dot">.</span></span><span class="brand-host">shaziadev.id</span></div>
+        <button class="icon-btn" data-action="toggle-sidebar" aria-label="Tutup sidebar" title="Tutup sidebar (Ctrl/⌘ \)"><i data-icon="sidebar"></i></button>
+      </header>
+      <nav class="views" aria-label="Tampilan">
+        <button class="nav-item" data-view="all"><i data-icon="note"></i><span>All Notes</span><span class="count" data-count="all"></span></button>
+        <button class="nav-item" data-view="pinned"><i data-icon="pin"></i><span>Pinned</span><span class="count" data-count="pinned"></span></button>
+        <button class="nav-item" data-view="trash"><i data-icon="trash"></i><span>Trash</span><span class="count" data-count="trash"></span></button>
+      </nav>
+      <div class="section-label">Tags</div>
+      <nav class="tags" id="tag-tree" aria-label="Tag"></nav>
+      <footer class="sidebar-foot">
+        <div class="backup-hint" id="backup-hint" hidden></div>
+        <div class="foot-row">
+          <button class="storage-status" data-action="open-data" title="Data & backup"><span class="dot" id="storage-dot"></span><span id="storage-label">Local-first • Sync Off</span></button>
+          <button class="icon-btn" data-action="toggle-theme" aria-label="Ganti tema" title="Ganti tema"><i data-icon="moon"></i></button>
+        </div>
+      </footer>
+    </aside>
+
+    <section class="list" aria-label="Daftar catatan">
+      <div class="list-head">
+        <button class="icon-btn show-when-sidebar-hidden" data-action="toggle-sidebar" aria-label="Buka sidebar"><i data-icon="sidebar"></i></button>
+        <button class="search-pill" data-action="open-switcher"><i data-icon="search"></i><span>Search...</span><kbd class="kbd-mod">⌘K</kbd></button>
+        <button class="icon-btn" data-action="new-note" aria-label="Catatan baru" title="Catatan baru (Ctrl/⌘ Alt N)"><i data-icon="plus"></i></button>
+      </div>
+      <div class="list-title" id="list-title"></div>
+      <div class="notes" id="note-list" role="listbox" aria-label="Catatan"></div>
+      <button class="fab" data-action="new-note" aria-label="Catatan baru"><i data-icon="plus"></i></button>
+    </section>
+
+    <main class="pane" aria-label="Editor">
+      <header class="pane-head">
+        <div class="pane-left">
+          <button class="icon-btn mobile-only" data-action="back" aria-label="Kembali ke daftar"><i data-icon="back"></i></button>
+          <button class="icon-btn desktop-only" data-action="toggle-focus" aria-label="Focus mode" title="Focus mode (Esc untuk keluar)"><i data-icon="expand"></i></button>
+          <span class="meta" id="word-count"></span>
+        </div>
+        <div class="pane-right">
+          <span class="save-state" id="save-state"></span>
+          <button class="text-btn" data-action="open-export" aria-haspopup="menu"><i data-icon="download"></i><span class="desktop-only">Export</span></button>
+          <button class="icon-btn" data-action="note-menu" aria-label="Menu catatan" aria-haspopup="menu"><i data-icon="more"></i></button>
+        </div>
+      </header>
+      <div class="trash-banner" id="trash-banner" hidden>
+        <span>Catatan ini ada di Trash.</span>
+        <button class="text-btn" data-action="restore-current">Pulihkan</button>
+        <button class="text-btn danger" data-action="delete-current">Hapus permanen</button>
+      </div>
+      <div class="canvas" id="canvas">
+        <div class="intro-strip" id="intro-strip" hidden>
+          <span>Gratis &amp; lokal di browser · Tanpa login · Klik kanvas untuk mulai menulis</span>
+          <button class="text-btn" data-action="dismiss-intro">Tutup</button>
+        </div>
+        <div class="editor-host" id="editor"></div>
+        <div class="empty" id="empty" hidden>
+          <p class="empty-title">Belum ada catatan.</p>
+          <button class="empty-cta" data-action="new-note">Mulai menulis...</button>
+          <p class="empty-hint">Tekan <kbd class="kbd-mod-n">⌘N</kbd> untuk catatan baru</p>
+        </div>
+      </div>
+      <div class="accessory" id="accessory" role="toolbar" aria-label="Format">
+        <button data-format="heading" aria-label="Heading">#</button>
+        <button data-format="bold" aria-label="Tebal"><b>B</b></button>
+        <button data-format="italic" aria-label="Miring"><i class="it">I</i></button>
+        <button data-format="task" aria-label="Checklist"><i data-icon="checkbox"></i></button>
+        <button data-format="tag" aria-label="Tag">#Tag</button>
+        <button data-action="hide-keyboard" aria-label="Tutup keyboard"><i data-icon="keyboard"></i></button>
+      </div>
+    </main>
+  </div>
+
+  <div class="bubble" id="bubble" role="toolbar" aria-label="Format teks" hidden>
+    <button data-format="bold" aria-label="Tebal" title="Tebal (Ctrl/⌘ B)"><b>B</b></button>
+    <button data-format="italic" aria-label="Miring" title="Miring (Ctrl/⌘ I)"><i class="it">I</i></button>
+    <button data-format="code" aria-label="Kode" class="mono">&lt;/&gt;</button>
+    <button data-format="link" aria-label="Link"><i data-icon="link"></i></button>
+    <button data-format="tag" aria-label="Jadikan tag"><i data-icon="hash"></i></button>
+  </div>
+
+  <div class="overlay" id="switcher" hidden>
+    <div class="switcher" role="dialog" aria-modal="true" aria-label="Quick Switcher">
+      <div class="switcher-input"><i data-icon="search"></i><input id="switcher-input" type="text" placeholder="Cari catatan, #tag, atau aksi..." autocomplete="off" spellcheck="false" aria-controls="switcher-results"><kbd>Esc</kbd></div>
+      <div class="switcher-results" id="switcher-results" role="listbox"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="data-dialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="data-title">
+      <h2 id="data-title">Data &amp; backup</h2>
+      <p class="dialog-text" id="data-status"></p>
+      <p class="dialog-text muted">Semua catatan tersimpan di browser ini saja (IndexedDB), tidak dikirim ke server. Kalau browser dipakai bareng orang lain, mereka bisa membuka catatan ini. Backup rutin supaya data aman kalau browser dibersihkan.</p>
+      <div class="dialog-actions">
+        <button class="btn" data-action="backup-zip">Backup ZIP</button>
+        <button class="btn" data-action="backup-json">Backup JSON</button>
+        <button class="btn" data-action="restore">Restore</button>
+        <button class="btn" data-action="import-md">Import .md</button>
+      </div>
+      <div class="dialog-foot"><button class="text-btn" data-action="close-dialog">Tutup</button></div>
+    </div>
+  </div>
+
+  <div class="menu" id="menu" role="menu" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <input type="file" id="file-restore" accept=".json,.zip,application/json,application/zip" hidden>
+  <input type="file" id="file-import" accept=".md,.markdown,text/markdown,text/plain" multiple hidden>
+  <div id="print-root" class="print-root" aria-hidden="true"></div>
+</body>
+</html>

@@ -1,0 +1,146 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func newTest(t *testing.T) *Handler {
+	t.Helper()
+	h, err := New(fstest.MapFS{
+		"index.html":         {Data: []byte(`<!doctype html><meta name="csp-nonce" content="__CSP_NONCE__"><title>x</title>`)},
+		"styles/app.css":     {Data: []byte("body{}")},
+		"mermaid-frame.html": {Data: []byte("<!doctype html><title>d</title>")},
+		"dist/app.js":        {Data: []byte("console.log(1)")},
+		"dist/.gitkeep":      {Data: nil},
+		"embed.go":           {Data: []byte("package web")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func get(h http.Handler, method, path string, hdr map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, nil)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestIndexAndHeaders(t *testing.T) {
+	rec := get(newTest(t), "GET", "/", nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>x</title>") {
+		t.Fatalf("index: %d %q", rec.Code, rec.Body.String())
+	}
+	h := rec.Header()
+	if !strings.Contains(h.Get("Content-Security-Policy"), "script-src 'self'") {
+		t.Fatal("missing CSP")
+	}
+	if strings.Contains(h.Get("Content-Security-Policy"), "unsafe") {
+		t.Fatal("CSP must not allow unsafe-*")
+	}
+	for _, k := range []string{"X-Content-Type-Options", "Strict-Transport-Security", "Referrer-Policy", "X-Frame-Options"} {
+		if h.Get(k) == "" {
+			t.Fatalf("missing %s", k)
+		}
+	}
+	if !strings.HasPrefix(h.Get("Content-Type"), "text/html") {
+		t.Fatalf("content-type %q", h.Get("Content-Type"))
+	}
+}
+
+func TestETag(t *testing.T) {
+	h := newTest(t)
+	rec := get(h, "GET", "/dist/app.js", nil)
+	etag := rec.Header().Get("ETag")
+	if rec.Code != 200 || etag == "" {
+		t.Fatalf("first: %d etag=%q", rec.Code, etag)
+	}
+	rec = get(h, "GET", "/dist/app.js", map[string]string{"If-None-Match": etag})
+	if rec.Code != http.StatusNotModified {
+		t.Fatalf("want 304, got %d", rec.Code)
+	}
+}
+
+func TestGzip(t *testing.T) {
+	h, err := New(fstest.MapFS{"dist/app.js": {Data: []byte(strings.Repeat("console.log('shazydoc');\n", 200))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := get(h, "GET", "/dist/app.js", map[string]string{"Accept-Encoding": "gzip, br"})
+	if rec.Header().Get("Content-Encoding") != "gzip" || rec.Body.Len() >= 200*24 {
+		t.Fatalf("not gzipped: %q len=%d", rec.Header().Get("Content-Encoding"), rec.Body.Len())
+	}
+	rec = get(h, "GET", "/dist/app.js", nil)
+	if rec.Header().Get("Content-Encoding") != "" {
+		t.Fatal("gzip without Accept-Encoding")
+	}
+}
+
+func TestNotFoundAndHidden(t *testing.T) {
+	h := newTest(t)
+	for _, p := range []string{"/nope", "/embed.go", "/dist/.gitkeep", "/../etc/passwd"} {
+		if rec := get(h, "GET", p, nil); rec.Code != 404 {
+			t.Fatalf("%s: want 404, got %d", p, rec.Code)
+		}
+	}
+}
+
+func TestHealthAndMethods(t *testing.T) {
+	h := newTest(t)
+	if rec := get(h, "GET", "/healthz", nil); rec.Code != 200 || rec.Body.String() != "ok" {
+		t.Fatalf("healthz: %d", rec.Code)
+	}
+	if rec := get(h, "POST", "/", nil); rec.Code != 405 {
+		t.Fatalf("POST: want 405, got %d", rec.Code)
+	}
+}
+
+func TestIndexNonce(t *testing.T) {
+	h := newTest(t)
+	a := get(h, "GET", "/", nil)
+	b := get(h, "GET", "/index.html", nil)
+	if strings.Contains(a.Body.String(), "__CSP_NONCE__") {
+		t.Fatal("placeholder not replaced")
+	}
+	csp := a.Header().Get("Content-Security-Policy")
+	i := strings.Index(csp, "'nonce-")
+	if i < 0 {
+		t.Fatalf("no nonce in CSP: %s", csp)
+	}
+	nonce := csp[i+7 : i+7+strings.Index(csp[i+7:], "'")]
+	if !strings.Contains(a.Body.String(), `content="`+nonce+`"`) {
+		t.Fatal("body nonce does not match CSP")
+	}
+	if a.Header().Get("Content-Security-Policy") == b.Header().Get("Content-Security-Policy") {
+		t.Fatal("nonce must change per response")
+	}
+	if a.Header().Get("Cache-Control") != "no-store" || a.Header().Get("ETag") != "" {
+		t.Fatal("index must not be cached")
+	}
+}
+
+func TestDiagramFrameCSP(t *testing.T) {
+	h := newTest(t)
+	rec := get(h, "GET", "/mermaid-frame.html", nil)
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "frame-ancestors 'self'") || !strings.Contains(csp, "script-src 'self';") {
+		t.Fatalf("frame CSP: %s", csp)
+	}
+	if rec.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Fatal("frame must be frameable by the app only")
+	}
+	// The relaxed style policy must not leak to other pages.
+	for _, p := range []string{"/", "/dist/app.js"} {
+		if strings.Contains(get(h, "GET", p, nil).Header().Get("Content-Security-Policy"), "unsafe-inline") {
+			t.Fatalf("%s allows unsafe-inline", p)
+		}
+	}
+}

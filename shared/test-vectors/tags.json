@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "rules": [
+    "A tag is '#' preceded by start of line, space, tab, U+00A0 or U+3000, followed by a Unicode letter.",
+    "Tag characters: Unicode letters, marks, decimal digits, '_', '-', '/'. Trailing '/' and empty segments are dropped.",
+    "Lowercased, deduplicated, first-occurrence order. Tags longer than 64 characters are ignored. At most 100 tags per note.",
+    "Ignored: YAML frontmatter, fenced code blocks (``` or ~~~), inline code spans, hex colors (all hex chars, length 3/4/6/8, contains a digit).",
+    "Headings like '# Title' are not tags because '#' must be followed by a letter."
+  ],
+  "tag_cases": [
+    {
+      "name": "simple tag",
+      "input": "Belajar #golang hari ini",
+      "tags": [
+        "golang"
+      ]
+    },
+    {
+      "name": "nested tag",
+      "input": "Catatan #work/backend dan #project/shaziadev",
+      "tags": [
+        "work/backend",
+        "project/shaziadev"
+      ]
+    },
+    {
+      "name": "tag at line start",
+      "input": "#ideas\nisi",
+      "tags": [
+        "ideas"
+      ]
+    },
+    {
+      "name": "heading is not a tag",
+      "input": "# Judul\n## Sub judul\n### Lagi",
+      "tags": []
+    },
+    {
+      "name": "tag inside heading text",
+      "input": "## Rencana #work/backend",
+      "tags": [
+        "work/backend"
+      ]
+    },
+    {
+      "name": "heading without space at start is a tag",
+      "input": "#journal hari ini",
+      "tags": [
+        "journal"
+      ]
+    },
+    {
+      "name": "hex colors ignored",
+      "input": "warna #C85A3F dan #e07a5f serta #1f1e1c",
+      "tags": []
+    },
+    {
+      "name": "short hex with digit ignored",
+      "input": "pakai #f0a atau #a1b2",
+      "tags": []
+    },
+    {
+      "name": "all-letter short hex stays a tag",
+      "input": "warna #fff dan #abad",
+      "tags": [
+        "fff",
+        "abad"
+      ]
+    },
+    {
+      "name": "url fragment ignored",
+      "input": "lihat https://note.shaziadev.id/docs#intro dan page#sec",
+      "tags": []
+    },
+    {
+      "name": "link anchor ignored",
+      "input": "[lompat](#bagian-dua)",
+      "tags": []
+    },
+    {
+      "name": "escaped hash ignored",
+      "input": "bukan \\#tag ini",
+      "tags": []
+    },
+    {
+      "name": "must start with a letter",
+      "input": "nomor #123 dan #2026/plan",
+      "tags": []
+    },
+    {
+      "name": "digits allowed after first letter",
+      "input": "#q4/2026 rilis",
+      "tags": [
+        "q4/2026"
+      ]
+    },
+    {
+      "name": "trailing punctuation stripped",
+      "input": "Selesai #done. Lalu #next, dan (#paren) #last!",
+      "tags": [
+        "done",
+        "next",
+        "last"
+      ]
+    },
+    {
+      "name": "trailing and double slash normalized",
+      "input": "#work/ dan #a//b",
+      "tags": [
+        "work",
+        "a/b"
+      ]
+    },
+    {
+      "name": "lowercased and deduplicated",
+      "input": "#Work #work #WORK/Backend #work/backend",
+      "tags": [
+        "work",
+        "work/backend"
+      ]
+    },
+    {
+      "name": "order of first occurrence",
+      "input": "#b #a #b #c",
+      "tags": [
+        "b",
+        "a",
+        "c"
+      ]
+    },
+    {
+      "name": "dash and underscore allowed",
+      "input": "#to-do #snake_case",
+      "tags": [
+        "to-do",
+        "snake_case"
+      ]
+    },
+    {
+      "name": "fenced code ignored",
+      "input": "Teks #a\n```go\n// #notatag\nx := \"#nope\"\n```\nLalu #b",
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "tilde fence ignored",
+      "input": "~~~\n#nope\n~~~\n#yes",
+      "tags": [
+        "yes"
+      ]
+    },
+    {
+      "name": "longer closing fence",
+      "input": "````\n```\n#nope\n```\n````\n#yes",
+      "tags": [
+        "yes"
+      ]
+    },
+    {
+      "name": "unclosed fence swallows rest",
+      "input": "#a\n```\n#nope\n#nope2",
+      "tags": [
+        "a"
+      ]
+    },
+    {
+      "name": "inline code ignored",
+      "input": "jalankan `git tag #v1` lalu #release",
+      "tags": [
+        "release"
+      ]
+    },
+    {
+      "name": "double backtick inline code",
+      "input": "pakai ``kode `#x` di sini`` dan #ok",
+      "tags": [
+        "ok"
+      ]
+    },
+    {
+      "name": "unmatched backtick is literal",
+      "input": "harga ` #murah",
+      "tags": [
+        "murah"
+      ]
+    },
+    {
+      "name": "frontmatter ignored",
+      "input": "---\ntitle: Kontrak\ntags: '#nope'\n---\nIsi #yes",
+      "tags": [
+        "yes"
+      ]
+    },
+    {
+      "name": "frontmatter needs closing line",
+      "input": "---\n#yes\nbukan frontmatter",
+      "tags": [
+        "yes"
+      ]
+    },
+    {
+      "name": "unicode letters",
+      "input": "#catatan/é-tude #日本",
+      "tags": [
+        "catatan/é-tude",
+        "日本"
+      ]
+    },
+    {
+      "name": "tab and nbsp before tag",
+      "input": "a\t#tab b #nbsp",
+      "tags": [
+        "tab",
+        "nbsp"
+      ]
+    },
+    {
+      "name": "hash alone or followed by space",
+      "input": "# \n#\n a # b",
+      "tags": []
+    },
+    {
+      "name": "crlf line endings",
+      "input": "#a\r\n```\r\n#nope\r\n```\r\n#b\r\n",
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "too long tag ignored",
+      "input": "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa #ok",
+      "tags": [
+        "ok"
+      ]
+    },
+    {
+      "name": "64 char tag kept",
+      "input": "#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "tags": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+    },
+    {
+      "name": "tag inside task list",
+      "input": "- [ ] beli kopi #errand",
+      "tags": [
+        "errand"
+      ]
+    },
+    {
+      "name": "tag after markdown emphasis start",
+      "input": "**#bold** dan _#ital_",
+      "tags": []
+    },
+    {
+      "name": "nested backtick runs (span closes at matching length)",
+      "input": "`a #one ``b` #two``",
+      "tags": [
+        "two"
+      ]
+    },
+    {
+      "name": "unmatched opener does not hide later pair",
+      "input": "`x `` #in `` z #out",
+      "tags": [
+        "out"
+      ]
+    },
+    {
+      "name": "outer span wins over inner pair",
+      "input": "`x `` #in `` z` #out",
+      "tags": [
+        "out"
+      ]
+    }
+  ],
+  "frontmatter_cases": [
+    {
+      "name": "no frontmatter",
+      "input": "# Judul\nIsi",
+      "frontmatter_lines": null,
+      "body": "# Judul\nIsi"
+    },
+    {
+      "name": "basic",
+      "input": "---\ntitle: A\nstatus: draft\n---\n# Judul",
+      "frontmatter_lines": [
+        "title: A",
+        "status: draft"
+      ],
+      "body": "# Judul"
+    },
+    {
+      "name": "dots close",
+      "input": "---\nid: x\n...\nbody",
+      "frontmatter_lines": [
+        "id: x"
+      ],
+      "body": "body"
+    },
+    {
+      "name": "unclosed",
+      "input": "---\nid: x\nbody",
+      "frontmatter_lines": null,
+      "body": "---\nid: x\nbody"
+    },
+    {
+      "name": "must be first line",
+      "input": "\n---\nid: x\n---\nbody",
+      "frontmatter_lines": null,
+      "body": "\n---\nid: x\n---\nbody"
+    },
+    {
+      "name": "crlf",
+      "input": "---\r\nid: x\r\n---\r\nbody",
+      "frontmatter_lines": [
+        "id: x"
+      ],
+      "body": "body"
+    },
+    {
+      "name": "empty",
+      "input": "---\n---\nbody",
+      "frontmatter_lines": [],
+      "body": "body"
+    }
+  ]
+}

@@ -1,0 +1,761 @@
+// Shazydoc app shell: state, list, tags, switcher, menus, data dialog.
+// User strings only ever reach the DOM through textContent / text nodes.
+import DOMPurify from 'dompurify';
+import * as db from './db.js';
+import { createEditor } from './editor.js';
+import { extractTags, expandTag, countWords } from './parser.js';
+import { makeNote, withChanges, tombstone, isLive, mergeLWW, historyEntry, parseBackup, noteFromMarkdownFile, relativeTime } from './notes.js';
+import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, download, noteFilename, backupJson, backupZip, readZip } from './exporter.js';
+import { hydrateIcons, icon } from './icons.js';
+import { WELCOME } from './welcome.js';
+import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
+
+setPurifier(DOMPurify);
+
+const $ = (sel) => document.querySelector(sel);
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = IS_MAC ? '⌘' : 'Ctrl ';
+const LS = {
+  get: (k) => { try { return localStorage.getItem(`shazydoc.${k}`); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(`shazydoc.${k}`, v); } catch { /* ignore */ } },
+};
+
+const state = {
+  notes: new Map(), // id -> note (live and tombstones)
+  tags: new Map(), // id -> string[]
+  view: 'all',
+  tag: null,
+  currentId: null,
+  dirty: false,
+};
+
+const app = $('#app');
+let editor;
+let saveTimer = null;
+let stopIntro = null;
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('shazydoc') : null;
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k === 'dataset') Object.assign(e.dataset, v);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+// ---------- data helpers ----------
+const live = () => [...state.notes.values()].filter(isLive);
+const current = () => (state.currentId ? state.notes.get(state.currentId) : null);
+
+function indexNote(n) {
+  state.notes.set(n.id, n);
+  state.tags.set(n.id, isLive(n) ? extractTags(n.content_md) : []);
+}
+
+function visibleNotes() {
+  let list = live();
+  if (state.view === 'trash') list = list.filter((n) => n.is_trashed);
+  else {
+    list = list.filter((n) => !n.is_trashed);
+    if (state.view === 'pinned') list = list.filter((n) => n.is_pinned);
+    if (state.tag) list = list.filter((n) => state.tags.get(n.id).some((t) => t === state.tag || t.startsWith(`${state.tag}/`)));
+  }
+  return list.sort((a, b) => (state.view === 'all' && b.is_pinned - a.is_pinned) || b.updated_at.localeCompare(a.updated_at));
+}
+
+async function persist(notes, history = []) {
+  await db.putNotes(notes, history);
+  channel?.postMessage({ type: 'changed' });
+}
+
+// ---------- rendering ----------
+function renderSidebar() {
+  const notes = live();
+  const active = notes.filter((n) => !n.is_trashed);
+  $('[data-count="all"]').textContent = active.length || '';
+  $('[data-count="pinned"]').textContent = active.filter((n) => n.is_pinned).length || '';
+  $('[data-count="trash"]').textContent = notes.filter((n) => n.is_trashed).length || '';
+  for (const b of document.querySelectorAll('.nav-item')) b.classList.toggle('active', !state.tag && b.dataset.view === state.view);
+
+  const counts = new Map();
+  for (const n of active) {
+    const all = new Set(state.tags.get(n.id).flatMap(expandTag));
+    for (const t of all) counts.set(t, (counts.get(t) || 0) + 1);
+  }
+  const tree = $('#tag-tree');
+  tree.replaceChildren();
+  const sorted = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+  if (!sorted.length) tree.append(el('div', { class: 'tags-empty' }, 'Ketik #tag di catatan'));
+  for (const t of sorted) {
+    const depth = t.split('/').length - 1;
+    const b = el('button', { class: `tag-item${state.tag === t ? ' active' : ''}`, dataset: { tag: t } },
+      el('span', { class: 'tag-name' }, `#${t}`), el('span', { class: 'count' }, counts.get(t)));
+    b.style.paddingLeft = `${8 + depth * 16}px`;
+    tree.append(b);
+  }
+}
+
+function renderList() {
+  const list = visibleNotes();
+  const box = $('#note-list');
+  box.replaceChildren();
+  const label = state.tag ? `#${state.tag}` : state.view === 'trash' ? 'Trash' : state.view === 'pinned' ? 'Pinned' : '';
+  const title = $('#list-title');
+  title.replaceChildren();
+  if (label) title.append(el('span', {}, label));
+  if (label && state.view === 'trash' && list.length) title.append(el('button', { class: 'text-btn danger', dataset: { action: 'empty-trash' } }, 'Kosongkan'));
+  if (!list.length) {
+    box.append(el('div', { class: 'list-empty' }, state.view === 'trash' ? 'Trash kosong.' : 'Belum ada catatan di sini.'));
+    return;
+  }
+  const now = new Date();
+  for (const n of list) {
+    const tags = state.tags.get(n.id);
+    box.append(el('div', {
+      class: `note${n.id === state.currentId ? ' active' : ''}`, role: 'option', tabindex: '0',
+      'aria-selected': String(n.id === state.currentId), dataset: { id: n.id },
+    },
+    el('div', { class: 'note-title' }, n.is_pinned ? icon('pin') : null, el('span', {}, n.title || 'Tanpa judul')),
+    el('div', { class: 'note-snippet' }, n.snippet),
+    el('div', { class: 'note-foot' }, el('span', { class: 'note-tag' }, tags[0] ? `#${tags[0]}` : ''), el('span', { class: 'note-time' }, relativeTime(n.updated_at, now)))));
+  }
+}
+
+function renderPane() {
+  const n = current();
+  $('#empty').hidden = !!n;
+  $('#editor').hidden = !n;
+  $('#trash-banner').hidden = !(n && n.is_trashed);
+  updateMeta();
+}
+
+function updateMeta() {
+  const n = current();
+  const text = n ? editor.view.state.doc.toString() : '';
+  $('#word-count').textContent = n ? `${countWords(text).toLocaleString('id-ID')} kata • ${text.length.toLocaleString('id-ID')} karakter` : '';
+}
+
+function renderAll() { renderSidebar(); renderList(); renderPane(); renderStorage(); }
+
+async function renderStorage() {
+  const persisted = await db.isPersisted();
+  $('#storage-dot').classList.toggle('ok', persisted);
+  $('#storage-label').textContent = 'Local-first • Sync Off';
+  $('.storage-status').title = persisted ? 'Tersimpan permanen di browser ini' : 'Browser belum menjamin data tidak dihapus otomatis. Backup rutin.';
+  const hint = $('#backup-hint');
+  const last = Number(LS.get('lastBackup') || 0);
+  const first = Number(LS.get('firstUse') || Date.now());
+  const days = Math.floor((Date.now() - (last || first)) / 86400000);
+  const show = live().some((n) => !n.is_trashed) && days >= 7;
+  hint.hidden = !show;
+  if (show) hint.replaceChildren(last ? `Backup terakhir ${days} hari lalu. ` : 'Belum pernah backup. ', el('button', { dataset: { action: 'backup-zip' } }, 'Backup sekarang'));
+}
+
+// ---------- open / edit / save ----------
+function openNote(id, { focus = false } = {}) {
+  stopIntro?.(); // finishes the welcome text first so the save below keeps it
+  flushSave();
+  state.currentId = id;
+  const n = current();
+  if (n) {
+    editor.load(n.content_md, { editable: !n.is_trashed });
+    app.classList.add('editing');
+    if (focus) editor.focus(true);
+  }
+  renderList();
+  renderPane();
+}
+
+function onEditorChange(text) {
+  const n = current();
+  if (!n || n.is_trashed) return;
+  state.dirty = true;
+  $('#save-state').textContent = 'Menyimpan…';
+  updateMeta();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => flushSave(text), 400);
+}
+
+function flushSave(text) {
+  clearTimeout(saveTimer);
+  const n = current();
+  if (!state.dirty || !n) return;
+  const content = text ?? editor.view.state.doc.toString();
+  state.dirty = false;
+  if (content === n.content_md) { $('#save-state').textContent = ''; return; }
+  const next = withChanges(n, { content_md: content });
+  indexNote(next);
+  persist([next]).then(() => {
+    $('#save-state').textContent = 'Tersimpan';
+    maybePersistStorage();
+  }).catch((e) => { $('#save-state').textContent = 'Gagal menyimpan'; toast(`Gagal menyimpan: ${e.message}`); });
+  renderSidebar();
+  renderList();
+}
+
+let askedPersist = false;
+async function maybePersistStorage() {
+  if (askedPersist) return;
+  askedPersist = true;
+  await db.requestPersistence().catch(() => {});
+  renderStorage();
+}
+
+async function createNote(content = '', { focus = true } = {}) {
+  if (state.view === 'trash') state.view = 'all';
+  let body = content;
+  if (!body && state.tag) body = `\n\n#${state.tag}`;
+  const n = makeNote(body);
+  indexNote(n);
+  await persist([n]);
+  if (!LS.get('firstUse')) LS.set('firstUse', String(Date.now()));
+  renderSidebar();
+  openNote(n.id, { focus: false });
+  if (focus) { editor.focus(); editor.view.dispatch({ selection: { anchor: 0 } }); }
+  return n;
+}
+
+async function updateNote(id, changes, msg) {
+  const n = state.notes.get(id);
+  if (!n) return;
+  if (id === state.currentId) flushSave();
+  const next = withChanges(state.notes.get(id), changes);
+  indexNote(next);
+  await persist([next]);
+  if (id === state.currentId) {
+    // A note that left the current view (trashed or restored) hands the
+    // pane to the next note in the list, or to the empty state.
+    if ('is_trashed' in changes && !visibleNotes().some((x) => x.id === id)) { state.currentId = null; pickCurrent(); }
+    else if ('is_trashed' in changes || 'content_md' in changes) openNote(id);
+  }
+  renderAll();
+  if (msg) toast(msg);
+}
+
+async function deleteForever(id) {
+  const n = state.notes.get(id);
+  if (!n || !confirm(`Hapus permanen "${n.title || 'Tanpa judul'}"? Ini tidak bisa dibatalkan.`)) return;
+  const t = tombstone(n);
+  indexNote(t);
+  await persist([t]);
+  await db.deleteHistoryFor(id);
+  if (state.currentId === id) state.currentId = null;
+  pickCurrent();
+  renderAll();
+}
+
+async function emptyTrash() {
+  const trashed = live().filter((n) => n.is_trashed);
+  if (!trashed.length || !confirm(`Hapus permanen ${trashed.length} catatan di Trash?`)) return;
+  const ts = trashed.map((n) => tombstone(n));
+  ts.forEach(indexNote);
+  await persist(ts);
+  for (const n of trashed) await db.deleteHistoryFor(n.id);
+  pickCurrent();
+  renderAll();
+}
+
+function pickCurrent() {
+  const list = visibleNotes();
+  if (!current() || !isLive(current()) || !list.some((n) => n.id === state.currentId)) {
+    state.currentId = list[0]?.id ?? null;
+    if (state.currentId) editor.load(current().content_md, { editable: !current().is_trashed });
+  }
+}
+
+function setView(view, tag = null) {
+  flushSave();
+  state.view = view;
+  state.tag = tag;
+  app.classList.remove('sidebar-open');
+  pickCurrent();
+  renderAll();
+}
+
+// ---------- export ----------
+function exportNote(n, kind) {
+  if (!n) return;
+  if (n.id === state.currentId) flushSave();
+  if (kind === 'md') download(noteFilename(n, 'md'), n.content_md, 'text/markdown;charset=utf-8');
+  if (kind === 'html') {
+    // Exports always use the light diagram theme.
+    renderWithDiagrams(n.content_md, (src) => renderMermaidSvg(src, 'light'))
+      .then((body) => download(noteFilename(n, 'html'), toStandaloneHtml(n.title, n.content_md, body), 'text/html;charset=utf-8'))
+      .catch((e) => toast(`Export gagal: ${e.message}`));
+  }
+  if (kind === 'pdf') printNote(n).catch((e) => toast(`Export gagal: ${e.message}`));
+}
+
+async function printNote(n) {
+  const { html, token, sources, svgs } = await renderDiagramParts(n.content_md, (src) => renderMermaidSvg(src, 'light'));
+  const frag = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+  const urls = [];
+  const slot = new RegExp(`^${token}(\\d+)$`);
+  for (const p of frag.querySelectorAll('p')) {
+    const m = slot.exec(p.textContent);
+    if (!m) continue;
+    const svg = svgs[Number(m[1])];
+    if (typeof svg === 'string') {
+      const url = svgBlobUrl(svg);
+      urls.push(url);
+      p.replaceWith(el('figure', { class: 'diagram' }, el('img', { alt: 'Diagram', src: url })));
+    } else p.replaceWith(el('pre', {}, el('code', {}, sources[Number(m[1])])));
+  }
+  const root = $('#print-root');
+  const article = el('article', { class: 'doc' });
+  article.append(frag);
+  root.replaceChildren(article);
+  await Promise.all([...root.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
+  const prevTitle = document.title;
+  document.title = n.title || 'Catatan';
+  const cleanup = () => {
+    root.replaceChildren();
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    document.title = prevTitle;
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => window.print(), 50);
+}
+
+// ---------- backup / restore / import ----------
+function markBackup() { LS.set('lastBackup', String(Date.now())); renderStorage(); }
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+function backup(kind) {
+  flushSave();
+  const notes = [...state.notes.values()];
+  if (kind === 'json') download(`shazydoc-backup-${stamp()}.json`, backupJson(notes), 'application/json');
+  else download(`shazydoc-backup-${stamp()}.zip`, new Blob([backupZip(notes)], { type: 'application/zip' }));
+  markBackup();
+  toast('Backup diunduh.');
+}
+
+async function mergeIncoming(incoming) {
+  const toPut = [];
+  const history = [];
+  let added = 0; let updated = 0; let skipped = 0;
+  for (const inc of incoming) {
+    const ex = state.notes.get(inc.id);
+    if (ex && !isLive(ex)) { skipped++; continue; } // deleted here: keep the delete
+    const { winner, loser } = mergeLWW(ex, inc);
+    if (loser) history.push(historyEntry(loser, 'conflict'));
+    if (!ex) added++;
+    else if (winner === inc) updated++;
+    if (winner === inc) toPut.push(inc);
+    else skipped++;
+  }
+  if (toPut.length || history.length) await persist(toPut, history);
+  toPut.forEach(indexNote);
+  return { added, updated, skipped, kept: history.length };
+}
+
+const MAX_FILE = 50 * 1024 * 1024;
+
+async function restoreFile(file) {
+  if (file.size > MAX_FILE) throw new Error('File lebih dari 50 MB.');
+  let incoming;
+  if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
+    const r = readZip(new Uint8Array(await file.arrayBuffer()));
+    incoming = r.backup ? parseBackup(r.backup) : r.markdown.map((f) => noteFromMarkdownFile(f.name, f.text));
+  } else {
+    incoming = parseBackup(JSON.parse(await file.text()));
+  }
+  const r = await mergeIncoming(incoming);
+  if (!state.currentId) pickCurrent(); else if (state.notes.get(state.currentId)) openNote(state.currentId);
+  renderAll();
+  const extra = [
+    r.skipped ? `${r.skipped} dilewati karena versi di sini lebih baru` : '',
+    r.kept ? `${r.kept} versi kalah masuk riwayat` : '',
+  ].filter(Boolean).join(', ');
+  toast(`Restore selesai: ${r.added} baru, ${r.updated} diperbarui${extra ? `, ${extra}` : ''}.`, 5000);
+}
+
+async function importMarkdown(files) {
+  const notes = [];
+  for (const f of files) {
+    if (f.size > MAX_FILE) { toast(`${f.name} terlalu besar.`); continue; }
+    try { notes.push(noteFromMarkdownFile(f.name, await f.text())); } catch (e) { toast(e.message); }
+  }
+  if (!notes.length) return;
+  notes.forEach(indexNote);
+  await persist(notes);
+  setView('all');
+  openNote(notes[0].id);
+  toast(`${notes.length} catatan diimpor.`);
+}
+
+// ---------- history (versions that lost a last-write-wins merge) ----------
+async function showHistory(n, x, y) {
+  const items = await db.historyFor(n.id);
+  if (!items.length) { toast('Belum ada riwayat versi untuk catatan ini.'); return; }
+  openMenu(x, y, items.slice(0, 15).map((h) => ({
+    label: `${new Date(h.updated_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}`,
+    run: async () => {
+      if (!confirm('Pulihkan versi ini? Isi sekarang disimpan ke riwayat.')) return;
+      flushSave();
+      const cur = state.notes.get(n.id);
+      const next = withChanges(cur, { content_md: h.content_md });
+      indexNote(next);
+      await persist([next], [historyEntry(cur, 'restore')]);
+      openNote(n.id);
+      renderAll();
+      toast('Versi dipulihkan.');
+    },
+  })));
+}
+
+// ---------- menus ----------
+function openMenu(x, y, items) {
+  const m = $('#menu');
+  m.replaceChildren();
+  for (const it of items) {
+    if (it === '-') { m.append(el('hr')); continue; }
+    m.append(el('button', { role: 'menuitem', class: it.danger ? 'danger' : '', onclick: () => { closeMenu(); it.run(); } }, it.label));
+  }
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  m.style.left = `${Math.max(8, Math.min(x, window.innerWidth - r.width - 8))}px`;
+  m.style.top = `${Math.max(8, Math.min(y, window.innerHeight - r.height - 8))}px`;
+  m.querySelector('button')?.focus();
+}
+function closeMenu() { $('#menu').hidden = true; }
+
+function noteMenuItems(n) {
+  if (n.is_trashed) {
+    return [
+      { label: 'Pulihkan', run: () => updateNote(n.id, { is_trashed: false }, 'Catatan dipulihkan.') },
+      { label: 'Hapus permanen', danger: true, run: () => deleteForever(n.id) },
+    ];
+  }
+  return [
+    { label: n.is_pinned ? 'Lepas pin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
+    '-',
+    { label: 'Export .md', run: () => exportNote(n, 'md') },
+    { label: 'Export .html', run: () => exportNote(n, 'html') },
+    { label: 'Export PDF', run: () => exportNote(n, 'pdf') },
+    '-',
+    { label: 'Pindah ke Trash', danger: true, run: () => updateNote(n.id, { is_trashed: true, is_pinned: false }, 'Dipindah ke Trash.') },
+  ];
+}
+
+// ---------- quick switcher ----------
+const actions = () => [
+  { label: 'Catatan baru', hint: `${MOD}${IS_MAC ? '⌥N' : 'Alt N'}`, icon: 'plus', run: () => createNote() },
+  { label: 'Ganti tema terang/gelap', icon: 'moon', run: toggleTheme },
+  { label: 'Focus mode', hint: 'Esc keluar', icon: 'expand', run: () => toggleFocus(true) },
+  { label: 'Export catatan ini (.md)', icon: 'download', run: () => exportNote(current(), 'md') },
+  { label: 'Export catatan ini (PDF)', icon: 'download', run: () => exportNote(current(), 'pdf') },
+  { label: 'Backup semua (ZIP)', icon: 'download', run: () => backup('zip') },
+  { label: 'Restore dari backup', icon: 'bolt', run: () => $('#file-restore').click() },
+  { label: 'Import file .md', icon: 'note', run: () => $('#file-import').click() },
+  { label: 'Buka Trash', icon: 'trash', run: () => setView('trash') },
+];
+
+let swItems = [];
+let swIndex = 0;
+
+function openSwitcher() {
+  closeMenu();
+  $('#switcher').hidden = false;
+  const input = $('#switcher-input');
+  input.value = '';
+  renderSwitcher();
+  input.focus();
+}
+function closeSwitcher() { $('#switcher').hidden = true; }
+
+function renderSwitcher() {
+  const q = $('#switcher-input').value.trim().toLowerCase();
+  const box = $('#switcher-results');
+  box.replaceChildren();
+  swItems = [];
+  const groups = [];
+  const notes = live().filter((n) => !n.is_trashed);
+  if (q.startsWith('#')) {
+    const tq = q.slice(1);
+    const tags = [...new Set(notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)))].filter((t) => t.includes(tq)).sort().slice(0, 10);
+    groups.push(['Tags', tags.map((t) => ({ label: `#${t}`, icon: 'hash', run: () => setView('all', t) }))]);
+  } else {
+    const scored = [];
+    for (const n of notes) {
+      const title = n.title.toLowerCase();
+      let s = 0;
+      if (!q) s = 1;
+      else if (title.startsWith(q)) s = 3;
+      else if (title.includes(q)) s = 2;
+      else if (n.content_md.toLowerCase().includes(q)) s = 1;
+      if (s) scored.push([s, n]);
+    }
+    scored.sort((a, b) => b[0] - a[0] || b[1].updated_at.localeCompare(a[1].updated_at));
+    groups.push([q ? 'Catatan' : 'Terbaru', scored.slice(0, 8).map(([, n]) => ({
+      label: n.title || 'Tanpa judul', hint: relativeTime(n.updated_at), icon: 'note', run: () => { setView('all'); openNote(n.id, { focus: true }); },
+    }))]);
+    const tags = [...new Set(notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)))].filter((t) => q && t.includes(q)).sort().slice(0, 5);
+    if (tags.length) groups.push(['Tags', tags.map((t) => ({ label: `#${t}`, icon: 'hash', run: () => setView('all', t) }))]);
+    groups.push(['Aksi', actions().filter((a) => !q || a.label.toLowerCase().includes(q))]);
+  }
+  for (const [name, items] of groups) {
+    if (!items.length) continue;
+    box.append(el('div', { class: 'sw-group' }, name));
+    for (const it of items) {
+      const idx = swItems.length;
+      swItems.push(it);
+      box.append(el('button', { class: 'sw-item', role: 'option', dataset: { idx: String(idx) }, onclick: () => runSwitcher(idx), onmousemove: () => selectSwitcher(idx) },
+        icon(it.icon), el('span', { class: 'sw-label' }, it.label), it.hint ? el('span', { class: 'sw-hint' }, it.hint) : null));
+    }
+  }
+  if (!swItems.length) box.append(el('div', { class: 'sw-empty' }, 'Tidak ada hasil. Enter untuk membuat catatan baru dengan judul ini.'));
+  selectSwitcher(0);
+}
+
+function selectSwitcher(i) {
+  swIndex = Math.max(0, Math.min(i, swItems.length - 1));
+  for (const b of document.querySelectorAll('.sw-item')) {
+    const on = Number(b.dataset.idx) === swIndex;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-selected', String(on));
+    if (on) b.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function runSwitcher(i) {
+  const it = swItems[i];
+  const q = $('#switcher-input').value.trim();
+  closeSwitcher();
+  if (it) it.run();
+  else if (q) createNote(`# ${q}\n\n`);
+}
+
+// ---------- theme, focus, layout ----------
+function toggleTheme() {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  LS.set('theme', dark ? 'dark' : 'light');
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#121211' : '#FAF9F6');
+  const btn = $('[data-action="toggle-theme"]');
+  btn.replaceChildren(icon(dark ? 'sun' : 'moon'));
+  editor.refreshDiagrams();
+}
+
+function toggleFocus(on = !app.classList.contains('focus')) {
+  app.classList.toggle('focus', on);
+  if (on) toast('Focus mode. Tekan Esc untuk keluar.', 1800);
+}
+
+function toggleSidebar() {
+  if (window.matchMedia('(max-width: 760px)').matches) app.classList.toggle('sidebar-open');
+  else {
+    app.classList.toggle('sidebar-hidden');
+    LS.set('sidebarHidden', app.classList.contains('sidebar-hidden') ? '1' : '');
+  }
+}
+
+// ---------- first visit: app-as-landing ----------
+function startIntro() {
+  LS.set('introSeen', '1');
+  $('#intro-strip').hidden = false;
+  createNote('', { focus: false }).then(() => {
+    const stop = editor.typeIn(WELCOME, { onDone: () => { stopIntro = null; } });
+    stopIntro = stop;
+    const interrupt = (e) => {
+      if (e.target.closest?.('.intro-strip')) return;
+      stopIntro?.();
+      window.removeEventListener('keydown', interrupt, true);
+      $('#canvas').removeEventListener('pointerdown', interrupt, true);
+    };
+    window.addEventListener('keydown', interrupt, true);
+    $('#canvas').addEventListener('pointerdown', interrupt, true);
+  });
+}
+
+// ---------- events ----------
+const actionHandlers = {
+  'toggle-sidebar': toggleSidebar,
+  'toggle-theme': toggleTheme,
+  'toggle-focus': () => toggleFocus(),
+  'new-note': () => createNote(),
+  'open-switcher': openSwitcher,
+  'open-data': openData,
+  'close-dialog': () => { $('#data-dialog').hidden = true; },
+  'backup-zip': () => backup('zip'),
+  'backup-json': () => backup('json'),
+  restore: () => $('#file-restore').click(),
+  'import-md': () => $('#file-import').click(),
+  'empty-trash': emptyTrash,
+  'restore-current': () => updateNote(state.currentId, { is_trashed: false }, 'Catatan dipulihkan.'),
+  'delete-current': () => deleteForever(state.currentId),
+  'dismiss-intro': () => { $('#intro-strip').hidden = true; },
+  back: () => { flushSave(); app.classList.remove('editing'); },
+  'hide-keyboard': () => editor.view.contentDOM.blur(),
+  'open-export': (e, btn) => {
+    const r = btn.getBoundingClientRect();
+    const n = current();
+    if (!n) return toast('Pilih catatan dulu.');
+    openMenu(r.left, r.bottom + 4, [
+      { label: 'Markdown (.md)', run: () => exportNote(n, 'md') },
+      { label: 'HTML (.html)', run: () => exportNote(n, 'html') },
+      { label: 'PDF (cetak)', run: () => exportNote(n, 'pdf') },
+    ]);
+  },
+  'note-menu': (e, btn) => {
+    const n = current();
+    if (!n) return;
+    const r = btn.getBoundingClientRect();
+    openMenu(r.right - 200, r.bottom + 4, [...noteMenuItems(n), '-', { label: 'Riwayat versi', run: () => showHistory(n, r.right - 220, r.bottom + 4) }]);
+  },
+};
+
+async function openData() {
+  const notes = live();
+  const persisted = await db.isPersisted();
+  const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+  const last = Number(LS.get('lastBackup') || 0);
+  $('#data-status').textContent = `${notes.filter((n) => !n.is_trashed).length} catatan, ${notes.filter((n) => n.is_trashed).length} di Trash. `
+    + `${persisted ? 'Penyimpanan permanen aktif.' : 'Penyimpanan belum permanen (browser bisa menghapusnya saat ruang penuh).'} `
+    + `${est ? `Terpakai ${(est.usage / 1048576).toFixed(1)} MB. ` : ''}`
+    + `${last ? `Backup terakhir ${new Date(last).toLocaleDateString('id-ID')}.` : 'Belum pernah backup.'}`;
+  $('#data-dialog').hidden = false;
+}
+
+function bindEvents() {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (btn && actionHandlers[btn.dataset.action]) { actionHandlers[btn.dataset.action](e, btn); return; }
+    const view = e.target.closest('[data-view]');
+    if (view) return setView(view.dataset.view);
+    const tag = e.target.closest('[data-tag]');
+    if (tag) return setView('all', state.tag === tag.dataset.tag ? null : tag.dataset.tag);
+    const note = e.target.closest('.note');
+    if (note) return openNote(note.dataset.id);
+    if (!e.target.closest('#menu')) closeMenu();
+    if (e.target.id === 'switcher') closeSwitcher();
+    if (e.target.id === 'data-dialog') $('#data-dialog').hidden = true;
+    if (app.classList.contains('sidebar-open') && !e.target.closest('.sidebar')) app.classList.remove('sidebar-open');
+  });
+
+  $('#note-list').addEventListener('keydown', (e) => {
+    const note = e.target.closest('.note');
+    if (!note) return;
+    if (e.key === 'Enter') openNote(note.dataset.id, { focus: true });
+    if (e.key === 'ArrowDown') note.nextElementSibling?.focus();
+    if (e.key === 'ArrowUp') note.previousElementSibling?.focus();
+  });
+
+  // Custom context menu; Shift + right click keeps the browser's own menu.
+  $('#note-list').addEventListener('contextmenu', (e) => {
+    const note = e.target.closest('.note');
+    if (!note || e.shiftKey) return;
+    e.preventDefault();
+    openMenu(e.clientX, e.clientY, noteMenuItems(state.notes.get(note.dataset.id)));
+  });
+
+  document.querySelector('#accessory').addEventListener('mousedown', (e) => e.preventDefault());
+  document.querySelector('#accessory').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-format]');
+    if (b) editor.format(b.dataset.format);
+  });
+
+  $('#switcher-input').addEventListener('input', renderSwitcher);
+  $('#switcher-input').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); selectSwitcher(swIndex + 1); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); selectSwitcher(swIndex - 1); }
+    if (e.key === 'Enter') { e.preventDefault(); runSwitcher(swIndex); }
+  });
+
+  $('#file-restore').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    $('#data-dialog').hidden = true;
+    try { await restoreFile(f); } catch (err) { toast(`Restore gagal: ${err.message}`, 5000); }
+  });
+  $('#file-import').addEventListener('change', async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    $('#data-dialog').hidden = true;
+    await importMarkdown(files);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const mod = e.metaKey || e.ctrlKey;
+    const k = e.key.toLowerCase();
+    if (mod && k === 'k') { e.preventDefault(); $('#switcher').hidden ? openSwitcher() : closeSwitcher(); return; }
+    if (mod && k === 'n' && (e.altKey || IS_MAC)) { e.preventDefault(); createNote(); return; }
+    if (mod && k === 's') { e.preventDefault(); flushSave(); toast('Tersimpan di browser ini.'); return; }
+    if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar(); return; }
+    if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); toggleFocus(); return; }
+    if (e.key === 'Escape') {
+      if (!$('#menu').hidden) return closeMenu();
+      if (!$('#switcher').hidden) return closeSwitcher();
+      if (!$('#data-dialog').hidden) { $('#data-dialog').hidden = true; return; }
+      if (app.classList.contains('focus')) return toggleFocus(false);
+    }
+  });
+
+  window.addEventListener('beforeunload', () => flushSave());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+
+  // Keep the mobile accessory bar above the on-screen keyboard.
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const place = () => {
+      const offset = window.innerHeight - vv.height - vv.offsetTop;
+      document.documentElement.style.setProperty('--kb-offset', `${-Math.max(0, offset)}px`);
+    };
+    vv.addEventListener('resize', place);
+    vv.addEventListener('scroll', place);
+  }
+
+  // Another tab changed the data: reload, keep unsaved local edits.
+  channel?.addEventListener('message', async () => {
+    const notes = await db.allNotes();
+    for (const n of notes) {
+      const mine = state.notes.get(n.id);
+      if (mine && n.version <= mine.version) continue;
+      indexNote(n);
+      if (n.id === state.currentId && !state.dirty) editor.load(n.content_md, { editable: !n.is_trashed });
+    }
+    pickCurrent();
+    renderAll();
+  });
+}
+
+// ---------- boot ----------
+async function boot() {
+  hydrateIcons();
+  for (const k of document.querySelectorAll('.kbd-mod')) k.textContent = IS_MAC ? '⌘K' : 'Ctrl K';
+  for (const k of document.querySelectorAll('.kbd-mod-n')) k.textContent = IS_MAC ? '⌥⌘N' : 'Ctrl Alt N';
+  if (document.documentElement.dataset.theme === 'dark') $('[data-action="toggle-theme"]').replaceChildren(icon('sun'));
+  if (LS.get('sidebarHidden')) app.classList.add('sidebar-hidden');
+
+  editor = createEditor({ parent: $('#editor'), bubble: $('#bubble'), onChange: onEditorChange });
+  bindEvents();
+
+  try {
+    for (const n of await db.allNotes()) indexNote(n);
+  } catch (e) {
+    toast(`Penyimpanan lokal tidak tersedia: ${e.message}`, 8000);
+  }
+  pickCurrent();
+  renderAll();
+
+  const hasNotes = live().length > 0;
+  if (!hasNotes && !LS.get('introSeen')) startIntro();
+  else if (current() && !window.matchMedia('(max-width: 760px)').matches) app.classList.add('editing');
+  if (window.matchMedia('(max-width: 760px)').matches) app.classList.remove('editing');
+}
+
+boot();

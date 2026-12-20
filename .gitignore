@@ -1,0 +1,6 @@
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/shazydoc
+*.test
+.DS_Store

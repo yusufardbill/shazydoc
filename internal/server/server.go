@@ -1,0 +1,177 @@
+// Package server serves the embedded frontend with security headers.
+package server
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"io/fs"
+	"mime"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+)
+
+// CSP: everything is self-hosted (fonts included), so no third-party origins.
+// CodeMirror injects its styles with a <style> tag, so index.html gets a
+// per-response nonce for style-src instead of 'unsafe-inline'.
+const cspRest = "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; " +
+	"object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
+	"manifest-src 'self'; worker-src 'self'"
+
+const csp = "default-src 'self'; script-src 'self'; style-src 'self'; " + cspRest
+
+func cspWithNonce(nonce string) string {
+	return "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-" + nonce + "'; " + cspRest
+}
+
+// cspDiagramFrame is for /mermaid-frame.html only: a hidden same-origin
+// iframe where mermaid draws. Mermaid sets inline style attributes while it
+// measures text, so this page (and no other) allows inline styles. Scripts
+// stay 'self', and only the app itself may frame it.
+const cspDiagramFrame = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+
+// noncePlaceholder in index.html is replaced with the response's nonce.
+var noncePlaceholder = []byte("__CSP_NONCE__")
+
+func newNonce() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // crypto/rand never fails on supported platforms
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+type asset struct {
+	body  []byte
+	gz    []byte // nil when compression doesn't help
+	etag  string
+	ctype string
+}
+
+func compress(b []byte, ctype string) []byte {
+	if len(b) < 1024 || !(strings.HasPrefix(ctype, "text/") || strings.Contains(ctype, "javascript") || strings.Contains(ctype, "svg") || strings.Contains(ctype, "json")) {
+		return nil
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	_, _ = zw.Write(b)
+	_ = zw.Close()
+	if buf.Len() >= len(b) {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+// Handler serves files from root with ETags, plus /healthz.
+type Handler struct {
+	assets map[string]asset
+}
+
+// New loads every file in root into memory and hashes it for ETags.
+func New(root fs.FS) (*Handler, error) {
+	h := &Handler{assets: map[string]asset{}}
+	err := fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasSuffix(p, ".go") || path.Base(p) == ".gitkeep" {
+			return err
+		}
+		b, err := fs.ReadFile(root, p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(b)
+		ct := mime.TypeByExtension(path.Ext(p))
+		if ct == "" {
+			ct = "application/octet-stream"
+		}
+		h.assets["/"+p] = asset{body: b, gz: compress(b, ct), etag: `"` + hex.EncodeToString(sum[:8]) + `"`, ctype: ct}
+		return nil
+	})
+	return h, err
+}
+
+func setSecurityHeaders(w http.ResponseWriter) {
+	hd := w.Header()
+	hd.Set("Content-Security-Policy", csp)
+	hd.Set("X-Content-Type-Options", "nosniff")
+	hd.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	hd.Set("Referrer-Policy", "no-referrer")
+	hd.Set("X-Frame-Options", "DENY")
+	hd.Set("Cross-Origin-Opener-Policy", "same-origin")
+	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
+	hd.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setSecurityHeaders(w)
+	if r.URL.Path == "/healthz" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte("ok"))
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	p := r.URL.Path
+	if p == "/" {
+		p = "/index.html"
+	}
+	a, ok := h.assets[p]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if p == "/index.html" {
+		h.serveIndex(w, r, a)
+		return
+	}
+	if p == "/mermaid-frame.html" {
+		w.Header().Set("Content-Security-Policy", cspDiagramFrame)
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	}
+	w.Header().Set("Content-Type", a.ctype)
+	w.Header().Set("ETag", a.etag)
+	body := a.body
+	if a.gz != nil {
+		w.Header().Set("Vary", "Accept-Encoding")
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			body = a.gz
+		}
+	}
+	// Assets are not fingerprinted, so revalidate every time (cheap 304s).
+	w.Header().Set("Cache-Control", "no-cache")
+	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, a.etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if r.Method == http.MethodHead {
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	_, _ = w.Write(body)
+}
+
+// serveIndex renders the shell with a fresh CSP nonce. It is small, so it is
+// sent uncompressed and never cached.
+func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, a asset) {
+	nonce := newNonce()
+	body := bytes.ReplaceAll(a.body, noncePlaceholder, []byte(nonce))
+	w.Header().Set("Content-Security-Policy", cspWithNonce(nonce))
+	w.Header().Set("Content-Type", a.ctype)
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodHead {
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	_, _ = w.Write(body)
+}
