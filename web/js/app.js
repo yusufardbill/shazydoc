@@ -509,7 +509,7 @@ async function showHistory(n, x, y) {
   const items = mergeHistory(await db.historyFor(n.id), await remoteHistory(n.id, n.workspace_id));
   if (!items.length) { toast('No version history for this note yet.'); return; }
   openMenu(x, y, items.slice(0, 15).map((h) => ({
-    label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}`,
+    label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}${h.reason === 'ai_edit' ? ' · before AI edit' : ''}`,
     run: async () => {
       if (!canWrite(n.workspace_id)) { toast(readOnlyText(n.workspace_id)); return; }
       if (!confirm('Restore this version? The current content will be saved to history.')) return;

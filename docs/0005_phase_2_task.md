@@ -39,7 +39,7 @@
 > Build note (P2.4): `base_version` is required on every AI write (stale proposals are refused or marked out of date on Accept). Human edits keep the Phase 1 rule, last-write-wins with the losing version in history, as decided for M3. Human-only verify is stricter than planned: AI can't write notes at all, and among humans only the workspace owner can verify, turn on `ai_safe` or change `last_verified`.
 
 ### P2.5 — Dual MCP Server (Read & Feedback vs Two-Way Developer)
-> A **personal, read-only** MCP server (`list_docs`, `get_doc`, `search` over the user's own cloud notes) already ships early, in Phase 1 M4 (`docs/0004_phase_1_task.md`). P2.5 extends it to workspaces and roles: the role-filtered Read & Feedback MCP, the Developer Two-Way MCP with `propose_update`, `flag_mismatch`, and role-scoped tokens. Everything that writes stays in Phase 2.
+> A **personal, read-only** MCP server (`list_docs`, `get_doc`, `search` over the user's own cloud notes) already ships early, in Phase 1 M4 (`docs/0004_phase_1_task.md`). P2.5 extends it to workspaces and roles: the role-filtered Read & Feedback MCP, the Developer Two-Way MCP with `propose_update`, `flag_mismatch`, and role-scoped tokens. Everything that writes to workspaces stays in Phase 2 and goes through the review queue. (A personal token can since be read & write for the owner's own notes; see the update note in `docs/0004_phase_1_task.md`.)
 
 * [x] Strictly separate two MCP endpoints/servers:
   * **Read & Feedback MCP** (Marketing / Observer): exposes only `list_docs`, `get_doc`, `search_context`, and `flag_mismatch`. Automatically locked to `verified_only + ai_safe`.

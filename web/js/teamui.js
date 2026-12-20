@@ -1,5 +1,5 @@
 // Account drawer sections for M4: shared workspaces (members, invites,
-// roles, activity) and AI access (personal read-only MCP tokens).
+// roles, activity) and AI access (personal and workspace MCP tokens).
 // The server enforces every rule; this only offers what the role allows.
 // User strings only ever reach the DOM through text nodes.
 import { plural, relativeTime } from './notes.js';
@@ -412,6 +412,7 @@ function copyButton(text, label = 'Copy') {
 
 const SCOPES = {
   read: 'Personal notes · read-only',
+  write: 'Personal notes · read & write',
   feedback: 'Read & feedback',
   developer: 'Developer (proposals)',
 };
@@ -420,13 +421,13 @@ const SCOPES = {
 const aiWorkspaces = () => syncStatus().workspaces.filter((w) => !w.read_only);
 
 function tokenLabel(t) {
-  if (t.scope === 'read' || !t.workspace_id) return SCOPES.read;
+  if (!t.workspace_id) return SCOPES[t.scope] || SCOPES.read;
   const w = syncStatus().workspaces.find((x) => x.id === t.workspace_id);
   return `${w ? w.name : 'Workspace'} · ${SCOPES[t.scope] || t.scope}${t.lens ? ` · ${t.lens} lens` : ''}`;
 }
 
 function endpointFor(scope) {
-  return (scope === 'read' ? mcp.endpoint : mcp.endpoints?.[scope]) || mcp.endpoint;
+  return (scope === 'read' || scope === 'write' ? mcp.endpoint : mcp.endpoints?.[scope]) || mcp.endpoint;
 }
 
 async function openFeedCheck(t) {
@@ -471,12 +472,12 @@ export function aiSection() {
   if (!mcp || (!mcp.enabled && !workspaces.length && !mcp.tokens?.length)) return null;
   const box = el('div', { class: 'acct-section' },
     el('p', { class: 'acct-label' }, 'AI access (MCP)'),
-    el('p', { class: 'acct-text muted' }, 'Let an AI app read your notes through MCP. Personal tokens are read-only. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
+    el('p', { class: 'acct-text muted' }, 'Let an AI app use your notes through MCP. A personal token is read-only, or read & write: it can then create notes and edit them, and the version it replaces stays in the note\'s history. It can\'t delete notes. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
 
   if (secret) {
     const scope = secret.token.scope || 'read';
     const endpoint = endpointFor(scope);
-    const cmd = `claude mcp add --transport http shazydoc${scope === 'read' ? '' : `-${scope}`} ${endpoint} --header "Authorization: Bearer ${secret.value}"`;
+    const cmd = `claude mcp add --transport http shazydoc${scope === 'read' || scope === 'write' ? '' : `-${scope}`} ${endpoint} --header "Authorization: Bearer ${secret.value}"`;
     const card = el('div', { class: 'acct-card secret-box' },
       el('p', { class: 'acct-strong' }, `Token for ${secret.token.name}`),
       el('p', { class: 'acct-text acct-warn' }, 'Copy it now. It won\'t be shown again.'),
@@ -525,7 +526,7 @@ export function aiSection() {
   }
 
   const access = el('select', { class: 'field', 'aria-label': 'Access' });
-  if (mcp.enabled) access.append(el('option', { value: 'read' }, SCOPES.read));
+  if (mcp.enabled) access.append(el('option', { value: 'read' }, SCOPES.read), el('option', { value: 'write' }, SCOPES.write));
   for (const w of workspaces) {
     access.append(el('option', { value: `feedback:${w.id}` }, `${w.name} · ${SCOPES.feedback}`));
     if (w.role !== 'viewer') access.append(el('option', { value: `developer:${w.id}` }, `${w.name} · ${SCOPES.developer}`));
@@ -543,6 +544,7 @@ export function aiSection() {
     const [scope, workspaceId] = access.value.split(':');
     const body = { name: n, days: Number(days.value) };
     if (workspaceId) Object.assign(body, { scope, workspace_id: workspaceId });
+    else if (scope === 'write') body.scope = 'write';
     act(submit, async () => {
       const r = await ctx.api('POST', '/api/mcp/tokens', body);
       secret = { token: r.token, value: r.secret, feed: r.feed_url || null };

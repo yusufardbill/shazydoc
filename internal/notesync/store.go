@@ -62,6 +62,10 @@ type Change struct {
 	// RequireBase rejects the change unless the server copy is still at
 	// BaseVersion (accepting an AI proposal). Never set by clients.
 	RequireBase bool `json:"-"`
+	// HistoryReason keeps the replaced server copy in history with this
+	// reason even without a conflict (an edit through MCP). Never set by
+	// clients.
+	HistoryReason string `json:"-"`
 }
 
 // Result statuses.
@@ -420,7 +424,7 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 		if res.Conflict && !incomingWins(c.Note, ex) {
 			// The server's copy stays. Keep the client's version in history.
 			if c.DeletedAt == nil && c.ContentMD != ex.ContentMD {
-				if err := saveHistory(ctx, tx, s, c.Note); err != nil {
+				if err := saveHistory(ctx, tx, s, c.Note, "conflict"); err != nil {
 					return res, err
 				}
 			}
@@ -469,9 +473,15 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 				}
 			}
 		}
-		if res.Conflict && ex.DeletedAt == nil && ex.ContentMD != c.ContentMD {
-			if err := saveHistory(ctx, tx, s, ex); err != nil {
-				return res, err
+		if ex.DeletedAt == nil && ex.ContentMD != c.ContentMD {
+			reason := c.HistoryReason
+			if res.Conflict {
+				reason = "conflict"
+			}
+			if reason != "" {
+				if err := saveHistory(ctx, tx, s, ex, reason); err != nil {
+					return res, err
+				}
 			}
 		}
 		version = max(c.Version, ex.Version+1)
@@ -502,10 +512,11 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 	return res, nil
 }
 
-// saveHistory keeps a losing version, and only the newest historyKeep per note.
-func saveHistory(ctx context.Context, tx pgx.Tx, s Scope, n Note) error {
+// saveHistory keeps a replaced version, and only the newest historyKeep per
+// note.
+func saveHistory(ctx context.Context, tx pgx.Tx, s Scope, n Note, reason string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO `+s.history+` (`+s.key+`, note_id, title, content_md, version, updated_at, reason)
-		VALUES ($1, $2, $3, $4, $5, $6, 'conflict')`, s.id, n.ID, n.Title, n.ContentMD, n.Version, n.UpdatedAt.Time)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`, s.id, n.ID, n.Title, n.ContentMD, n.Version, n.UpdatedAt.Time, reason)
 	if err != nil {
 		return err
 	}

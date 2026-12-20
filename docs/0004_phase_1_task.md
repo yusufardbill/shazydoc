@@ -85,6 +85,8 @@ How it works (code in `internal/notesync` and `web/js/sync.js`, `web/js/syncplan
 
 Lets a user's own AI tools read their own cloud notes early. Strictly read-only: the Dual MCP, `propose_update` and the rest stay in Phase 2 (`docs/0005_phase_2_task.md`).
 
+> Update (Dec 2026, product decision for Pro Individual): a personal token can now be **read-only** or **read & write**, chosen when it is created; existing tokens stay read-only. A read & write token adds `create_doc` and `update_doc` for the owner's own live personal notes. Every edit saves the replaced version to `note_history` (reason `ai_edit`). No tool deletes, trashes or pins a note or changes settings. Migration `0006_mcp_write.sql`. Workspace MCP and the review queue are unchanged.
+
 - [x] Read-only tools only: `list_docs`, `get_doc`, `search` over the signed-in user's own cloud notes (never other users' or workspaces' notes, never tombstones). No tool writes, deletes or changes anything.
 - [x] Personal tokens: scoped to `(user_id, scope=read)`, stored as a **hash**, shown once at creation, with an expiry and instant **Rotate / Revoke** in the Account drawer. Revoking a device or signing out everywhere doesn't need to revoke tokens, but deleting the account does.
 - [x] Rate limited per token, with size limits on responses.

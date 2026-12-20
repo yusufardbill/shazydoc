@@ -89,7 +89,7 @@ func (h *Handler) listTokens(ctx context.Context, userID string, now time.Time) 
 
 // insertToken stores a new token's hash. The caller holds the user's lock.
 // Workspace tokens (feedback, developer) carry the workspace and the
-// member's lens; a personal read token carries neither.
+// member's lens; a personal token (read or write) carries neither.
 func insertToken(ctx context.Context, tx pgx.Tx, userID, name string, b binding, now, expires time.Time) (Token, string, error) {
 	tok, hash := newToken()
 	t := Token{Name: name, Scope: b.scope, Workspace: b.workspace, Lens: b.lens, Hint: tok[len(tok)-4:], CreatedAt: now, ExpiresAt: expires}
@@ -232,6 +232,7 @@ func (h *Handler) revokeToken(ctx context.Context, userID, id string, now time.T
 type tokenOwner struct {
 	TokenID string
 	User    identity.Identity
+	Write   bool // a "write" token: may create and edit notes
 }
 
 // lookup returns the live token's owner. It records use at most once a
@@ -241,9 +242,11 @@ func (h *Handler) lookup(ctx context.Context, tok string, now time.Time) (tokenO
 	if !wellFormed(tok) {
 		return o, false, nil
 	}
-	err := h.db.QueryRow(ctx, `SELECT t.id::text, u.id::text, u.email FROM mcp_tokens t JOIN users u ON u.id = t.user_id
-		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > $2 AND t.scope = 'read'`,
-		hashToken(tok), now).Scan(&o.TokenID, &o.User.UserID, &o.User.Email)
+	var scope string
+	err := h.db.QueryRow(ctx, `SELECT t.id::text, u.id::text, u.email, t.scope FROM mcp_tokens t JOIN users u ON u.id = t.user_id
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > $2 AND t.scope IN ('read', 'write')`,
+		hashToken(tok), now).Scan(&o.TokenID, &o.User.UserID, &o.User.Email, &scope)
+	o.Write = scope == "write"
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, false, nil
 	}
@@ -315,7 +318,7 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 		tokens = []Token{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "tokens": tokens, "endpoint": h.cfg.PublicURL + "/mcp",
-		"endpoints": map[string]string{"read": h.cfg.PublicURL + "/mcp", "feedback": h.cfg.PublicURL + "/mcp/feedback",
+		"endpoints": map[string]string{"read": h.cfg.PublicURL + "/mcp", "write": h.cfg.PublicURL + "/mcp", "feedback": h.cfg.PublicURL + "/mcp/feedback",
 			"developer": h.cfg.PublicURL + "/mcp/developer", "feed": h.cfg.PublicURL + "/feed"}})
 }
 
@@ -344,10 +347,13 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	}
 	b := personal
 	switch in.Scope {
-	case "", "read":
+	case "", "read", "write":
 		if in.WorkspaceID != "" {
-			jsonError(w, http.StatusBadRequest, "Personal read tokens aren't tied to a workspace.")
+			jsonError(w, http.StatusBadRequest, "Personal tokens aren't tied to a workspace.")
 			return
+		}
+		if in.Scope == "write" {
+			b = binding{scope: "write"}
 		}
 		// Personal notes need the account's own sync plan; workspace tokens
 		// go by the workspace's plan instead.
@@ -366,7 +372,7 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		ws := in.WorkspaceID
 		b = binding{scope: in.Scope, workspace: &ws}
 	default:
-		jsonError(w, http.StatusBadRequest, "Scope is read, feedback or developer.")
+		jsonError(w, http.StatusBadRequest, "Scope is read, write, feedback or developer.")
 		return
 	}
 	t, tok, err := h.createToken(r.Context(), id.UserID, name, b, in.Days, h.now())
@@ -394,7 +400,7 @@ func (h *Handler) handleRotateToken(w http.ResponseWriter, r *http.Request) {
 	// Workspace tokens go by the workspace's plan (checked in rotateToken).
 	var scope string
 	_ = h.db.QueryRow(r.Context(), `SELECT scope FROM mcp_tokens WHERE id = $1 AND user_id = $2`, tid, id.UserID).Scan(&scope)
-	if scope == "read" && !h.entitled(w, r, id) {
+	if (scope == "read" || scope == "write") && !h.entitled(w, r, id) {
 		return
 	}
 	t, tok, err := h.rotateToken(r.Context(), id.UserID, tid, h.now())

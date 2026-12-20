@@ -1,6 +1,6 @@
 # Shazydoc
 
-Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, up to 3 devices), cloud sync (M3), team workspaces with roles and a read-only MCP server for your own AI tools (M4), and the Phase 2 AI layer (Role Lens, AI Context Pack, review queue, workspace MCP servers and a CLI) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
+Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, up to 3 devices), cloud sync (M3), team workspaces with roles and a personal MCP server for your own AI tools (M4; read-only or read & write), and the Phase 2 AI layer (Role Lens, AI Context Pack, review queue, workspace MCP servers and a CLI) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
 
 Full plan: `docs/0001_roadmap.md`. Phase 1 milestones: `docs/0004_phase_1_task.md`.
 
@@ -158,11 +158,16 @@ docker exec <postgres container> sh -c 'dropdb -U "$POSTGRES_USER" shazydoc_rest
 
 `restore.sh` refuses a database that already has tables. For a real recovery, restore into a new database, check it, then point `DATABASE_URL` at it and run "Database roles" step 2 again.
 
-## Connect your AI tools (MCP, read-only)
+## Connect your AI tools (MCP)
 
-Shazydoc has a personal MCP server at `https://note.shaziadev.id/mcp`. It can only read your own synced personal notes (not workspace notes, not trash) with three tools: `list_docs`, `get_doc` and `search`. It can't change anything.
+Shazydoc has a personal MCP server at `https://note.shaziadev.id/mcp` for your own synced personal notes (not workspace notes, not trash). You pick the access when you create a token:
 
-1. Turn on sync, then open the Account drawer, **AI access**, and create a token. It is shown once; copy it then.
+- **Read-only:** `list_docs`, `get_doc` and `search`. It can't change anything. Tokens made before read & write existed stay read-only.
+- **Read & write:** the same, plus `create_doc` (a new note from Markdown) and `update_doc` (replace a note's whole content). The version an edit replaces is saved to the note's history (shown as "before AI edit"), so you can restore it from the note's menu. No tool deletes, trashes or pins a note or changes a setting. Notes over 100 KB can't be edited this way.
+
+Migration `0006_mcp_write.sql` adds the new scope on the next deploy; there are no new environment variables.
+
+1. Turn on sync, then open the Account drawer, **AI access**, pick *read-only* or *read & write*, and create a token. It is shown once; copy it then.
 2. Add the server to your client. Claude Code:
 
    ```sh
@@ -193,7 +198,7 @@ Migration `0005_phase2.sql` runs on the next deploy; there are no new server env
 
 | Access | Endpoint | What the AI can do |
 | :--- | :--- | :--- |
-| Personal (read) | `/mcp` | Read your own personal notes (M4, unchanged). |
+| Personal (read, or read & write) | `/mcp` | Read your own personal notes; a read & write token can also create and edit them, with the old version kept in history. |
 | Read & Feedback | `/mcp/feedback`, `/feed/<token>` | `list_docs`, `get_doc`, `search_context` over verified + `ai_safe` notes of your lens, and `flag_mismatch`. |
 | Developer | `/mcp/developer`, CLI | `list_docs`, `get_doc`, `search`, `propose_update` (needs `base_version`) and `flag_mismatch`, over your lens. Owners and editors only. |
 
