@@ -1,0 +1,2538 @@
+<!-- Quick Switcher (⌘K) -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quick Switcher (⌘K) — Note (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] w-full relative flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Dimmed Background Workspace -->
+    <div aria-hidden="true" class="hidden md:flex flex-1 opacity-30 pointer-events-none select-none">
+      <aside class="w-[220px] min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <span class="font-display text-headline-md text-light-on-surface dark:text-dark-on-surface">note<span class="text-light-on-accent-soft">.</span></span>
+      </aside>
+      <section class="w-[280px] min-h-[1024px] bg-light-surface-list dark:bg-dark-surface-list border-r border-light-divider dark:border-dark-divider" data-stitch-vh="min-h-[1024px]===min-h-screen"></section>
+      <main class="flex-1 min-h-[1024px] bg-light-surface dark:bg-dark-surface px-canvas-pad pt-canvas-pad" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="max-w-[680px] mx-auto">
+          <h1 class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface mb-gutter-lg">Arsitektur Sistem Local-First</h1>
+          <p class="font-display text-body-lg text-light-on-surface-muted dark:text-dark-on-surface-muted">Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang...</p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Centered Command Palette Overlay -->
+    <div class="fixed inset-0 bg-light-primary/20 dark:bg-dark-surface-sidebar/60 flex items-start justify-center pt-[140px] px-gutter-lg z-50">
+      <div role="dialog" aria-modal="true" aria-label="Quick Switcher" class="w-full max-w-[540px] rounded-lg bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider overflow-hidden">
+        <!-- Instant Search Input -->
+        <div class="flex items-center gap-gutter-md px-gutter-lg py-gutter-md border-b border-light-divider dark:border-dark-divider">
+          <span class="material-symbols-outlined text-[19px] text-light-on-accent-soft dark:text-dark-on-accent-soft">search</span>
+          <input type="text" value="shaziadev" aria-label="Search notes, tags, or commands" class="flex-1 bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-muted focus:ring-0">
+          <kbd data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-xs bg-light-surface-list dark:bg-dark-surface-list border border-light-divider dark:border-dark-divider font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">ESC</kbd>
+        </div>
+
+        <!-- Results List -->
+        <div class="py-gutter-sm max-h-[380px] overflow-y-auto">
+          <!-- Recent Notes -->
+          <div class="px-gutter-lg py-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">Recent Notes</span>
+          </div>
+
+          <a href="#" class="flex items-center justify-between px-gutter-lg py-gutter-sm bg-light-surface-list dark:bg-dark-surface-list border-l-2 border-terracotta dark:border-terracotta-dark">
+            <div class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-[17px] text-light-on-accent-soft dark:text-dark-on-accent-soft">description</span>
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Arsitektur Sistem Local-First</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">2m ago</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-lg py-gutter-sm hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <div class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">description</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Catatan Rilis v1.4</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Yesterday</span>
+          </a>
+
+          <!-- Matching Tags -->
+          <div class="px-gutter-lg pt-gutter-md pb-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">Matching Tags</span>
+          </div>
+
+          <a href="#" class="flex items-center justify-between px-gutter-lg py-gutter-sm hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <span data-design-text-token="label-md" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft font-label text-label-md">#project/shaziadev</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">4 notes</span>
+          </a>
+
+          <!-- Quick Actions -->
+          <div class="px-gutter-lg pt-gutter-md pb-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">Actions</span>
+          </div>
+
+          <button type="button" class="w-full flex items-center justify-between px-gutter-lg py-gutter-sm hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover text-left">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">add</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">New Note</span>
+            </span>
+            <kbd data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">⌘N</kbd>
+          </button>
+
+          <button type="button" class="w-full flex items-center justify-between px-gutter-lg py-gutter-sm hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover text-left">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">dark_mode</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Toggle Dark Mode</span>
+            </span>
+            <kbd data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">⌘⇧D</kbd>
+          </button>
+
+          <button type="button" class="w-full flex items-center justify-between px-gutter-lg py-gutter-sm hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover text-left">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">download</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Export Markdown</span>
+            </span>
+            <kbd data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">.md</kbd>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+
+</body></html>
+
+<!-- Focus Mode (Zen View) -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Focus Mode — Note (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] w-full flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Faint Floating Controls -->
+    <header class="w-full px-gutter-xl py-gutter-lg flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Exit focus mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+          <span class="material-symbols-outlined text-[18px]">close_fullscreen</span>
+        </button>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">318 words • Zen</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center h-8 gap-gutter-xs px-gutter-md rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-label text-label-md">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+          <span data-design-text-token="label-md">Export</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Pure Centered Editor Canvas -->
+    <main class="flex-1 flex flex-col justify-start pt-section pb-canvas-pad">
+      <article class="w-full max-w-[680px] mx-auto px-gutter-xl flex flex-col gap-gutter-xl">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">#</span>
+          <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance">Arsitektur Sistem Local-First</h1>
+        </div>
+
+        <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
+          Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang. Tanpa sidebar, tanpa daftar catatan, dan tanpa notifikasi—hanya ruang napas yang luas di sekitar kata-kata yang sedang dirangkai.
+        </p>
+
+        <blockquote class="flex items-start gap-gutter-md pl-gutter-lg py-gutter-xs border-l-2 border-terracotta dark:border-terracotta-dark bg-light-blockquote-bg dark:bg-dark-blockquote-bg rounded-r-sm pr-gutter-lg">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none pt-gutter-xs">&gt;</span>
+          <p data-design-text-token="body-lg" class="font-display text-body-lg italic text-light-on-blockquote-bg dark:text-dark-on-blockquote-bg text-pretty">
+            “Simplicity is about subtracting the obvious and adding the meaningful.” — John Maeda
+          </p>
+        </blockquote>
+
+        <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
+          Setiap perubahan tersimpan otomatis di <code class="font-mono text-mono-sm bg-light-code-bg dark:bg-dark-code-bg px-gutter-xs rounded-xs">IndexedDB</code> dalam <span class="border-r-2 border-terracotta pr-gutter-xs">hitungan milidetik</span>
+        </p>
+      </article>
+    </main>
+  </div>
+
+
+
+</body></html>
+
+<!-- Complex Document (Mermaid, JSON, Script) -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sync Protocol &amp; Webhook Spec — Note (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-accent-soft dark:selection:bg-dark-accent-soft">
+
+  <div class="min-h-[1024px] flex w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. Left Sidebar (Tags & Navigation — 220px) -->
+    <aside class="hidden md:flex w-[220px] shrink-0 min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg transition-colors duration-state-change ease-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Minimal Header -->
+        <header class="flex items-center justify-between px-gutter-sm mb-gutter-xl">
+          <div class="flex items-baseline gap-gutter-sm">
+            <span data-design-text-token="headline-md" class="font-display text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">note<span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">.</span></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">shaziadev.id</span>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+          </button>
+        </header>
+
+        <!-- Primary Views -->
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs mb-gutter-xl">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-hover dark:bg-dark-surface-hover text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">description</span>
+              <span data-design-text-token="title-sm" class="font-title text-title-sm">All Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">14</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">keep</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Pinned</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">delete</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Trash</span>
+            </span>
+          </a>
+        </nav>
+
+        <!-- Nested #Tag Tree -->
+        <div class="px-gutter-sm mb-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">Tags</span>
+        </div>
+        <nav aria-label="Tag tree" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#work</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">6</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm">#work/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#project/shaziadev</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">4</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#ideas</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#journal</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Pinned Utility -->
+      <div class="pt-gutter-md border-t border-light-divider dark:border-dark-divider flex items-center justify-between px-gutter-xs">
+        <button type="button" class="inline-flex items-center gap-gutter-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span class="w-2 h-2 rounded-full bg-light-on-surface-faint dark:bg-dark-on-surface-faint shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Local-first • Sync Off</span>
+        </button>
+
+        <button id="theme-toggle" type="button" aria-label="Toggle dark mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]">dark_mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 2. Middle Column (Note List — 280px) -->
+    <section aria-label="Note list" class="hidden md:flex w-[280px] shrink-0 min-h-[1024px] bg-light-surface-list dark:bg-dark-surface-list border-r border-light-divider dark:border-dark-divider flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Minimal Top Bar -->
+      <div class="px-gutter-md py-gutter-md border-b border-light-divider dark:border-dark-divider flex items-center gap-gutter-sm">
+        <button type="button" class="flex-1 flex items-center justify-between px-gutter-md py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider text-light-on-surface-muted dark:text-dark-on-surface-muted hover:border-light-on-surface-faint dark:hover:border-dark-on-surface-faint transition-colors duration-state-change ease-state-change">
+          <span class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[15px]">search</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Search...</span>
+          </span>
+          <kbd data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">⌘K</kbd>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="New note" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[19px]">add</span>
+        </button>
+      </div>
+
+      <!-- Flat Vertical List of Note Previews -->
+      <div class="flex-1 overflow-y-auto">
+        <!-- Active Note Card -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="px-gutter-lg py-gutter-md bg-light-surface-active dark:bg-dark-surface-active border-l-2 border-terracotta dark:border-terracotta-dark border-b border-b-light-divider dark:border-b-dark-divider cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Sync Protocol &amp; Webhook Spec</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Alur replikasi CRDT, skema payload JSON untuk delta sync, dan skrip verifikasi HMAC di edge.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-accent-soft dark:text-dark-on-accent-soft">#work/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">12m ago</span>
+          </footer>
+        </article>
+
+        <!-- Note Card 2 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Arsitektur Sistem Local-First</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang—tanpa toolbar yang berisik.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#project/shaziadev</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">2h ago</span>
+          </footer>
+        </div>
+
+        <!-- Note Card 3 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Catatan Rilis v1.4</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Perbaikan sinkronisasi IndexedDB, dukungan ekspor HTML statis, dan mode fokus bebas distraksi.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#work/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">Yesterday</span>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Right Pane (Editor Canvas — Fluid width, centered 680px) -->
+    <main class="flex-1 min-w-0 min-h-[1024px] bg-light-surface dark:bg-dark-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Top Floating Bar -->
+      <header class="w-full px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle focus mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <span class="material-symbols-outlined text-[18px]">open_in_full</span>
+          </button>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums truncate">642 words • 4,180 chars</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center h-8 gap-gutter-xs px-gutter-md rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-label text-label-md">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            <span data-design-text-token="label-md">Export</span>
+          </button>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Share note" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <span class="material-symbols-outlined text-[18px]">ios_share</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Centered Editorial Writing Column -->
+      <article class="w-full max-w-[680px] mx-auto px-gutter-xl pt-gutter-lg pb-canvas-pad flex flex-col gap-gutter-xl">
+        <!-- H1 Title -->
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">#</span>
+          <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance">Sync Protocol &amp; Webhook Spec</h1>
+        </div>
+
+        <!-- Inline Tag & Metadata -->
+        <div class="flex items-center gap-gutter-sm">
+          <span data-design-text-token="label-md" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft font-label text-label-md">#work/backend</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Updated 12m ago</span>
+        </div>
+
+        <!-- Intro Prose -->
+        <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
+          Dokumen ini mendefinisikan alur replikasi delta antara <code class="font-mono text-mono-sm bg-light-code-bg dark:bg-dark-code-bg px-gutter-xs rounded-xs">IndexedDB</code> lokal dan relay server terenkripsi di <code class="font-mono text-mono-sm bg-light-code-bg dark:bg-dark-code-bg px-gutter-xs rounded-xs">sync.shaziadev.id</code>.
+        </p>
+
+        <!-- Section: Mermaid Architecture Diagram -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">##</span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">1. Alur Replikasi Delta (Mermaid)</h2>
+          </div>
+
+          <div class="rounded-sm bg-light-code-bg dark:bg-dark-code-bg border border-light-divider dark:border-dark-divider overflow-hidden">
+            <div class="px-gutter-lg py-gutter-sm border-b border-light-divider dark:border-dark-divider flex items-center justify-between">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">mermaid • flowchart LR</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-accent-soft dark:text-dark-on-accent-soft">Rendered</span>
+            </div>
+
+            <!-- Clean Editorial Mermaid Flowchart SVG -->
+            <div class="p-gutter-lg overflow-x-auto bg-light-surface dark:bg-dark-surface">
+              <svg viewBox="0 0 600 132" class="w-full h-auto" role="img" aria-label="Mermaid flowchart: Browser IndexedDB to Edge Relay to Encrypted Blob Store">
+                <defs>
+                  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6A665F"></path>
+                  </marker>
+                </defs>
+
+                <!-- Node 1: Local Editor -->
+                <rect x="8" y="34" width="136" height="60" rx="6" fill="#F4F2EC" stroke="#E5E2DA" stroke-width="1"></rect>
+                <text x="76" y="59" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1F1E1C">Local Editor</text>
+                <text x="76" y="77" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#6A665F">IndexedDB CRDT</text>
+
+                <!-- Edge 1 -> 2 -->
+                <line x1="144" y1="64" x2="210" y2="64" stroke="#6A665F" stroke-width="1.2" marker-end="url(#arrow)"></line>
+                <text x="177" y="54" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#6A665F">delta</text>
+
+                <!-- Node 2: Edge Relay -->
+                <rect x="216" y="34" width="152" height="60" rx="6" fill="#F4E8E4" stroke="#C85A3F" stroke-width="1.2"></rect>
+                <text x="292" y="59" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#9E3B23">Edge Relay</text>
+                <text x="292" y="77" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#9E3B23">HMAC-SHA256</text>
+
+                <!-- Edge 2 -> 3 -->
+                <line x1="368" y1="64" x2="434" y2="64" stroke="#6A665F" stroke-width="1.2" marker-end="url(#arrow)"></line>
+                <text x="401" y="54" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#6A665F">ack</text>
+
+                <!-- Node 3: R2 Blob -->
+                <rect x="440" y="34" width="150" height="60" rx="6" fill="#F4F2EC" stroke="#E5E2DA" stroke-width="1"></rect>
+                <text x="515" y="59" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1F1E1C">Blob Store</text>
+                <text x="515" y="77" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#6A665F">AES-256-GCM</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section: JSON Payload -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">##</span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">2. Skema Payload Sync (JSON)</h2>
+          </div>
+
+          <div class="rounded-sm bg-light-code-bg dark:bg-dark-code-bg border border-light-divider dark:border-dark-divider overflow-hidden">
+            <div class="px-gutter-lg py-gutter-sm border-b border-light-divider dark:border-dark-divider flex items-center justify-between">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">json • delta-payload.json</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">UTF-8</span>
+            </div>
+            <pre data-design-text-token="mono-sm" class="p-gutter-lg font-mono text-mono-sm text-light-on-code-bg dark:text-dark-on-code-bg overflow-x-auto leading-relaxed"><code>{
+  <span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">&#34;event&#34;</span>: &#34;note.delta.pushed&#34;,
+  <span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">&#34;workspace&#34;</span>: &#34;note.shaziadev.id&#34;,
+  <span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">&#34;clock&#34;</span>: { <span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">&#34;hlc&#34;</span>: &#34;2026-12-19T12:40:11Z#04&#34; },
+  <span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">&#34;encrypted&#34;</span>: true,
+  <span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">&#34;tags&#34;</span>: [&#34;#work/backend&#34;, &#34;#project/shaziadev&#34;]
+}</code></pre>
+          </div>
+        </section>
+
+        <!-- Section: Shell Script -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">##</span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">3. Skrip Verifikasi Edge (Bash)</h2>
+          </div>
+
+          <div class="rounded-sm bg-light-code-bg dark:bg-dark-code-bg border border-light-divider dark:border-dark-divider overflow-hidden">
+            <div class="px-gutter-lg py-gutter-sm border-b border-light-divider dark:border-dark-divider flex items-center justify-between">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">bash • verify-sync.sh</span>
+            </div>
+            <pre data-design-text-token="mono-sm" class="p-gutter-lg font-mono text-mono-sm text-light-on-code-bg dark:text-dark-on-code-bg overflow-x-auto leading-relaxed"><code><span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">#!/usr/bin/env bash</span>
+set -euo pipefail
+
+SIG=$(openssl dgst -sha256 -hmac &#34;$SYNC_SECRET&#34; delta-payload.json | awk &#39;{print $2}&#39;)
+curl -sS -X POST &#34;https://sync.shaziadev.id/v1/delta&#34; \
+  -H &#34;X-Note-Signature: $SIG&#34; \
+  --data-binary @delta-payload.json</code></pre>
+          </div>
+        </section>
+
+        <!-- Section: Markdown Endpoint Table -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">##</span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">4. Batas Latensi &amp; Status</h2>
+          </div>
+
+          <div class="border border-light-divider dark:border-dark-divider rounded-sm overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-light-surface-list dark:bg-dark-surface-list border-b border-light-divider dark:border-dark-divider">
+                  <th data-design-text-token="label-md" class="px-gutter-lg py-gutter-sm font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Endpoint</th>
+                  <th data-design-text-token="label-md" class="px-gutter-lg py-gutter-sm font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Method</th>
+                  <th data-design-text-token="label-md" class="px-gutter-lg py-gutter-sm font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted text-right">Target p95</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-divider dark:divide-dark-divider">
+                <tr>
+                  <td data-design-text-token="mono-sm" class="px-gutter-lg py-gutter-sm font-mono text-mono-sm">/v1/delta</td>
+                  <td data-design-text-token="label-md" class="px-gutter-lg py-gutter-sm font-label text-label-md text-light-on-accent-soft dark:text-dark-on-accent-soft">POST</td>
+                  <td data-design-text-token="body-sm" class="px-gutter-lg py-gutter-sm font-body text-body-sm tabular-nums text-right">42 ms</td>
+                </tr>
+                <tr>
+                  <td data-design-text-token="mono-sm" class="px-gutter-lg py-gutter-sm font-mono text-mono-sm">/v1/snapshot</td>
+                  <td data-design-text-token="label-md" class="px-gutter-lg py-gutter-sm font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted">GET</td>
+                  <td data-design-text-token="body-sm" class="px-gutter-lg py-gutter-sm font-body text-body-sm tabular-nums text-right">68 ms</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Blockquote Note -->
+        <blockquote class="flex items-start gap-gutter-md pl-gutter-lg py-gutter-xs border-l-2 border-terracotta dark:border-terracotta-dark bg-light-blockquote-bg dark:bg-dark-blockquote-bg rounded-r-sm pr-gutter-lg">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none pt-gutter-xs">&gt;</span>
+          <p data-design-text-token="body-lg" class="font-display text-body-lg italic text-light-on-blockquote-bg dark:text-dark-on-blockquote-bg text-pretty">
+            Kunci enkripsi tetap berada di perangkat pengguna; server hanya menyimpan ciphertext terkompresi.
+          </p>
+        </blockquote>
+      </article>
+    </main>
+
+  </div>
+
+  <script>
+    const themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- Mobile — Note List -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mobile Note List — Note (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface-list dark:bg-dark-surface-list text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[884px] w-full flex flex-col relative pb-canvas-pad" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Compact Mobile Header -->
+    <header class="px-gutter-lg pt-gutter-lg pb-gutter-md bg-light-surface-list dark:bg-dark-surface-list border-b border-light-divider dark:border-dark-divider flex flex-col gap-gutter-md sticky top-0 z-20">
+      <div class="flex items-center justify-between">
+        <div class="flex items-baseline gap-gutter-sm">
+          <span data-design-text-token="headline-md" class="font-display text-headline-md text-light-on-surface dark:text-dark-on-surface">note<span class="text-light-on-accent-soft">.</span></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">All Notes • 14</span>
+        </div>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Filter tags" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[19px]">tag</span>
+        </button>
+      </div>
+
+      <!-- Search Pill -->
+      <button type="button" class="w-full flex items-center justify-between px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider text-light-on-surface-muted">
+        <span class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[16px]">search</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">Cari catatan atau #tag...</span>
+        </span>
+      </button>
+    </header>
+
+    <!-- Single-Column Note List -->
+    <main class="flex-1 flex flex-col">
+      <!-- Active Note -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="px-gutter-lg py-gutter-lg bg-light-surface-active dark:bg-dark-surface-active border-l-2 border-terracotta border-b border-b-light-divider dark:border-b-dark-divider">
+        <header class="mb-gutter-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Arsitektur Sistem Local-First</h2>
+        </header>
+        <div class="mb-gutter-sm">
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang—tanpa toolbar yang berisik.</p>
+        </div>
+        <footer class="flex items-center justify-between gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-accent-soft">#project/shaziadev</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted tabular-nums">2m ago</span>
+        </footer>
+      </article>
+
+      <!-- Note 2 -->
+      <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-lg bg-light-surface-list dark:bg-dark-surface-list border-b border-light-divider dark:border-dark-divider">
+        <header class="mb-gutter-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Catatan Rilis v1.4</h2>
+        </header>
+        <div class="mb-gutter-sm">
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Perbaikan sinkronisasi IndexedDB, dukungan ekspor HTML statis, dan mode fokus bebas distraksi.</p>
+        </div>
+        <footer class="flex items-center justify-between gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">#work/backend</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted tabular-nums">Yesterday</span>
+        </footer>
+      </div>
+
+      <!-- Note 3 -->
+      <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-lg bg-light-surface-list dark:bg-dark-surface-list border-b border-light-divider dark:border-dark-divider">
+        <header class="mb-gutter-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Prinsip Tipografi Editorial</h2>
+        </header>
+        <div class="mb-gutter-sm">
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menggunakan Newsreader 16px dengan line-height 1.75 memberikan ritme baca yang nyaman.</p>
+        </div>
+        <footer class="flex items-center justify-between gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">#ideas</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted tabular-nums">14 Dec</span>
+        </footer>
+      </div>
+
+      <!-- Note 4 -->
+      <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-lg bg-light-surface-list dark:bg-dark-surface-list border-b border-light-divider dark:border-dark-divider">
+        <header class="mb-gutter-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Refleksi Akhir Pekan</h2>
+        </header>
+        <div class="mb-gutter-sm">
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menyederhanakan alur kerja harian dengan mengurangi jumlah tab yang terbuka secara bersamaan.</p>
+        </div>
+        <footer class="flex items-center justify-between gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">#journal</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted tabular-nums">11 Dec</span>
+        </footer>
+      </div>
+    </main>
+
+    <!-- Floating + Button in Bottom Right -->
+    <button type="button" aria-label="New note" class="fixed bottom-gutter-xl right-gutter-xl w-12 h-12 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center border border-light-divider z-30">
+      <span class="material-symbols-outlined text-[22px]">add</span>
+    </button>
+  </div>
+
+
+
+</body></html>
+
+<!-- Mobile — Editor -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mobile Editor — Note (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[884px] w-full flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Compact Sticky Back Header -->
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-md flex items-center justify-between border-b border-light-divider dark:border-dark-divider">
+      <a href="#" class="inline-flex items-center gap-gutter-xs text-light-on-surface-muted hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm">All Notes</span>
+      </a>
+
+      <div class="flex items-center gap-gutter-sm">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted tabular-nums">318 words</span>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Share note" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[18px]">ios_share</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Immersive Mobile Editor Body -->
+    <main class="flex-1 px-gutter-xl pt-gutter-xl pb-canvas-pad">
+      <article class="flex flex-col gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted select-none">#</span>
+          <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface text-balance">Arsitektur Sistem Local-First</h1>
+        </div>
+
+        <div>
+          <span data-design-text-token="label-md" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft text-light-on-accent-soft font-label text-label-md">#project/shaziadev</span>
+        </div>
+
+        <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
+          Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang. Dengan pendekatan <strong class="font-semibold">local-first</strong>, setiap kata langsung tersimpan di peramban untuk <span class="border-r-2 border-terracotta pr-gutter-xs">sinkronisasi instan</span>
+        </p>
+
+        <blockquote class="flex items-start gap-gutter-sm pl-gutter-md py-gutter-xs border-l-2 border-terracotta bg-light-blockquote-bg rounded-r-sm pr-gutter-md">
+          <p data-design-text-token="body-lg" class="font-display text-body-lg italic text-light-on-blockquote-bg text-pretty">
+            “Simplicity is about subtracting the obvious and adding the meaningful.”
+          </p>
+        </blockquote>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <label class="flex items-center gap-gutter-md">
+            <input type="checkbox" checked class="w-4 h-4 rounded-xs border-light-divider text-terracotta focus:ring-terracotta bg-light-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg line-through text-light-on-surface-muted">Desain warna alabaster</span>
+          </label>
+          <label class="flex items-center gap-gutter-md">
+            <input type="checkbox" class="w-4 h-4 rounded-xs border-light-divider text-terracotta focus:ring-terracotta bg-light-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface">Ekspor Markdown &amp; HTML</span>
+          </label>
+        </div>
+      </article>
+    </main>
+
+    <!-- Minimal Bottom Markdown Accessory Bar (perched above keyboard) -->
+    <div role="toolbar" aria-label="Markdown quick actions" class="sticky bottom-0 z-20 bg-light-surface-list dark:bg-dark-surface-list border-t border-light-divider dark:border-dark-divider px-gutter-lg py-gutter-sm flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <button type="button" aria-label="Heading" class="w-9 h-8 rounded-xs flex items-center justify-center font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-hover">#</button>
+        <button type="button" aria-label="Bold" class="w-9 h-8 rounded-xs flex items-center justify-center font-title text-title-md font-semibold text-light-on-surface hover:bg-light-surface-hover">B</button>
+        <button type="button" aria-label="Italic" class="w-9 h-8 rounded-xs flex items-center justify-center font-display text-body-lg italic text-light-on-surface hover:bg-light-surface-hover">I</button>
+        <button type="button" aria-label="Checklist" class="w-9 h-8 rounded-xs flex items-center justify-center text-light-on-surface hover:bg-light-surface-hover">
+          <span class="material-symbols-outlined text-[18px]">check_box_outline_blank</span>
+        </button>
+        <button type="button" aria-label="Add tag" class="px-gutter-sm h-8 rounded-xs flex items-center justify-center font-label text-label-md text-light-on-accent-soft bg-light-accent-soft">
+          #Tag
+        </button>
+      </div>
+      <button type="button" aria-label="Dismiss keyboard" class="w-8 h-8 rounded-xs flex items-center justify-center text-light-on-surface-muted hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[18px]">keyboard_hide</span>
+      </button>
+    </div>
+  </div>
+
+
+
+</body></html>
+
+<!-- Sync & Account Micro-Drawer -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sync &amp; Account Micro-Drawer — Note (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] flex w-full relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Sidebar -->
+    <aside class="hidden md:flex w-[220px] shrink-0 min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <header class="flex items-center justify-between px-gutter-sm mb-gutter-xl">
+          <div class="flex items-baseline gap-gutter-sm">
+            <span data-design-text-token="headline-md" class="font-display text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">note<span class="text-light-on-accent-soft">.</span></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">shaziadev.id</span>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted">
+            <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+          </button>
+        </header>
+
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs mb-gutter-xl">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-hover text-light-on-surface">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted">description</span>
+              <span data-design-text-token="title-sm" class="font-title text-title-sm">All Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted tabular-nums">14</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted">
+            <span class="material-symbols-outlined text-[17px]">keep</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Pinned</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Active Trigger -->
+      <div class="pt-gutter-md border-t border-light-divider flex items-center justify-between px-gutter-xs">
+        <button type="button" class="inline-flex items-center gap-gutter-sm text-light-on-surface font-medium">
+          <span class="w-2 h-2 rounded-full bg-terracotta shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Local-first • Sync Off</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Sync / Account Micro-Drawer Popover -->
+    <div role="dialog" aria-label="Storage and Sync options" class="fixed left-gutter-lg bottom-[56px] w-[320px] rounded-lg bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider p-gutter-lg z-40 flex flex-col gap-gutter-lg">
+      <header class="flex items-center justify-between pb-gutter-md border-b border-light-divider dark:border-dark-divider">
+        <div>
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Penyimpanan &amp; Sinkronisasi</h2>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">note.shaziadev.id</p>
+        </div>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close drawer" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted hover:text-light-on-surface hover:bg-light-surface-hover">
+          <span class="material-symbols-outlined text-[17px]">close</span>
+        </button>
+      </header>
+
+      <!-- Option 1: Local-first (Active) -->
+      <div class="p-gutter-md rounded bg-light-surface-list dark:bg-dark-surface-list border border-light-divider dark:border-dark-divider flex flex-col gap-gutter-xs">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <span class="flex items-center gap-gutter-sm min-w-0">
+            <span class="w-2 h-2 rounded-full bg-terracotta shrink-0"></span>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate">Local-first (Gratis)</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-accent-soft bg-light-accent-soft px-gutter-sm py-gutter-xs rounded-full shrink-0">Active</span>
+        </div>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          14 catatan tersimpan lokal di IndexedDB peramban ini. Data tidak meninggalkan perangkat Anda.
+        </p>
+      </div>
+
+      <!-- Option 2: Cloud Sync (Pro) -->
+      <div class="p-gutter-md rounded border border-light-divider dark:border-dark-divider flex flex-col gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">Cloud Sync (Pro)</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">End-to-end</span>
+          </div>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+            Sinkronisasi terenkripsi antar desktop dan ponsel secara real-time.
+          </p>
+        </div>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Sign in to Enable Sync</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Rest of Workspace (Dimmed) -->
+    <section aria-hidden="true" class="hidden md:flex w-[280px] shrink-0 min-h-[1024px] bg-light-surface-list border-r border-light-divider opacity-60" data-stitch-vh="min-h-[1024px]===min-h-screen"></section>
+    <main aria-hidden="true" class="hidden md:flex flex-1 min-h-[1024px] bg-light-surface px-canvas-pad pt-canvas-pad opacity-60" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="max-w-[680px] mx-auto">
+        <h1 class="font-display text-display-lg text-light-on-surface mb-gutter-lg">Arsitektur Sistem Local-First</h1>
+        <p class="font-display text-body-lg text-light-on-surface-muted">Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang...</p>
+      </div>
+    </main>
+  </div>
+
+
+
+</body></html>
+
+<!-- Note — Desktop Workspace (Dark Mode) -->
+<!DOCTYPE html><html lang="id" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note (Dark Mode) — note.shaziadev.id</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-accent-soft dark:selection:bg-dark-accent-soft">
+
+  <div class="min-h-[1024px] flex w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. Left Sidebar (Tags & Navigation — 220px, #121211) -->
+    <aside class="hidden md:flex w-[220px] shrink-0 min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg transition-colors duration-state-change ease-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Minimal Header -->
+        <header class="flex items-center justify-between px-gutter-sm mb-gutter-xl">
+          <div class="flex items-baseline gap-gutter-sm">
+            <span data-design-text-token="headline-md" class="font-display text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">note<span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">.</span></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">shaziadev.id</span>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+          </button>
+        </header>
+
+        <!-- Primary Views -->
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs mb-gutter-xl">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-hover dark:bg-dark-surface-hover text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">description</span>
+              <span data-design-text-token="title-sm" class="font-title text-title-sm">All Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">14</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">keep</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Pinned</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">delete</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Trash</span>
+            </span>
+          </a>
+        </nav>
+
+        <!-- Nested #Tag Tree -->
+        <div class="px-gutter-sm mb-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">Tags</span>
+        </div>
+        <nav aria-label="Tag tree" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#work</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">6</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#work/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm">#project/shaziadev</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">4</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#ideas</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#journal</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Pinned Utility (Sun icon for Light Mode toggle) -->
+      <div class="pt-gutter-md border-t border-light-divider dark:border-dark-divider flex items-center justify-between px-gutter-xs">
+        <button type="button" class="inline-flex items-center gap-gutter-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span class="w-2 h-2 rounded-full bg-light-on-surface-faint dark:bg-dark-on-surface-faint shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Local-first • Sync Off</span>
+        </button>
+
+        <button id="theme-toggle" type="button" aria-label="Switch to light mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]">light_mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 2. Middle Column (Note List — 280px, #191917) -->
+    <section aria-label="Note list" class="hidden md:flex w-[280px] shrink-0 min-h-[1024px] bg-light-surface-list dark:bg-dark-surface-list border-r border-light-divider dark:border-dark-divider flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Minimal Top Bar -->
+      <div class="px-gutter-md py-gutter-md border-b border-light-divider dark:border-dark-divider flex items-center gap-gutter-sm">
+        <button type="button" class="flex-1 flex items-center justify-between px-gutter-md py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider text-light-on-surface-muted dark:text-dark-on-surface-muted hover:border-light-on-surface-faint dark:hover:border-dark-on-surface-faint transition-colors duration-state-change ease-state-change">
+          <span class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[15px]">search</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Search...</span>
+          </span>
+          <kbd data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">⌘K</kbd>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="New note" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[19px]">add</span>
+        </button>
+      </div>
+
+      <!-- Flat Vertical List of Note Previews -->
+      <div class="flex-1 overflow-y-auto">
+        <!-- Active Note Card (#242320 with 2px #E07A5F left border) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="px-gutter-lg py-gutter-md bg-light-surface-active dark:bg-dark-surface-active border-l-2 border-terracotta dark:border-terracotta-dark border-b border-b-light-divider dark:border-b-dark-divider cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Arsitektur Sistem Local-First</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang—tanpa toolbar yang berisik.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-accent-soft dark:text-dark-on-accent-soft">#project/shaziadev</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">2m ago</span>
+          </footer>
+        </article>
+
+        <!-- Note Card 2 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Catatan Rilis v1.4</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Perbaikan sinkronisasi IndexedDB, dukungan ekspor HTML statis, dan mode fokus bebas distraksi.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#work/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">Yesterday</span>
+          </footer>
+        </div>
+
+        <!-- Note Card 3 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Prinsip Tipografi Editorial</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menggunakan Newsreader 16px dengan line-height 1.75 memberikan ritme baca yang nyaman.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#ideas</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">14 Dec</span>
+          </footer>
+        </div>
+
+        <!-- Note Card 4 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Refleksi Akhir Pekan</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menyederhanakan alur kerja harian dengan mengurangi jumlah tab yang terbuka secara bersamaan.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#journal</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">11 Dec</span>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Right Pane (Editor Canvas — Fluid width, centered 680px, #1E1E1C) -->
+    <main class="flex-1 min-w-0 min-h-[1024px] bg-light-surface dark:bg-dark-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Top Floating Bar -->
+      <header class="w-full px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle focus mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <span class="material-symbols-outlined text-[18px]">open_in_full</span>
+          </button>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums truncate">318 words • 1,942 chars</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center h-8 gap-gutter-xs px-gutter-md rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-label text-label-md">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            <span data-design-text-token="label-md">Export</span>
+          </button>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Share note" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <span class="material-symbols-outlined text-[18px]">ios_share</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Centered Editorial Writing Column -->
+      <article class="w-full max-w-[680px] mx-auto px-gutter-xl pt-gutter-xl pb-canvas-pad flex flex-col gap-gutter-xl">
+        <!-- H1 Title with muted raw Markdown marker -->
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">#</span>
+          <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance">Arsitektur Sistem Local-First</h1>
+        </div>
+
+        <!-- Inline Tag Pill -->
+        <div class="flex items-center gap-gutter-sm">
+          <span data-design-text-token="label-md" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft font-label text-label-md">#project/shaziadev</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Updated 2m ago</span>
+        </div>
+
+        <!-- Editorial Paragraph with Floating Selection Bubble (#2B2A27 surface, #3D3B36 border) -->
+        <div class="relative">
+          <div role="toolbar" aria-label="Text formatting" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-lg bg-floating-bar dark:bg-dark-bubble-bg text-on-floating-bar dark:text-dark-on-surface border border-dark-divider dark:border-dark-bubble-border shadow-sm mb-gutter-sm ml-gutter-xl">
+            <button type="button" aria-label="Bold" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover font-title text-title-sm font-semibold">B</button>
+            <button type="button" aria-label="Italic" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover font-display text-body-md italic">I</button>
+            <button type="button" aria-label="Link" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover">
+              <span class="material-symbols-outlined text-[15px]">link</span>
+            </button>
+            <button type="button" aria-label="Inline code" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover font-mono text-label-sm">&lt;/&gt;</button>
+            <button type="button" aria-label="Highlight" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover text-terracotta-dark">
+              <span class="material-symbols-outlined text-[15px]">ink_highlighter</span>
+            </button>
+          </div>
+
+          <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
+            Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang. Dengan pendekatan <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">**</span><strong class="font-semibold">local-first</strong><span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">**</span>, setiap kata langsung tersimpan di peramban untuk <mark class="bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-surface dark:text-dark-on-surface px-gutter-xs rounded-xs border-r-2 border-terracotta dark:border-terracotta-dark">sinkronisasi instan tanpa bergantung pada koneksi internet</mark>, sambil tetap menjaga antarmuka tetap <em class="italic">ringan dan editorial</em>.
+          </p>
+        </div>
+
+        <!-- Subtle Blockquote (#E07A5F 2px left border, #242320 background, #B5B1A8 italic text) -->
+        <blockquote class="flex items-start gap-gutter-md pl-gutter-lg py-gutter-xs border-l-2 border-terracotta dark:border-terracotta-dark bg-light-blockquote-bg dark:bg-dark-blockquote-bg rounded-r-sm pr-gutter-lg">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none pt-gutter-xs">&gt;</span>
+          <p data-design-text-token="body-lg" class="font-display text-body-lg italic text-light-on-blockquote-bg dark:text-dark-on-blockquote-bg text-pretty">
+            “Simplicity is about subtracting the obvious and adding the meaningful.” — John Maeda
+          </p>
+        </blockquote>
+
+        <!-- Interactive Checklist (#E07A5F filled box, #ECEAE4/muted strikethrough) -->
+        <div class="flex flex-col gap-gutter-sm">
+          <label class="flex items-center gap-gutter-md cursor-pointer group">
+            <input type="checkbox" checked class="w-4 h-4 rounded-xs border-light-divider dark:border-dark-divider text-terracotta dark:text-terracotta-dark focus:ring-terracotta bg-light-surface dark:bg-dark-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg line-through text-light-on-surface-muted dark:text-dark-on-surface-muted">Desain sistem warna alabaster &amp; terracotta</span>
+          </label>
+          <label class="flex items-center gap-gutter-md cursor-pointer group">
+            <input type="checkbox" class="w-4 h-4 rounded-xs border-light-divider dark:border-dark-on-surface-faint text-terracotta dark:text-terracotta-dark focus:ring-terracotta bg-light-surface dark:bg-dark-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">Implementasi IndexedDB snapshot &amp; ekspor <code class="font-mono text-mono-sm bg-light-code-bg dark:bg-dark-code-bg px-gutter-xs rounded-xs">.md</code></span>
+          </label>
+          <label class="flex items-center gap-gutter-md cursor-pointer group">
+            <input type="checkbox" class="w-4 h-4 rounded-xs border-light-divider dark:border-dark-on-surface-faint text-terracotta dark:text-terracotta-dark focus:ring-terracotta bg-light-surface dark:bg-dark-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">Uji pintasan keyboard <code class="font-mono text-mono-sm bg-light-code-bg dark:bg-dark-code-bg px-gutter-xs rounded-xs">⌘K</code> di Safari &amp; Chrome</span>
+          </label>
+        </div>
+
+        <!-- Clean Fenced Code Block (#151513 recessed surface, #2B2A27 border, muted syntax highlighting) -->
+        <div class="rounded-sm bg-light-code-bg dark:bg-dark-code-bg border border-light-divider dark:border-dark-divider px-gutter-lg py-gutter-md overflow-x-auto">
+          <div class="flex items-center justify-between mb-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">typescript</span>
+          </div>
+          <pre data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-code-bg dark:text-dark-on-code-bg leading-relaxed"><code><span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">const</span> note = <span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">await</span> db.notes.put({
+  id: crypto.randomUUID(),
+  tags: [<span class="text-light-on-surface-muted dark:text-dark-code-sage">&#39;#project/shaziadev&#39;</span>],
+  updatedAt: Date.now(),
+});</code></pre>
+        </div>
+      </article>
+    </main>
+
+  </div>
+
+  <script>
+    const themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- Note — Desktop Workspace -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — note.shaziadev.id</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-accent-soft dark:selection:bg-dark-accent-soft">
+
+  <div class="min-h-[1024px] flex w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. Left Sidebar (Tags & Navigation — 220px) -->
+    <aside class="hidden md:flex w-[220px] shrink-0 min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg transition-colors duration-state-change ease-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Minimal Header -->
+        <header class="flex items-center justify-between px-gutter-sm mb-gutter-xl">
+          <div class="flex items-baseline gap-gutter-sm">
+            <span data-design-text-token="headline-md" class="font-display text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">note<span class="text-light-on-accent-soft dark:text-dark-on-accent-soft">.</span></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">shaziadev.id</span>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+          </button>
+        </header>
+
+        <!-- Primary Views -->
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs mb-gutter-xl">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-hover dark:bg-dark-surface-hover text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">description</span>
+              <span data-design-text-token="title-sm" class="font-title text-title-sm">All Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">14</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">keep</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Pinned</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">delete</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Trash</span>
+            </span>
+          </a>
+        </nav>
+
+        <!-- Nested #Tag Tree -->
+        <div class="px-gutter-sm mb-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">Tags</span>
+        </div>
+        <nav aria-label="Tag tree" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#work</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">6</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#work/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm">#project/shaziadev</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">4</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#ideas</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#journal</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Pinned Utility -->
+      <div class="pt-gutter-md border-t border-light-divider dark:border-dark-divider flex items-center justify-between px-gutter-xs">
+        <button type="button" class="inline-flex items-center gap-gutter-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span class="w-2 h-2 rounded-full bg-light-on-surface-faint dark:bg-dark-on-surface-faint shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Local-first • Sync Off</span>
+        </button>
+
+        <button id="theme-toggle" type="button" aria-label="Toggle dark mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]">dark_mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 2. Middle Column (Note List — 280px) -->
+    <section aria-label="Note list" class="hidden md:flex w-[280px] shrink-0 min-h-[1024px] bg-light-surface-list dark:bg-dark-surface-list border-r border-light-divider dark:border-dark-divider flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Minimal Top Bar -->
+      <div class="px-gutter-md py-gutter-md border-b border-light-divider dark:border-dark-divider flex items-center gap-gutter-sm">
+        <button type="button" class="flex-1 flex items-center justify-between px-gutter-md py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider text-light-on-surface-muted dark:text-dark-on-surface-muted hover:border-light-on-surface-faint dark:hover:border-dark-on-surface-faint transition-colors duration-state-change ease-state-change">
+          <span class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[15px]">search</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Search...</span>
+          </span>
+          <kbd data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">⌘K</kbd>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="New note" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[19px]">add</span>
+        </button>
+      </div>
+
+      <!-- Flat Vertical List of Note Previews -->
+      <div class="flex-1 overflow-y-auto">
+        <!-- Active Note Card -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="px-gutter-lg py-gutter-md bg-light-surface-active dark:bg-dark-surface-active border-l-2 border-terracotta dark:border-terracotta-dark border-b border-b-light-divider dark:border-b-dark-divider cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Arsitektur Sistem Local-First</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang—tanpa toolbar yang berisik.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-accent-soft dark:text-dark-on-accent-soft">#project/shaziadev</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">2m ago</span>
+          </footer>
+        </article>
+
+        <!-- Note Card 2 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Catatan Rilis v1.4</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Perbaikan sinkronisasi IndexedDB, dukungan ekspor HTML statis, dan mode fokus bebas distraksi.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#work/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">Yesterday</span>
+          </footer>
+        </div>
+
+        <!-- Note Card 3 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Prinsip Tipografi Editorial</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menggunakan Newsreader 16px dengan line-height 1.75 memberikan ritme baca yang nyaman.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#ideas</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">14 Dec</span>
+          </footer>
+        </div>
+
+        <!-- Note Card 4 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="px-gutter-lg py-gutter-md bg-light-surface-list dark:bg-dark-surface-list hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover border-b border-light-divider dark:border-dark-divider transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Refleksi Akhir Pekan</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Menyederhanakan alur kerja harian dengan mengurangi jumlah tab yang terbuka secara bersamaan.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">#journal</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">11 Dec</span>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Right Pane (Editor Canvas — Fluid width, centered 680px) -->
+    <main class="flex-1 min-w-0 min-h-[1024px] bg-light-surface dark:bg-dark-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Top Floating Bar -->
+      <header class="w-full px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle focus mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <span class="material-symbols-outlined text-[18px]">open_in_full</span>
+          </button>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums truncate">318 words • 1,942 chars</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center h-8 gap-gutter-xs px-gutter-md rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-label text-label-md">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            <span data-design-text-token="label-md">Export</span>
+          </button>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Share note" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover">
+            <span class="material-symbols-outlined text-[18px]">ios_share</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Centered Editorial Writing Column -->
+      <article class="w-full max-w-[680px] mx-auto px-gutter-xl pt-gutter-xl pb-canvas-pad flex flex-col gap-gutter-xl">
+        <!-- H1 Title with muted raw Markdown marker -->
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">#</span>
+          <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance">Arsitektur Sistem Local-First</h1>
+        </div>
+
+        <!-- Inline Tag Pill -->
+        <div class="flex items-center gap-gutter-sm">
+          <span data-design-text-token="label-md" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft font-label text-label-md">#project/shaziadev</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Updated 2m ago</span>
+        </div>
+
+        <!-- Editorial Paragraph with Floating Selection Bubble -->
+        <div class="relative">
+          <!-- Floating Bubble Toolbar above highlighted sentence -->
+          <div role="toolbar" aria-label="Text formatting" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-lg bg-floating-bar text-on-floating-bar border border-dark-divider mb-gutter-sm ml-gutter-xl">
+            <button type="button" aria-label="Bold" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover font-title text-title-sm font-semibold">B</button>
+            <button type="button" aria-label="Italic" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover font-display text-body-md italic">I</button>
+            <button type="button" aria-label="Link" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover">
+              <span class="material-symbols-outlined text-[15px]">link</span>
+            </button>
+            <button type="button" aria-label="Inline code" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover font-mono text-label-sm">&lt;/&gt;</button>
+            <button type="button" aria-label="Highlight" class="w-7 h-7 inline-flex items-center justify-center rounded-xs hover:bg-dark-surface-hover text-terracotta-dark">
+              <span class="material-symbols-outlined text-[15px]">ink_highlighter</span>
+            </button>
+          </div>
+
+          <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
+            Menulis catatan seharusnya terasa seperti membuka buku catatan kertas yang tenang. Dengan pendekatan <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">**</span><strong class="font-semibold">local-first</strong><span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">**</span>, setiap kata langsung tersimpan di peramban untuk <mark class="bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-surface dark:text-dark-on-surface px-gutter-xs rounded-xs border-r-2 border-terracotta">sinkronisasi instan tanpa bergantung pada koneksi internet</mark>, sambil tetap menjaga antarmuka tetap <em class="italic">ringan dan editorial</em>.
+          </p>
+        </div>
+
+        <!-- Subtle Blockquote -->
+        <blockquote class="flex items-start gap-gutter-md pl-gutter-lg py-gutter-xs border-l-2 border-terracotta dark:border-terracotta-dark bg-light-blockquote-bg dark:bg-dark-blockquote-bg rounded-r-sm pr-gutter-lg">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none pt-gutter-xs">&gt;</span>
+          <p data-design-text-token="body-lg" class="font-display text-body-lg italic text-light-on-blockquote-bg dark:text-dark-on-blockquote-bg text-pretty">
+            “Simplicity is about subtracting the obvious and adding the meaningful.” — John Maeda
+          </p>
+        </blockquote>
+
+        <!-- Interactive Checklist -->
+        <div class="flex flex-col gap-gutter-sm">
+          <label class="flex items-center gap-gutter-md cursor-pointer group">
+            <input type="checkbox" checked class="w-4 h-4 rounded-xs border-light-divider dark:border-dark-divider text-terracotta dark:text-terracotta-dark focus:ring-terracotta bg-light-surface dark:bg-dark-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg line-through text-light-on-surface-muted dark:text-dark-on-surface-muted">Desain sistem warna alabaster &amp; terracotta</span>
+          </label>
+          <label class="flex items-center gap-gutter-md cursor-pointer group">
+            <input type="checkbox" class="w-4 h-4 rounded-xs border-light-divider dark:border-dark-divider text-terracotta dark:text-terracotta-dark focus:ring-terracotta bg-light-surface dark:bg-dark-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">Implementasi IndexedDB snapshot &amp; ekspor <code class="font-mono text-mono-sm bg-light-code-bg dark:bg-dark-code-bg px-gutter-xs rounded-xs">.md</code></span>
+          </label>
+          <label class="flex items-center gap-gutter-md cursor-pointer group">
+            <input type="checkbox" class="w-4 h-4 rounded-xs border-light-divider dark:border-dark-divider text-terracotta dark:text-terracotta-dark focus:ring-terracotta bg-light-surface dark:bg-dark-surface">
+            <span data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">Uji pintasan keyboard <code class="font-mono text-mono-sm bg-light-code-bg dark:bg-dark-code-bg px-gutter-xs rounded-xs">⌘K</code> di Safari &amp; Chrome</span>
+          </label>
+        </div>
+
+        <!-- Clean Fenced Code Block -->
+        <div class="rounded-sm bg-light-code-bg dark:bg-dark-code-bg border border-light-divider dark:border-dark-divider px-gutter-lg py-gutter-md overflow-x-auto">
+          <div class="flex items-center justify-between mb-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">typescript</span>
+          </div>
+          <pre data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-code-bg dark:text-dark-on-code-bg leading-relaxed"><code>const note = await db.notes.put({
+  id: crypto.randomUUID(),
+  tags: [&#39;#project/shaziadev&#39;],
+  updatedAt: Date.now(),
+});</code></pre>
+        </div>
+      </article>
+    </main>
+
+  </div>
+
+  <script>
+    const themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- Empty State (First Visit) -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Empty State — Note (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] flex w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Sidebar -->
+    <aside class="hidden md:flex w-[220px] shrink-0 min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <header class="flex items-center justify-between px-gutter-sm mb-gutter-xl">
+          <div class="flex items-baseline gap-gutter-sm">
+            <span data-design-text-token="headline-md" class="font-display text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">note<span class="text-light-on-accent-soft">.</span></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">shaziadev.id</span>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface hover:bg-light-surface-hover">
+            <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+          </button>
+        </header>
+
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-hover dark:bg-dark-surface-hover text-light-on-surface dark:text-dark-on-surface">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted">description</span>
+              <span data-design-text-token="title-sm" class="font-title text-title-sm">All Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted tabular-nums">0</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+            <span class="material-symbols-outlined text-[17px]">keep</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Pinned</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+            <span class="material-symbols-outlined text-[17px]">delete</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Trash</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="pt-gutter-md border-t border-light-divider dark:border-dark-divider flex items-center justify-between px-gutter-xs">
+        <span class="inline-flex items-center gap-gutter-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          <span class="w-2 h-2 rounded-full bg-light-on-surface-faint shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Local-first • Sync Off</span>
+        </span>
+      </div>
+    </aside>
+
+    <!-- Middle Note List (Empty) -->
+    <section aria-label="Note list" class="hidden md:flex w-[280px] shrink-0 min-h-[1024px] bg-light-surface-list dark:bg-dark-surface-list border-r border-light-divider dark:border-dark-divider flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="px-gutter-md py-gutter-md border-b border-light-divider dark:border-dark-divider flex items-center gap-gutter-sm">
+        <button type="button" class="flex-1 flex items-center justify-between px-gutter-md py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider text-light-on-surface-muted">
+          <span class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[15px]">search</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Search...</span>
+          </span>
+          <kbd data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted">⌘K</kbd>
+        </button>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="New note" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted hover:text-light-on-surface hover:bg-light-surface-hover">
+          <span class="material-symbols-outlined text-[19px]">add</span>
+        </button>
+      </div>
+      <div class="flex-1 flex items-center justify-center px-gutter-xl text-center">
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Belum ada catatan.</p>
+      </div>
+    </section>
+
+    <!-- Calm Minimalist Empty Editor Canvas -->
+    <main class="flex-1 min-w-0 min-h-[1024px] bg-light-surface dark:bg-dark-surface flex items-center justify-center px-gutter-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col items-center gap-gutter-md text-center">
+        <p data-design-text-token="headline-lg" class="font-display text-headline-lg text-light-on-surface-muted dark:text-dark-on-surface-muted italic">Mulai menulis...</p>
+        <div class="flex items-center gap-gutter-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">Tekan</span>
+          <kbd data-design-text-token="label-sm" class="px-gutter-sm py-gutter-xs rounded-xs bg-light-surface-list dark:bg-dark-surface-list border border-light-divider dark:border-dark-divider font-mono text-label-sm">⌘N</kbd>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">untuk catatan baru</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+
+
+</body></html>

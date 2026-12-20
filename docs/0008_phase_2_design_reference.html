@@ -1,0 +1,2754 @@
+<!-- Command Palette (⌘K) — Role Lens & AI Actions -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — Command Palette (⌘K) (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    @keyframes caret-blink {
+      0%, 49% { border-color: #C85A3F; }
+      50%, 100% { border-color: transparent; }
+    }
+    .editor-caret {
+      animation: caret-blink 1.1s step-end infinite;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] w-full relative flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Gently Blurred & Dimmed Screen 1 Background -->
+    <div aria-hidden="true" class="hidden md:flex flex-1 opacity-30 blur-[1px] pointer-events-none select-none">
+      <aside class="w-[232px] shrink-0 min-h-[1024px] bg-light-surface-sidebar border-r border-light-divider px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <span class="font-title text-title-md text-light-on-surface block px-gutter-sm mb-gutter-xl">shazia-team</span>
+        <div class="flex flex-col gap-gutter-xs px-gutter-sm">
+          <span class="font-body text-body-sm text-light-on-surface-muted">All Notes (14)</span>
+          <span class="font-body text-body-sm text-light-on-surface-muted">AI Review Queue (2)</span>
+          <span class="font-title text-title-sm text-light-on-accent-soft">#shared/api-contract</span>
+        </div>
+      </aside>
+
+      <section class="w-[296px] shrink-0 min-h-[1024px] bg-light-surface-list border-r border-light-divider p-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="pb-gutter-md border-b border-light-divider mb-gutter-md">
+          <span class="font-title text-title-md text-light-on-surface block">Contract API Checkout</span>
+          <span class="font-body text-body-sm text-light-on-surface-muted">Checkout satu langkah mendukung QRIS dan SPayLater...</span>
+        </div>
+        <div class="pb-gutter-md border-b border-light-divider">
+          <span class="font-title text-title-md text-light-on-surface block">Aturan Promo Founding Member</span>
+          <span class="font-body text-body-sm text-light-on-surface-muted">Diskon tahun pertama untuk pendaftar waitlist...</span>
+        </div>
+      </section>
+
+      <main class="flex-1 min-h-[1024px] bg-light-surface px-canvas-pad py-section" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="max-w-[680px] mx-auto">
+          <h1 class="font-display text-display-lg text-light-on-surface mb-gutter-md">Contract API Checkout</h1>
+          <p class="font-display text-body-lg text-light-on-surface-muted">
+            Alur checkout satu langkah dirancang agar pengguna dapat menyelesaikan transaksi dengan QRIS dinamis maupun SPayLater tanpa berpindah halaman.
+          </p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Centered Floating Command Palette (580px wide) -->
+    <div class="fixed inset-0 bg-light-primary/20 flex items-start justify-center pt-[112px] px-gutter-lg z-50">
+      <div role="dialog" aria-modal="true" aria-label="Command Palette" class="w-full max-w-[580px] rounded-lg bg-light-surface border border-light-divider shadow-sm overflow-hidden flex flex-col">
+        <!-- Top Input Row (52px) -->
+        <div class="h-[52px] px-gutter-lg border-b border-light-divider flex items-center gap-gutter-md shrink-0">
+          <span class="material-symbols-outlined text-[19px] text-light-on-surface-muted shrink-0">search</span>
+          <div class="flex-1 flex items-center">
+            <span class="font-body text-body-md text-light-on-surface border-r-2 border-terracotta pr-gutter-xs editor-caret">marketing</span>
+          </div>
+          <kbd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-sm py-gutter-xs rounded-xs bg-light-surface-list border border-light-divider text-light-on-surface-muted">ESC</kbd>
+        </div>
+
+        <!-- Grouped Result Rows -->
+        <div class="py-gutter-sm flex flex-col gap-gutter-sm">
+
+          <!-- GROUP: SWITCH ROLE LENS -->
+          <div>
+            <div class="px-gutter-lg py-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted uppercase tracking-wider">Switch Role Lens</span>
+            </div>
+
+            <!-- Active Highlight Row -->
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm bg-light-accent-soft text-light-on-accent-soft flex items-center justify-between gap-gutter-sm text-left">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[17px] shrink-0">visibility</span>
+                <span data-design-text-token="title-sm" class="font-title text-title-sm truncate">View as Marketing (Andi)</span>
+                <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-light-surface text-light-on-accent-soft shrink-0">Read-Only · Verified</span>
+              </span>
+              <kbd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-accent-soft shrink-0">⌥3</kbd>
+            </button>
+
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm text-light-on-surface hover:bg-light-surface-hover flex items-center justify-between gap-gutter-sm text-left transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted shrink-0">terminal</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">View as Backend (Rozak)</span>
+              </span>
+              <kbd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">⌥1</kbd>
+            </button>
+
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm text-light-on-surface hover:bg-light-surface-hover flex items-center justify-between gap-gutter-sm text-left transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted shrink-0">web</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">View as Frontend (Kifli)</span>
+              </span>
+              <kbd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">⌥2</kbd>
+            </button>
+          </div>
+
+          <!-- GROUP: AI & CONTEXT ACTIONS -->
+          <div class="pt-gutter-xs border-t border-light-divider">
+            <div class="px-gutter-lg py-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted uppercase tracking-wider">AI &amp; Context Actions</span>
+            </div>
+
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm text-light-on-surface hover:bg-light-surface-hover flex items-center justify-between gap-gutter-sm text-left transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[17px] text-light-on-accent-soft shrink-0">auto_awesome</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Compile AI Context Pack for Marketing</span>
+              </span>
+              <kbd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">⌘⇧E</kbd>
+            </button>
+
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm text-light-on-surface hover:bg-light-surface-hover flex items-center justify-between gap-gutter-sm text-left transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted shrink-0">inbox</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Open AI Review Queue (2 pending proposals)</span>
+                <span class="w-2 h-2 rounded-full bg-terracotta shrink-0"></span>
+              </span>
+              <kbd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">⌘⇧R</kbd>
+            </button>
+
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm text-light-on-surface hover:bg-light-surface-hover flex items-center justify-between gap-gutter-sm text-left transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted shrink-0">flag</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Flag Current Section as Confusing / Mismatch</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- GROUP: NOTES & #TAGS -->
+          <div class="pt-gutter-xs border-t border-light-divider">
+            <div class="px-gutter-lg py-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted uppercase tracking-wider">Notes &amp; #Tags</span>
+            </div>
+
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm text-light-on-surface hover:bg-light-surface-hover flex items-center justify-between gap-gutter-sm text-left transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-accent-soft shrink-0">#shared/api-contract</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Contract API Checkout</span>
+              </span>
+              <span class="inline-flex items-center gap-gutter-xs shrink-0">
+                <span class="w-2 h-2 rounded-full bg-light-sage shrink-0"></span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-sage">Verified</span>
+              </span>
+            </button>
+
+            <button type="button" class="w-full px-gutter-lg py-gutter-sm text-light-on-surface hover:bg-light-surface-hover flex items-center justify-between gap-gutter-sm text-left transition-colors duration-state-change ease-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">#role/marketing</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Catatan Kampanye Video Q1</span>
+              </span>
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Bottom Micro-Hint Footer (32px, #F4F2EC) -->
+        <footer class="h-8 px-gutter-lg bg-light-surface-list border-t border-light-divider flex items-center justify-between shrink-0">
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted">
+            ↑↓ navigate    ↵ select    tab preview lens    ⌘N new note
+          </span>
+        </footer>
+
+      </div>
+    </div>
+
+  </div>
+
+
+
+</body></html>
+
+<!-- Mobile — Marketing Role Lens (Read-Only) -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — Mobile Marketing Role Lens (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[884px] w-full flex flex-col justify-between bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 1. COMPACT TOP BAR (52px, #EFECE5, 1px bottom hairline #E5E2DA) -->
+    <header class="sticky top-0 z-20 h-[52px] shrink-0 bg-light-surface-sidebar border-b border-light-divider px-gutter-md flex items-center justify-between gap-gutter-sm">
+      <a href="#" class="inline-flex items-center gap-gutter-xs h-8 text-light-on-surface-muted hover:text-light-on-surface transition-colors">
+        <span class="material-symbols-outlined text-[20px]">chevron_left</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm">Notes</span>
+      </a>
+
+      <div class="flex items-center gap-gutter-xs">
+        <button type="button" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-sm rounded-full bg-light-accent-soft text-light-on-accent-soft font-title text-title-sm whitespace-nowrap">
+          <span>Marketing · Andi</span>
+          <span class="material-symbols-outlined text-[15px]">expand_more</span>
+        </button>
+
+        <button type="button" aria-label="More options" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted hover:text-light-on-surface hover:bg-light-surface-hover transition-colors">
+          <span class="material-symbols-outlined text-[18px]">more_horiz</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. EDITORIAL METADATA STRIP -->
+    <div class="px-gutter-lg py-gutter-sm bg-light-surface-list border-b border-light-divider flex flex-wrap items-center justify-between gap-gutter-xs shrink-0">
+      <div class="flex items-center gap-gutter-xs flex-wrap">
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-xs rounded-xs bg-light-sage-soft text-light-sage">
+          <span class="material-symbols-outlined text-[13px]">check</span>
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm">Verified</span>
+        </span>
+        <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted">· AI Safe · 20 Des 2026</span>
+      </div>
+
+      <span class="inline-flex items-center gap-gutter-xs text-light-on-surface-muted">
+        <span class="material-symbols-outlined text-[13px]">lock</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Read-Only</span>
+      </span>
+    </div>
+
+    <!-- 3. READING CANVAS (padded 20px horizontally) -->
+    <main class="flex-1 px-gutter-lg py-gutter-xl">
+      <article class="flex flex-col gap-gutter-lg">
+
+        <div>
+          <h1 class="font-display text-2xl text-light-on-surface tracking-tight mb-gutter-sm">
+            Contract API Checkout
+          </h1>
+          <div class="flex items-center gap-gutter-xs flex-wrap">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft text-light-on-accent-soft">#shared/api-contract</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-list text-light-on-surface-muted">#shared/product</span>
+          </div>
+        </div>
+
+        <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface">
+          Checkout satu langkah mendukung pembayaran QRIS dan SPayLater. Cocok untuk pesan promosi: tanpa kartu kredit, aktivasi otomatis.
+        </p>
+
+        <!-- Clean Endpoint Block -->
+        <div class="rounded-sm bg-light-surface-list border border-light-divider p-gutter-md flex flex-col gap-gutter-xs">
+          <div class="pb-gutter-xs mb-gutter-xs border-b border-light-divider">
+            <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface">POST /api/v1/checkout</code>
+          </div>
+          <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted">in:  plan_id, payment_method</code>
+          <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted">out: payment_url, expired_at</code>
+        </div>
+
+        <!-- Whisper-Quiet Collapsed Row -->
+        <div class="flex items-center gap-gutter-sm py-gutter-xs">
+          <span class="flex-1 h-px bg-light-divider"></span>
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">
+            — 1 internal technical block hidden —
+          </span>
+          <span class="flex-1 h-px bg-light-divider"></span>
+        </div>
+
+        <!-- Subtle Footnote Hint -->
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted">
+          Tap the button below to copy verified context into your AI script/video app.
+        </p>
+
+        <!-- Small Inset Callout Previewing Edit Mode (Rozak/Kifli) Bottom Bar -->
+        <aside aria-label="Edit mode bottom bar preview" class="rounded-sm border border-dashed border-light-divider bg-light-surface-list p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">
+              Edit Mode (Rozak / Kifli) · Accessory Bar
+            </span>
+            <span class="border-r-2 border-terracotta pr-gutter-xs font-mono text-label-sm text-light-on-accent-soft">md</span>
+          </div>
+
+          <div class="flex items-center justify-between gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-light-surface border border-light-divider">
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface">[ # ]</span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface">[ B ]</span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface">[ I ]</span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface">[ ☐ ]</span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-accent-soft">[ Tag ]</span>
+          </div>
+        </aside>
+
+      </article>
+    </main>
+
+    <!-- 4. STICKY BOTTOM ACTION BAR (60px, #EFECE5, 1px top hairline #E5E2DA) -->
+    <footer class="sticky bottom-0 z-20 h-[60px] shrink-0 bg-light-surface-sidebar border-t border-light-divider px-gutter-md flex items-center justify-between gap-gutter-sm">
+      <button type="button" class="inline-flex items-center justify-center gap-gutter-xs h-9 px-gutter-sm rounded-sm border border-light-divider bg-light-surface text-light-on-surface font-body text-body-sm whitespace-nowrap shrink-0">
+        <span class="material-symbols-outlined text-[16px] text-light-on-accent-soft">flag</span>
+        <span>Tandai Bingung</span>
+      </button>
+
+      <button id="mobile-copy-pack-btn" type="button" class="flex-1 min-w-0 inline-flex items-center justify-center gap-gutter-xs h-9 px-gutter-sm rounded-sm bg-light-on-accent-soft text-light-on-primary font-title text-title-sm whitespace-nowrap">
+        <span class="material-symbols-outlined text-[16px] shrink-0">auto_awesome</span>
+        <span class="truncate">Copy AI Context Pack</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <script>
+    const copyBtn = document.getElementById('mobile-copy-pack-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        const label = copyBtn.querySelector('span:last-child');
+        if (!label) return;
+        const original = label.textContent;
+        label.textContent = 'Copied Context Pack';
+        setTimeout(() => {
+          label.textContent = original;
+        }, 1800);
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- Workspace, Sync & AI Connections — MCP Drawer -->
+<!DOCTYPE html><html lang="id" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — Workspace, Sync &amp; AI Connections (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] w-full relative flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Lightly Dimmed Warm Charcoal Background Canvas -->
+    <div aria-hidden="true" class="hidden md:flex flex-1 opacity-35 pointer-events-none select-none">
+      <aside class="w-[232px] shrink-0 min-h-[1024px] bg-dark-surface-sidebar border-r border-dark-divider px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <span class="font-title text-title-md text-dark-on-surface block px-gutter-sm mb-gutter-xl">shazia-team</span>
+        <div class="flex flex-col gap-gutter-xs px-gutter-sm">
+          <span class="font-body text-body-sm text-dark-on-surface-muted">All Notes (14)</span>
+          <span class="font-body text-body-sm text-dark-on-surface-muted">AI Review Queue (2)</span>
+        </div>
+      </aside>
+
+      <section class="w-[296px] shrink-0 min-h-[1024px] bg-dark-surface-list border-r border-dark-divider p-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="pb-gutter-md border-b border-dark-divider mb-gutter-md">
+          <span class="font-title text-title-md text-dark-on-surface block">Contract API Checkout</span>
+          <span class="font-body text-body-sm text-dark-on-surface-muted">Checkout satu langkah mendukung QRIS dan SPayLater...</span>
+        </div>
+      </section>
+
+      <main class="flex-1 min-h-[1024px] bg-dark-surface px-canvas-pad py-section" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="max-w-[680px] mx-auto">
+          <h1 class="font-display text-display-lg text-dark-on-surface mb-gutter-md">Contract API Checkout</h1>
+          <p class="font-display text-body-lg text-dark-on-surface-muted">
+            Endpoint publik checkout memproses pembayaran satu langkah untuk QRIS dinamis dan SPayLater.
+          </p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Wide Right-Side Settings / Architecture Micro-Drawer (480px, #191917) -->
+    <aside role="dialog" aria-modal="true" aria-labelledby="drawer-title" class="fixed inset-y-0 right-0 w-full max-w-[480px] bg-dark-surface-list border-l border-dark-divider flex flex-col z-50">
+      <!-- Drawer Header -->
+      <header class="px-gutter-lg pt-gutter-lg pb-gutter-md flex items-center justify-between gap-gutter-sm shrink-0">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <h2 id="drawer-title" data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface truncate">
+            Workspace, Sync &amp; AI Connections
+          </h2>
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-dark-draft-bg text-dark-on-surface shrink-0">
+            Open-Core Spec v1
+          </span>
+        </div>
+
+        <button type="button" aria-label="Close settings drawer" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change shrink-0">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </header>
+
+      <!-- Segmented Navigation Tabs -->
+      <nav aria-label="Settings sections" class="px-gutter-lg border-b border-dark-divider flex items-center gap-gutter-lg shrink-0">
+        <button type="button" class="pb-gutter-sm border-b-2 border-transparent font-body text-body-sm text-dark-on-surface-muted hover:text-dark-on-surface transition-colors">
+          Storage &amp; Sync
+        </button>
+        <button type="button" class="pb-gutter-sm border-b-2 border-terracotta-dark font-title text-title-sm text-dark-on-surface">
+          AI &amp; MCP
+        </button>
+        <button type="button" class="pb-gutter-sm border-b-2 border-transparent font-body text-body-sm text-dark-on-surface-muted hover:text-dark-on-surface transition-colors">
+          Team Roles
+        </button>
+      </nav>
+
+      <!-- Airy Vertical Drawer Content -->
+      <div class="flex-1 overflow-y-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+
+        <!-- 1. STORAGE & GIT BRIDGE -->
+        <section class="pb-gutter-lg border-b border-dark-divider">
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted uppercase tracking-wider block mb-gutter-sm">
+            1. Storage &amp; Git Bridge
+          </span>
+
+          <div class="rounded-sm bg-dark-code-bg border border-dark-divider p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <span class="w-2 h-2 rounded-full bg-dark-sage shrink-0"></span>
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-dark-on-surface truncate">Local-First Cache (IndexedDB)</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-sage shrink-0">Active · 14 notes</span>
+            </div>
+
+            <div class="pt-gutter-sm border-t border-dark-divider flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-dark-on-surface">GitHub One-Way Sync</span>
+                <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-sage-soft text-dark-sage">Synced 14m ago</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted">
+                shaziadev/checkout-api → #shared/api-contract
+              </span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-muted">
+                Backup JSON/ZIP · Andi never interacts with Git.
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. TWO SEPARATE MCP SERVERS -->
+        <section class="pb-gutter-lg border-b border-dark-divider flex flex-col gap-gutter-md">
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted uppercase tracking-wider block">
+            2. Separate MCP Servers
+          </span>
+
+          <!-- Card A: Read & Feedback MCP -->
+          <div class="rounded-sm bg-dark-code-bg border border-dark-divider p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-dark-on-surface">Read &amp; Feedback MCP</span>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-draft-bg text-dark-on-surface">Marketing / Observer</span>
+            </div>
+
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface-list border border-dark-divider text-dark-on-surface">list_docs</code>
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface-list border border-dark-divider text-dark-on-surface">get_doc</code>
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface-list border border-dark-divider text-dark-on-surface">search_context</code>
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface-list border border-dark-divider text-dark-on-surface">flag_mismatch</code>
+            </div>
+
+            <div class="flex items-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-[14px] text-dark-sage">lock</span>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-sage">verified_only + ai_safe</span>
+            </div>
+
+            <div class="pt-gutter-sm border-t border-dark-divider flex items-center justify-between gap-gutter-xs">
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted truncate">mcp://note.shaziadev.id/mcp/readonly</code>
+              <div class="flex items-center gap-gutter-xs shrink-0">
+                <button type="button" aria-label="Copy readonly MCP URL" class="inline-flex items-center justify-center w-7 h-7 rounded-xs text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover">
+                  <span class="material-symbols-outlined text-[15px]">content_copy</span>
+                </button>
+                <button type="button" class="font-label text-label-sm text-dark-on-accent-soft hover:underline">Rotate Token</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card B: Developer Two-Way MCP -->
+          <div class="rounded-sm bg-dark-code-bg border border-dark-divider p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-dark-on-surface">Developer Two-Way MCP</span>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-accent-soft text-dark-on-accent-soft">Backend / Frontend Agents</span>
+            </div>
+
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface-list border border-dark-divider text-dark-on-surface">get_doc</code>
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface-list border border-dark-divider text-dark-on-surface">propose_update</code>
+              <code data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface-list border border-dark-divider text-dark-on-surface">flag_mismatch</code>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-sage">base_version check ON</span>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-accent-soft">Human-Only Verify LOCKED</span>
+            </div>
+
+            <div class="pt-gutter-sm border-t border-dark-divider flex items-center justify-between gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted truncate">
+                token: rozak (backend) · kifli (frontend)
+              </span>
+              <button type="button" aria-label="Copy developer MCP token" class="inline-flex items-center justify-center w-7 h-7 rounded-xs text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover shrink-0">
+                <span class="material-symbols-outlined text-[15px]">content_copy</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. CLI BRIDGE (LOCAL / OPEN-SOURCE MODE) -->
+        <section class="pb-gutter-lg border-b border-dark-divider">
+          <div class="flex items-center justify-between mb-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted uppercase tracking-wider">
+              3. CLI Bridge (Open-Source Mode)
+            </span>
+          </div>
+
+          <div class="rounded-sm bg-dark-code-bg border border-dark-divider p-gutter-md relative">
+            <button type="button" aria-label="Copy CLI commands" class="absolute top-gutter-sm right-gutter-sm inline-flex items-center justify-center w-7 h-7 rounded-xs text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover">
+              <span class="material-symbols-outlined text-[15px]">content_copy</span>
+            </button>
+            <pre class="font-mono text-label-sm leading-relaxed overflow-x-auto pr-gutter-xl"><code><span class="text-dark-on-surface-muted">$</span> <span class="text-terracotta-dark">note-ctx pull</span> <span class="text-dark-on-code-bg">--role</span> <span class="text-dark-sage">backend</span> <span class="text-dark-on-code-bg">--out</span> <span class="text-dark-sage">./docs</span>
+<span class="text-dark-on-surface-muted">$</span> <span class="text-terracotta-dark">note-ctx propose</span> <span class="text-dark-sage">./api-checkout.md</span> <span class="text-dark-on-code-bg">--base</span> <span class="text-dark-sage">v4</span></code></pre>
+          </div>
+        </section>
+
+        <!-- 4. TEAM ROLE MATRIX -->
+        <section>
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted uppercase tracking-wider block mb-gutter-sm">
+            4. Team Role Matrix
+          </span>
+
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-dark-divider">
+                <th data-design-text-token="label-sm" class="py-gutter-xs font-mono font-medium text-label-sm text-dark-on-surface-muted">Member</th>
+                <th data-design-text-token="label-sm" class="py-gutter-xs font-mono font-medium text-label-sm text-dark-on-surface-muted">Role Lens</th>
+                <th data-design-text-token="label-sm" class="py-gutter-xs font-mono font-medium text-label-sm text-dark-on-surface-muted">Write</th>
+                <th data-design-text-token="label-sm" class="py-gutter-xs font-mono font-medium text-label-sm text-dark-on-surface-muted">AI Mode</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-dark-divider">
+              <tr>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-title text-label-sm text-dark-on-surface">Rozak</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-label text-label-sm text-dark-on-surface-muted">Backend</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-mono font-medium text-label-sm text-dark-on-surface">Edit + Verify</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-mono font-medium text-label-sm text-dark-sage">Two-Way MCP</td>
+              </tr>
+              <tr>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-title text-label-sm text-dark-on-surface">Kifli</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-label text-label-sm text-dark-on-surface-muted">Frontend</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-mono font-medium text-label-sm text-dark-on-surface">Propose + Verify</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-mono font-medium text-label-sm text-dark-sage">Two-Way MCP</td>
+              </tr>
+              <tr>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-title text-label-sm text-dark-on-surface">Andi</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-label text-label-sm text-dark-on-surface-muted">Marketing</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-mono font-medium text-label-sm text-dark-on-surface">Read + Flag</td>
+                <td data-design-text-token="label-sm" class="py-gutter-sm font-mono font-medium text-label-sm text-dark-on-accent-soft">Context Pack / Read MCP</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+      </div>
+    </aside>
+
+  </div>
+
+
+
+</body></html>
+
+<!-- Compile AI Context Pack — Modal Overlay -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — Compile AI Context Pack (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] w-full relative flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Dimmed Background: Screen 2 (Andi's Marketing Workspace) -->
+    <div aria-hidden="true" class="hidden md:flex flex-1 opacity-30 pointer-events-none select-none">
+      <aside class="w-[232px] shrink-0 min-h-[1024px] bg-light-surface-sidebar border-r border-light-divider px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="px-gutter-sm mb-gutter-xl">
+          <span class="font-title text-title-md text-light-on-surface block">shazia-team</span>
+          <span class="font-label text-label-sm text-light-on-surface-muted">Read-Only Lens · Andi</span>
+        </div>
+        <div class="flex flex-col gap-gutter-xs px-gutter-sm">
+          <span class="font-title text-title-sm text-light-on-surface">Verified Docs (8)</span>
+          <span class="font-body text-body-sm text-light-on-surface-muted">Shared Product (4)</span>
+          <span class="font-body text-body-sm text-light-on-surface-muted">My Marketing Notes (3)</span>
+        </div>
+      </aside>
+
+      <section class="w-[296px] shrink-0 min-h-[1024px] bg-light-surface-list border-r border-light-divider p-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="pb-gutter-md border-b border-light-divider mb-gutter-md">
+          <span class="font-title text-title-md text-light-on-surface block">Contract API Checkout</span>
+          <span class="font-body text-body-sm text-light-on-surface-muted">Checkout satu langkah mendukung QRIS dan SPayLater...</span>
+        </div>
+        <div class="pb-gutter-md border-b border-light-divider">
+          <span class="font-title text-title-md text-light-on-surface block">Alur UI Halaman Checkout</span>
+          <span class="font-body text-body-sm text-light-on-surface-muted">State loading, error timeout QRIS...</span>
+        </div>
+      </section>
+
+      <main class="flex-1 min-h-[1024px] bg-light-surface px-canvas-pad py-section" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="max-w-[680px] mx-auto">
+          <h1 class="font-display text-display-lg text-light-on-surface mb-gutter-md">Contract API Checkout</h1>
+          <p class="font-display text-body-lg text-light-on-surface-muted">
+            Alur checkout satu langkah dirancang agar pengguna dapat menyelesaikan transaksi dengan QRIS dinamis maupun SPayLater tanpa berpindah halaman.
+          </p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Calm Modal Backdrop + Centered 840x620 Modal -->
+    <div class="fixed inset-0 bg-light-primary/20 flex items-center justify-center p-gutter-lg z-50">
+      <div role="dialog" aria-modal="true" aria-labelledby="compile-modal-title" class="w-full max-w-[840px] h-[620px] rounded-lg bg-light-surface border border-light-divider shadow-sm flex flex-col overflow-hidden">
+        <!-- Modal Header -->
+        <header class="px-gutter-xl py-gutter-lg border-b border-light-divider flex items-start justify-between gap-gutter-md shrink-0">
+          <div>
+            <h2 id="compile-modal-title" data-design-text-token="headline-md" class="font-headline font-semibold text-headline-md text-light-on-surface tracking-tight">
+              Compile AI Context Pack
+            </h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted mt-gutter-xs">
+              Bundle canonical Markdown notes into one clean prompt-ready context for external AI tools.
+            </p>
+          </div>
+
+          <button type="button" aria-label="Close modal" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted hover:text-light-on-surface hover:bg-light-surface-hover transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        </header>
+
+        <!-- Two-Column Split Body -->
+        <div class="flex-1 min-h-0 flex flex-col md:flex-row">
+
+          <!-- LEFT COLUMN (320px, #F4F2EC — Compiler Controls) -->
+          <section aria-label="Compiler controls" class="w-full md:w-[320px] shrink-0 bg-light-surface-list border-b md:border-b-0 md:border-r border-light-divider p-gutter-lg flex flex-col justify-between overflow-y-auto">
+            <div class="flex flex-col gap-gutter-lg">
+
+              <!-- Target Role Lens Selector -->
+              <div>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted uppercase tracking-wider block mb-gutter-sm">
+                  Target Role Lens
+                </span>
+                <div role="tablist" aria-label="Target Role Lens" class="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-sm bg-light-surface border border-light-divider">
+                  <button type="button" role="tab" aria-selected="false" class="h-7 rounded-xs font-body text-body-sm text-light-on-surface-muted hover:text-light-on-surface transition-colors">
+                    Backend
+                  </button>
+                  <button type="button" role="tab" aria-selected="false" class="h-7 rounded-xs font-body text-body-sm text-light-on-surface-muted hover:text-light-on-surface transition-colors">
+                    Frontend
+                  </button>
+                  <button type="button" role="tab" aria-selected="true" class="h-7 rounded-xs bg-light-on-accent-soft text-light-on-primary font-title text-title-sm transition-colors">
+                    Marketing
+                  </button>
+                </div>
+              </div>
+
+              <!-- Minimalist Toggle Switches -->
+              <div class="flex flex-col gap-gutter-md">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface block">Verified docs only</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">Recommended for Marketing</span>
+                  </div>
+                  <button type="button" role="switch" aria-checked="true" aria-label="Verified docs only" class="w-9 h-5 rounded-full bg-terracotta p-0.5 flex items-center justify-end shrink-0">
+                    <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+                  </button>
+                </div>
+
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface block">AI-Safe only</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">Blocks internal URLs &amp; backend-only</span>
+                  </div>
+                  <button type="button" role="switch" aria-checked="true" aria-label="AI-Safe only" class="w-9 h-5 rounded-full bg-terracotta p-0.5 flex items-center justify-end shrink-0">
+                    <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+                  </button>
+                </div>
+
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface block">Include system header</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">Prevents unlisted feature hallucination</span>
+                  </div>
+                  <button type="button" role="switch" aria-checked="true" aria-label="Include system header" class="w-9 h-5 rounded-full bg-terracotta p-0.5 flex items-center justify-end shrink-0">
+                    <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+                  </button>
+                </div>
+
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface block">Include freshness date</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">Stamped: 20 Des 2026</span>
+                  </div>
+                  <button type="button" role="switch" aria-checked="true" aria-label="Include freshness date" class="w-9 h-5 rounded-full bg-terracotta p-0.5 flex items-center justify-end shrink-0">
+                    <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Included Documents (3) -->
+              <div class="pt-gutter-md border-t border-light-divider">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted uppercase tracking-wider block mb-gutter-sm">
+                  Included Documents (3)
+                </span>
+
+                <ul class="flex flex-col gap-gutter-sm mb-gutter-sm">
+                  <li class="flex items-center justify-between gap-gutter-xs">
+                    <span class="flex items-center gap-gutter-xs min-w-0">
+                      <span class="material-symbols-outlined text-[15px] text-light-on-accent-soft shrink-0">check_box</span>
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Contract API Checkout</span>
+                    </span>
+                    <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">420 tok</span>
+                  </li>
+
+                  <li class="flex items-center justify-between gap-gutter-xs">
+                    <span class="flex items-center gap-gutter-xs min-w-0">
+                      <span class="material-symbols-outlined text-[15px] text-light-on-accent-soft shrink-0">check_box</span>
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Alur UI Halaman Checkout</span>
+                    </span>
+                    <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">310 tok</span>
+                  </li>
+
+                  <li class="flex items-center justify-between gap-gutter-xs">
+                    <span class="flex items-center gap-gutter-xs min-w-0">
+                      <span class="material-symbols-outlined text-[15px] text-light-on-accent-soft shrink-0">check_box</span>
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface truncate">Panduan Pesan Brand Q1</span>
+                    </span>
+                    <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted shrink-0">290 tok</span>
+                  </li>
+                </ul>
+
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">
+                  2 draft docs &amp; 1 backend-only block excluded automatically.
+                </p>
+              </div>
+            </div>
+
+            <!-- Tiny Total Bar -->
+            <div class="pt-gutter-md mt-gutter-md border-t border-light-divider">
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted">
+                Estimated size: ~1,140 tokens · 4.6 KB .md
+              </span>
+            </div>
+          </section>
+
+          <!-- RIGHT COLUMN (fluid, #FAF9F6 — Live Compiled Preview) -->
+          <section aria-label="Live compiled preview" class="flex-1 min-w-0 bg-light-surface p-gutter-lg flex flex-col justify-between overflow-hidden">
+            <!-- Top Tab Strip -->
+            <div class="flex items-center gap-gutter-lg border-b border-light-divider mb-gutter-md shrink-0">
+              <button type="button" class="pb-gutter-sm border-b-2 border-terracotta font-title text-title-sm text-light-on-surface">
+                Compiled Markdown
+              </button>
+              <button type="button" class="pb-gutter-sm border-b-2 border-transparent font-body text-body-sm text-light-on-surface-muted hover:text-light-on-surface transition-colors">
+                Read-Only Feed URL
+              </button>
+            </div>
+
+            <!-- Scrollable Preview Box -->
+            <div class="flex-1 min-h-0 rounded-sm bg-light-surface-list border border-light-divider p-gutter-lg overflow-y-auto">
+              <pre class="font-mono text-label-sm text-light-on-surface leading-relaxed whitespace-pre-wrap"><span class="text-light-on-accent-soft">Role: Marketing (Andi)</span>
+<span class="text-light-on-surface-muted">Official verified context as of 20 Des 2026. Only reference features listed below. Do not invent API fields, pricing, or promos.</span>
+
+<span class="text-light-on-accent-soft">## Contract API Checkout</span>
+<span class="text-light-sage">status: Verified · AI Safe · 20 Des 2026</span>
+Checkout satu langkah via QRIS &amp; SPayLater... POST /api/v1/checkout (plan_id, payment_method) ...
+<span class="text-light-on-surface-muted">&lt;!-- 1 backend-only block omitted for Marketing lens --&gt;</span>
+
+<span class="text-light-on-accent-soft">## Alur UI Halaman Checkout</span>
+<span class="text-light-sage">status: Verified · AI Safe · 18 Des 2026</span>
+State layar: loading awal, QRIS aktif dengan timer mundur, timeout fallback, dan konfirmasi instan.
+
+<span class="text-light-on-accent-soft">## Panduan Pesan Brand Q1</span>
+<span class="text-light-sage">status: Verified · AI Safe · 17 Des 2026</span>
+Angle utama: bayar QRIS tanpa kartu kredit dalam tiga detik dari halaman utama.</pre>
+            </div>
+          </section>
+
+        </div>
+
+        <!-- Bottom Footer Bar (spanning full modal width, 1px top hairline #E5E2DA, #FAF9F6) -->
+        <footer class="px-gutter-xl py-gutter-md border-t border-light-divider bg-light-surface flex flex-wrap items-center justify-between gap-gutter-md shrink-0">
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" class="inline-flex items-center gap-gutter-xs text-light-on-surface-muted hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[15px]">link</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Copy Read-Only Feed URL</span>
+            </button>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted">·</span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted">Open-spec .md format</span>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-md rounded-sm border border-light-divider text-light-on-surface hover:bg-light-surface-hover font-body text-body-sm transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[16px]">download</span>
+              <span>Download .md</span>
+            </button>
+
+            <button id="copy-pack-btn" type="button" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-md rounded-sm bg-light-on-accent-soft text-light-on-primary font-title text-title-sm hover:opacity-90 transition-opacity duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[16px]">content_copy</span>
+              <span>Copy Context Pack</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const copyBtn = document.getElementById('copy-pack-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        const label = copyBtn.querySelector('span:last-child');
+        if (!label) return;
+        const original = label.textContent;
+        label.textContent = 'Copied (~1,140 tokens)';
+        setTimeout(() => {
+          label.textContent = original;
+        }, 1800);
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- AI Review Queue — Inline Diff & Human Verification -->
+<!DOCTYPE html><html lang="id" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — AI Review Queue (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-dark-accent-soft">
+
+  <div class="min-h-[1024px] flex w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. LEFT SIDEBAR (216px, #121211) -->
+    <aside class="hidden md:flex w-[216px] shrink-0 min-h-[1024px] bg-dark-surface-sidebar border-r border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Minimal Workspace Header -->
+        <header class="flex items-center justify-between px-gutter-sm mb-gutter-xl">
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface tracking-tight">shazia-team</span>
+            <span class="inline-flex items-center gap-gutter-xs mt-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-dark-sage shrink-0"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-muted">Synced · Open Spec</span>
+            </span>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+          </button>
+        </header>
+
+        <!-- Primary Navigation (AI Review Queue ACTIVE) -->
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs mb-gutter-xl">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">description</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">All Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">14</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">keep</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Pinned</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-dark-accent-soft text-dark-on-accent-soft transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">fact_check</span>
+              <span data-design-text-token="title-sm" class="font-title text-title-sm">AI Review Queue</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-full bg-dark-surface text-dark-on-accent-soft tabular-nums">2</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">delete</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Trash</span>
+            </span>
+          </a>
+        </nav>
+
+        <!-- #TAGS Tree -->
+        <div class="px-gutter-sm mb-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-muted uppercase tracking-wider">#Tags</span>
+        </div>
+        <nav aria-label="Tag tree" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-xs">
+              <span class="font-mono text-body-sm text-dark-on-surface-muted">#</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">shared</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">6</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/api-contract</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/product</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change mt-gutter-xs">
+            <span class="flex items-center gap-gutter-xs">
+              <span class="font-mono text-body-sm text-dark-on-surface-muted">#</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">role</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">8</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-dark-on-surface-muted hover:text-dark-on-surface hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/frontend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Sidebar Footer -->
+      <div class="pt-gutter-md border-t border-dark-divider flex items-center justify-between px-gutter-xs">
+        <span class="inline-flex items-center gap-gutter-sm h-8 px-gutter-xs text-dark-on-surface-muted">
+          <span class="w-2 h-2 rounded-full bg-dark-sage shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm">MCP · Active</span>
+        </span>
+      </div>
+    </aside>
+
+    <!-- 2. MIDDLE COLUMN — AI REVIEW QUEUE LIST (264px, #191917) -->
+    <section aria-label="AI Review Queue list" class="hidden md:flex w-[264px] shrink-0 min-h-[1024px] bg-dark-surface-list border-r border-dark-divider flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Queue Header -->
+      <div class="h-12 px-gutter-lg border-b border-dark-divider flex items-center justify-between">
+        <span data-design-text-token="title-sm" class="font-title text-title-sm text-dark-on-surface">Review Queue</span>
+        <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted">2 pending</span>
+      </div>
+
+      <!-- Queue Cards -->
+      <div class="flex-1 overflow-y-auto">
+        <!-- Active Card (#242320, left 2px #E07A5F bar) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="px-gutter-lg py-gutter-md bg-dark-surface-active border-l-2 border-terracotta-dark border-b border-b-dark-divider cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface truncate">Contract API Checkout</h3>
+          </header>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-muted mb-gutter-sm truncate">AI proposal · promo_code field</p>
+          <div class="flex items-center gap-gutter-xs flex-wrap mb-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-accent-soft text-dark-on-accent-soft">v4 → v5 Draft</span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-draft-bg text-dark-on-surface">rozak (ai-agent)</span>
+          </div>
+          <footer>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-muted">12m ago</span>
+          </footer>
+        </article>
+
+        <!-- Card 2 (Flagged) -->
+        <article data-component-id="card-flat" data-component-type="card" data-component-variant="flat" class="px-gutter-lg py-gutter-md border-b border-dark-divider hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface truncate">Alur UI Halaman Checkout</h3>
+          </header>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-muted mb-gutter-sm truncate">Flagged mismatch on QRIS timeout</p>
+          <div class="flex items-center gap-gutter-xs flex-wrap mb-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs border border-terracotta-dark text-dark-on-accent-soft">FLAG</span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-draft-bg text-dark-on-surface">kifli (ai-agent)</span>
+          </div>
+          <footer>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-muted">1h ago</span>
+          </footer>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. CENTER EDITOR CANVAS (fluid, #1E1E1C) -->
+    <main class="flex-1 min-w-0 min-h-[1024px] bg-dark-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- Top Bar: Role Lens + Raw Diff Toggle -->
+      <header class="h-12 shrink-0 border-b border-dark-divider px-gutter-lg flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-muted shrink-0">Role Lens:</span>
+          <span class="inline-flex items-center h-8 px-gutter-sm rounded-sm bg-dark-surface-list border border-dark-divider text-dark-on-surface font-title text-title-sm whitespace-nowrap">
+            Backend · Rozak
+          </span>
+        </div>
+
+        <button id="raw-diff-toggle" type="button" aria-pressed="true" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-sm rounded-sm bg-dark-accent-soft text-dark-on-accent-soft font-title text-title-sm whitespace-nowrap transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[15px]">difference</span>
+          <span>Raw Diff</span>
+        </button>
+      </header>
+
+      <!-- Editorial Inline Diff Canvas -->
+      <div class="flex-1 overflow-y-auto px-gutter-xl py-section">
+        <article class="max-w-[680px] mx-auto">
+
+          <!-- Title -->
+          <div class="flex items-center gap-gutter-sm mb-gutter-lg">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-muted select-none">#</span>
+            <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-dark-on-surface tracking-tight">Contract API Checkout</h1>
+          </div>
+
+          <!-- Verified Existing Paragraph -->
+          <p data-design-text-token="body-lg" class="font-display text-body-lg text-dark-on-surface mb-gutter-lg">
+            Endpoint publik checkout memproses pembayaran satu langkah untuk QRIS dinamis dan SPayLater dengan sesi aktif 15 menit.
+          </p>
+
+          <!-- Inline Diff Block -->
+          <div class="mb-gutter-xl flex flex-col gap-gutter-xs">
+            <!-- Removed / Replaced Line -->
+            <div class="px-gutter-md py-gutter-xs bg-dark-accent-soft rounded-xs">
+              <p data-design-text-token="body-lg" class="font-display text-body-lg text-terracotta-dark line-through">
+                - menerima plan_id &amp; payment_method.
+              </p>
+            </div>
+
+            <!-- Added Proposal Block -->
+            <div class="px-gutter-md py-gutter-sm bg-dark-sage-soft border-l-2 border-dark-sage rounded-r-xs">
+              <p data-design-text-token="body-lg" class="font-display text-body-lg text-dark-on-surface mb-gutter-xs">
+                <span class="text-dark-sage font-mono text-mono-sm mr-gutter-xs">+</span>menerima <code class="font-mono text-mono-sm text-dark-on-surface">plan_id</code>, <code class="font-mono text-mono-sm text-dark-on-surface">payment_method</code>, dan optional <code class="font-mono text-mono-sm text-dark-sage">promo_code</code>.
+              </p>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-xs rounded-xs bg-dark-surface text-dark-sage">
+                PROPOSED BY rozak · ai-agent
+              </span>
+            </div>
+          </div>
+
+          <!-- Subtle #151513 Code Block -->
+          <div class="mb-gutter-xl rounded-sm bg-dark-code-bg border border-dark-divider p-gutter-lg overflow-x-auto">
+            <div class="flex items-center justify-between pb-gutter-sm mb-gutter-sm border-b border-dark-divider">
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted">json · payload preview</span>
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-sage">+1 field</span>
+            </div>
+            <pre class="font-mono text-mono-sm text-dark-on-code-bg leading-relaxed"><code><span class="text-terracotta-dark">const</span> checkoutPayload = {
+  <span class="text-dark-on-code-bg">&#34;plan_id&#34;</span>: <span class="text-dark-sage">&#34;pro_monthly&#34;</span>,
+  <span class="text-dark-on-code-bg">&#34;payment_method&#34;</span>: <span class="text-dark-sage">&#34;qris&#34;</span>,
+  <span class="text-terracotta-dark">&#34;promo_code&#34;</span>: <span class="text-dark-sage">&#34;HEMAT2026&#34;</span>
+};</code></pre>
+          </div>
+
+          <!-- Whisper-Quiet Inline Callout Card -->
+          <aside class="rounded-sm border border-terracotta-dark bg-dark-accent-soft p-gutter-md flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[16px] text-terracotta-dark shrink-0">flag</span>
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-accent-soft">
+                flag_mismatch by kifli (ai-agent)
+              </span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface">
+                Frontend expects <code class="font-mono text-mono-sm text-dark-on-accent-soft">discount_amount</code> in response when <code class="font-mono text-mono-sm text-dark-on-accent-soft">promo_code</code> is sent. Needs confirmation before verifying for Marketing.
+              </p>
+            </div>
+          </aside>
+
+        </article>
+      </div>
+    </main>
+
+    <!-- 4. RIGHT REVIEW DRAWER (380px, #191917) -->
+    <aside aria-label="Review details drawer" class="hidden lg:flex w-[380px] shrink-0 min-h-[1024px] bg-dark-surface-list border-l border-dark-divider flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex-1 overflow-y-auto">
+        <!-- Drawer Header -->
+        <header class="h-12 px-gutter-lg border-b border-dark-divider flex items-center justify-between gap-gutter-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">Pending AI Proposal</h2>
+          <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-dark-accent-soft text-dark-on-accent-soft whitespace-nowrap">
+            Human-Only Verify
+          </span>
+        </header>
+
+        <div class="p-gutter-lg flex flex-col gap-gutter-lg">
+          <!-- Clean Metadata Rows -->
+          <dl class="flex flex-col gap-gutter-md pb-gutter-lg border-b border-dark-divider">
+            <div class="flex items-baseline justify-between gap-gutter-sm">
+              <dt data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted shrink-0">Source</dt>
+              <dd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface text-right">MCP · propose_update</dd>
+            </div>
+
+            <div class="flex items-baseline justify-between gap-gutter-sm">
+              <dt data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted shrink-0">Author</dt>
+              <dd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface text-right">rozak (ai-agent)</dd>
+            </div>
+
+            <div class="flex items-baseline justify-between gap-gutter-sm">
+              <dt data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted shrink-0">Base Version</dt>
+              <dd class="flex items-center gap-gutter-xs justify-end flex-wrap">
+                <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface">base_version: v4</span>
+                <span class="inline-flex items-center gap-gutter-xs text-dark-sage">
+                  <span class="material-symbols-outlined text-[14px]">check_circle</span>
+                  <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm">Matches HEAD</span>
+                </span>
+              </dd>
+            </div>
+
+            <div class="flex items-baseline justify-between gap-gutter-sm">
+              <dt data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted shrink-0">Marketing Impact</dt>
+              <dd data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface text-right">1 verified doc updates Context Pack</dd>
+            </div>
+          </dl>
+
+          <!-- Subtle Notice Box (#151513, 1px #2B2A27 border) -->
+          <div class="rounded-sm bg-dark-code-bg border border-dark-divider p-gutter-md">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-muted leading-relaxed">
+              AI agents cannot self-verify or toggle <code class="font-mono text-mono-sm text-dark-on-surface">ai_safe: true</code>. Human review required before Andi&#39;s Marketing lens receives this update.
+            </p>
+          </div>
+
+          <!-- Summary Note Text -->
+          <div>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-dark-on-surface-muted uppercase tracking-wider block mb-gutter-xs">Summary Note</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface leading-relaxed">
+              Tambah field opsional promo_code di payload POST /checkout.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Sticky Action Footer -->
+      <footer class="p-gutter-lg border-t border-dark-divider flex flex-col gap-gutter-sm bg-dark-surface-list">
+        <button id="verify-publish-btn" type="button" class="w-full h-9 px-gutter-md rounded-sm bg-terracotta-dark text-dark-surface font-title text-title-sm hover:opacity-90 transition-opacity duration-state-change ease-state-change">
+          Verify &amp; Publish (v5)
+        </button>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button type="button" class="h-8 px-gutter-sm rounded-sm border border-dark-divider text-dark-on-surface hover:bg-dark-surface-hover font-body text-body-sm whitespace-nowrap transition-colors duration-state-change ease-state-change">
+            Keep as Draft
+          </button>
+
+          <button type="button" class="h-8 px-gutter-sm rounded-sm border border-dark-divider text-dark-on-surface hover:bg-dark-surface-hover font-body text-body-sm whitespace-nowrap transition-colors duration-state-change ease-state-change">
+            Request Revision
+          </button>
+        </div>
+      </footer>
+    </aside>
+
+  </div>
+
+  <script>
+    const verifyBtn = document.getElementById('verify-publish-btn');
+    if (verifyBtn) {
+      verifyBtn.addEventListener('click', () => {
+        verifyBtn.textContent = 'Verified & Published (v5)';
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- Marketing Role Lens — Read-Only & Verified-Only -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — Marketing Role Lens (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-accent-soft dark:selection:bg-dark-accent-soft">
+
+  <div class="min-h-[1024px] flex w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. LEFT SIDEBAR (232px, #EFECE5) -->
+    <aside class="hidden md:flex w-[232px] shrink-0 min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg transition-colors duration-state-change ease-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Minimal Workspace Header + Read-Only Lens Pill -->
+        <header class="px-gutter-sm mb-gutter-xl">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight">shazia-team</span>
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+            </button>
+          </div>
+          <div class="mt-gutter-xs">
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              <span class="material-symbols-outlined text-[13px]">visibility</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Read-Only Lens · Andi</span>
+            </span>
+          </div>
+        </header>
+
+        <!-- Clean Non-Developer Navigation -->
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs mb-gutter-xl">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-hover dark:bg-dark-surface-hover text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px] text-light-sage dark:text-dark-sage">verified</span>
+              <span data-design-text-token="title-sm" class="font-title text-title-sm">Verified Docs</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">8</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">inventory_2</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Shared Product</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">4</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">campaign</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">My Marketing Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">delete</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Trash</span>
+            </span>
+          </a>
+        </nav>
+
+        <!-- Relevant #TAGS Only -->
+        <div class="px-gutter-sm mb-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">#Tags</span>
+        </div>
+        <nav aria-label="Tag tree" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm">#shared/api-contract</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#shared/product</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">4</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">#role/marketing</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Sidebar Footer -->
+      <div class="pt-gutter-md border-t border-light-divider dark:border-dark-divider flex items-center justify-between px-gutter-xs">
+        <span class="inline-flex items-center gap-gutter-sm h-8 px-gutter-xs text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          <span class="w-2 h-2 rounded-full bg-light-sage dark:bg-dark-sage shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Synced · Open Spec</span>
+        </span>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" aria-label="Focus mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]">center_focus_strong</span>
+          </button>
+
+          <button id="theme-toggle" type="button" aria-label="Toggle dark mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]">dark_mode</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 2. MIDDLE COLUMN — NOTE LIST (296px, #F4F2EC) -->
+    <section aria-label="Note list" class="hidden md:flex w-[296px] shrink-0 min-h-[1024px] bg-light-surface-list dark:bg-dark-surface-list border-r border-light-divider dark:border-dark-divider flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Minimal Top Bar + Filter Chip -->
+      <div class="px-gutter-md py-gutter-sm border-b border-light-divider dark:border-dark-divider flex flex-col gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" class="flex-1 h-8 flex items-center justify-between px-gutter-md rounded bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider text-light-on-surface-muted dark:text-dark-on-surface-muted hover:border-light-on-surface-faint dark:hover:border-dark-on-surface-faint transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-[15px]">search</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Search or ⌘K...</span>
+            </span>
+          </button>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="New marketing note (⌘N)" title="New marketing note (⌘N)" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[19px]">add</span>
+          </button>
+        </div>
+
+        <!-- Subtle Filter Chip -->
+        <div class="flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider">
+          <span class="material-symbols-outlined text-[14px] text-light-sage dark:text-dark-sage shrink-0">filter_alt</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted truncate">Showing Verified &amp; AI-Safe only (2 drafts hidden)</span>
+        </div>
+      </div>
+
+      <!-- Filtered Flat Note Cards -->
+      <div class="flex-1 overflow-y-auto">
+
+        <!-- Card 1 (ACTIVE — NO v4 clutter) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="px-gutter-lg py-gutter-md bg-light-surface-active dark:bg-dark-surface-active border-l-2 border-terracotta dark:border-terracotta-dark border-b border-b-light-divider dark:border-b-dark-divider cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Contract API Checkout</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Checkout satu langkah mendukung QRIS dan SPayLater dengan batas waktu pembayaran 15 menit.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-sage-soft dark:bg-dark-sage-soft text-light-sage dark:text-dark-sage">Verified</span>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">AI Safe</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">20 Des 2026</span>
+          </footer>
+        </article>
+
+        <!-- Card 2 (Verified) -->
+        <article data-component-id="card-flat" data-component-type="card" data-component-variant="flat" class="px-gutter-lg py-gutter-md border-b border-light-divider dark:border-dark-divider hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Alur UI Halaman Checkout</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">State loading, error timeout QRIS, dan sukses konfirmasi pembayaran instan.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-sage-soft dark:bg-dark-sage-soft text-light-sage dark:text-dark-sage">Verified</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">18 Des 2026</span>
+          </footer>
+        </article>
+
+        <!-- Card 3 (Marketing only) -->
+        <article data-component-id="card-flat" data-component-type="card" data-component-variant="flat" class="px-gutter-lg py-gutter-md border-b border-light-divider dark:border-dark-divider hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Catatan Kampanye Video Q1</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Angle utama: bayar QRIS tanpa kartu kredit dalam tiga detik dari halaman utama.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">Marketing only</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">17 Des 2026</span>
+          </footer>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- 3. RIGHT PANE — EDITOR CANVAS (centered max-width 680px, #FAF9F6) -->
+    <main class="flex-1 min-w-0 min-h-[1024px] bg-light-surface dark:bg-dark-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- Top Role Lens & Action Strip -->
+      <header class="h-12 shrink-0 border-b border-light-divider dark:border-dark-divider px-gutter-xl flex items-center justify-between gap-gutter-md">
+        <!-- Left: Role Lens Selector + Read-Only Lock -->
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">Role Lens:</span>
+          <div class="flex items-center gap-gutter-xs">
+            <span class="inline-flex items-center h-8 px-gutter-sm rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft font-title text-title-sm whitespace-nowrap">
+              Marketing · Andi
+            </span>
+            <span class="inline-flex items-center gap-gutter-xs text-light-on-surface-muted dark:text-dark-on-surface-muted whitespace-nowrap">
+              <span class="material-symbols-outlined text-[14px]">lock</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Read-Only</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Right: Ghost Hairline Button + Understated Terracotta Primary Button -->
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button type="button" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-md rounded-sm border border-light-divider dark:border-dark-divider text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-body text-body-sm whitespace-nowrap transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px] text-light-on-accent-soft dark:text-dark-on-accent-soft">flag</span>
+            <span>Tandai Bingung</span>
+          </button>
+
+          <button id="export-context-btn" type="button" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-md rounded-sm bg-light-on-accent-soft dark:bg-terracotta-dark text-light-on-primary dark:text-dark-surface font-title text-title-sm whitespace-nowrap hover:opacity-90 transition-opacity duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]">auto_awesome</span>
+            <span>Export AI Context Pack</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Centered Editorial Reading Canvas -->
+      <div class="flex-1 overflow-y-auto px-gutter-xl md:px-canvas-pad py-section">
+        <article class="max-w-[680px] mx-auto">
+
+          <!-- Simplified Non-Tech Metadata Strip (NO YAML / Git jargon) -->
+          <div class="pb-gutter-md mb-gutter-xl border-b border-light-divider dark:border-dark-divider flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                Verified by Rozak · 20 Des 2026
+              </span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">·</span>
+              <span class="inline-flex items-center gap-gutter-xs text-light-sage dark:text-dark-sage">
+                <span class="material-symbols-outlined text-[15px]">check_circle</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">AI Safe for external video/copy tools</span>
+              </span>
+            </div>
+
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-sage-soft dark:bg-dark-sage-soft text-light-sage dark:text-dark-sage">
+              Fresh
+            </span>
+          </div>
+
+          <!-- Cleanly Rendered H1 (NO raw # markers) -->
+          <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface tracking-tight mb-gutter-md">
+            Contract API Checkout
+          </h1>
+
+          <!-- Inline Tag Row -->
+          <div class="flex flex-wrap items-center gap-gutter-sm mb-section">
+            <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft">#shared/api-contract</a>
+            <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-list dark:bg-dark-surface-list text-light-on-surface-muted dark:text-dark-on-surface-muted">#shared/product</a>
+            <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-list dark:bg-dark-surface-list text-light-on-surface-muted dark:text-dark-on-surface-muted">#role/marketing</a>
+          </div>
+
+          <!-- Section 1: Ringkasan Produk & Nilai Jual -->
+          <section class="mb-section">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight mb-gutter-md">
+              Ringkasan Produk &amp; Nilai Jual
+            </h2>
+            <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">
+              Alur checkout satu langkah dirancang agar pengguna dapat menyelesaikan transaksi dengan QRIS dinamis maupun SPayLater tanpa berpindah halaman. Tim produk menetapkan batas kadaluwarsa sesi sebesar 15 menit untuk menjaga akurasi stok dan rekonsiliasi pembayaran instan.
+            </p>
+          </section>
+
+          <!-- Section 2: Kontrak API Publik (Readable Endpoint Card) -->
+          <section class="mb-section">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight mb-gutter-md">
+              Kontrak API Publik
+            </h2>
+
+            <div class="rounded-sm border border-light-divider dark:border-dark-divider bg-light-surface-list dark:bg-dark-surface-list p-gutter-lg">
+              <div class="flex items-center justify-between gap-gutter-sm pb-gutter-sm mb-gutter-md border-b border-light-divider dark:border-dark-divider">
+                <code data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">POST /api/v1/checkout</code>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-sage dark:text-dark-sage">Public Endpoint</span>
+              </div>
+
+              <dl class="flex flex-col gap-gutter-sm">
+                <div class="flex items-baseline justify-between gap-gutter-md">
+                  <dt class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">plan_id</dt>
+                  <dd data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted text-right">ID paket langganan yang dipilih pengguna</dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-gutter-md">
+                  <dt class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">payment_method</dt>
+                  <dd data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted text-right">Metode resmi: QRIS dinamis atau SPayLater</dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-gutter-md">
+                  <dt class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">payment_url</dt>
+                  <dd data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted text-right">Tautan langsung halaman pembayaran</dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-gutter-md">
+                  <dt class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">expired_at</dt>
+                  <dd data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted text-right">Batas waktu sesi 15 menit (ISO-8601)</dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          <!-- Ultra-Quiet Collapsed Hairline Divider Row Replacing Backend-Only Block -->
+          <div class="my-section flex items-center gap-gutter-md">
+            <span class="flex-1 h-px bg-light-divider dark:bg-dark-divider"></span>
+            <span data-design-text-token="label-sm" class="font-mono font-medium text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">
+              — 1 internal technical block hidden for Marketing lens —
+            </span>
+            <span class="flex-1 h-px bg-light-divider dark:bg-dark-divider"></span>
+          </div>
+
+          <!-- Subtle Soft Inline Prompt Box Anchored Below Article -->
+          <aside class="rounded-sm bg-light-surface-list dark:bg-dark-surface-list border border-light-divider dark:border-dark-divider p-gutter-lg flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-[18px] text-light-on-accent-soft dark:text-dark-on-accent-soft shrink-0">auto_awesome</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
+              Butuh skrip video promosi? Klik <strong class="font-title text-light-on-surface dark:text-dark-on-surface">Export AI Context Pack</strong> untuk menyalin versi resmi terbaru ke alat AI favoritmu tanpa halusinasi fitur.
+            </p>
+          </aside>
+
+        </article>
+      </div>
+
+      <!-- Subtle Bottom-Right Whisper Footer -->
+      <footer class="px-gutter-xl py-gutter-md flex items-center justify-end">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          Read-Only Marketing Lens · Verified sources only
+        </span>
+      </footer>
+
+    </main>
+
+  </div>
+
+  <script>
+    const themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+    }
+
+    const exportBtn = document.getElementById('export-context-btn');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        const label = exportBtn.querySelector('span:last-child');
+        if (!label) return;
+        const original = label.textContent;
+        label.textContent = 'Copied AI Context Pack';
+        setTimeout(() => {
+          label.textContent = original;
+        }, 1800);
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- Collaborative AI Notes — Role Lens & Scoped Blocks -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note — Collaborative AI Notes (note.shaziadev.id)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'terracotta': '#C85A3F',
+        'terracotta-dark': '#E07A5F',
+        'floating-bar': '#1F1E1C',
+        'on-floating-bar': '#FAF9F6',
+        'light-surface': '#FAF9F6',
+        'light-surface-list': '#F4F2EC',
+        'light-surface-sidebar': '#EFECE5',
+        'light-surface-hover': '#EAE6DD',
+        'light-surface-active': '#FAF9F6',
+        'light-on-surface': '#1F1E1C',
+        'light-on-surface-muted': '#6A665F',
+        'light-on-surface-faint': '#A39E93',
+        'light-divider': '#E5E2DA',
+        'light-primary': '#1F1E1C',
+        'light-on-primary': '#FAF9F6',
+        'light-accent-soft': '#F4E8E4',
+        'light-on-accent-soft': '#9E3B23',
+        'light-sage': '#4F6D56',
+        'light-sage-soft': '#EBF0EC',
+        'light-draft-bg': '#ECEAE3',
+        'light-code-bg': '#F2EFE9',
+        'light-on-code-bg': '#1F1E1C',
+        'light-blockquote-bg': '#F5F2EB',
+        'light-on-blockquote-bg': '#4A4742',
+        'dark-surface': '#1E1E1C',
+        'dark-surface-list': '#191917',
+        'dark-surface-sidebar': '#121211',
+        'dark-surface-hover': '#242320',
+        'dark-surface-active': '#242320',
+        'dark-on-surface': '#ECEAE4',
+        'dark-on-surface-muted': '#8E8A82',
+        'dark-on-surface-faint': '#78746C',
+        'dark-divider': '#2B2A27',
+        'dark-primary': '#ECEAE4',
+        'dark-on-primary': '#1E1E1C',
+        'dark-accent-soft': '#31231F',
+        'dark-on-accent-soft': '#E07A5F',
+        'dark-sage': '#9DB59B',
+        'dark-sage-soft': '#262B25',
+        'dark-draft-bg': '#2B2A27',
+        'dark-code-bg': '#151513',
+        'dark-on-code-bg': '#ECEAE4',
+        'dark-code-sage': '#9DB59B',
+        'dark-blockquote-bg': '#242320',
+        'dark-on-blockquote-bg': '#B5B1A8',
+        'dark-bubble-bg': '#2B2A27',
+        'dark-bubble-border': '#3D3B36',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'canvas-pad': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    @keyframes caret-blink {
+      0%, 49% { border-color: #C85A3F; }
+      50%, 100% { border-color: transparent; }
+    }
+    .editor-caret {
+      animation: caret-blink 1.1s step-end infinite;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-accent-soft dark:selection:bg-dark-accent-soft">
+
+  <div class="min-h-[1024px] flex w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. LEFT SIDEBAR (232px, #EFECE5) -->
+    <aside class="hidden md:flex w-[232px] shrink-0 min-h-[1024px] bg-light-surface-sidebar dark:bg-dark-surface-sidebar border-r border-light-divider dark:border-dark-divider flex-col justify-between px-gutter-md py-gutter-lg transition-colors duration-state-change ease-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Minimal Workspace Header -->
+        <header class="flex items-center justify-between px-gutter-sm mb-gutter-xl">
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight">shazia-team</span>
+            <span class="inline-flex items-center gap-gutter-xs mt-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-light-sage dark:bg-dark-sage shrink-0"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">Synced · Open Spec</span>
+            </span>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Collapse sidebar" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]">dock_to_right</span>
+          </button>
+        </header>
+
+        <!-- Core Navigation -->
+        <nav aria-label="Primary views" class="flex flex-col gap-gutter-xs mb-gutter-xl">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">description</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">All Notes</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">14</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">keep</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Pinned</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px] text-light-on-surface-muted dark:text-dark-on-surface-muted">fact_check</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">AI Review Queue</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft tabular-nums">2</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[17px]">delete</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Trash</span>
+            </span>
+          </a>
+        </nav>
+
+        <!-- Nested #TAGS Tree -->
+        <div class="px-gutter-sm mb-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted uppercase tracking-wider">#Tags</span>
+        </div>
+        <nav aria-label="Tag tree" class="flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-[15px]">expand_more</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">#shared</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">6</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm">/api-contract</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/product</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change mt-gutter-xs">
+            <span class="flex items-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-[15px]">expand_more</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">#role</span>
+            </span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">8</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/backend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/frontend</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+          </a>
+
+          <a href="#" class="flex items-center justify-between pl-gutter-xl pr-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">/marketing</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Sidebar Footer -->
+      <div class="pt-gutter-md border-t border-light-divider dark:border-dark-divider flex items-center justify-between px-gutter-xs">
+        <button type="button" class="inline-flex items-center gap-gutter-sm h-8 px-gutter-xs rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="w-2 h-2 rounded-full bg-light-sage dark:bg-dark-sage shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-mono text-label-sm">MCP · Active</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" aria-label="Focus mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]">center_focus_strong</span>
+          </button>
+
+          <button id="theme-toggle" type="button" aria-label="Toggle dark mode" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]">dark_mode</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 2. MIDDLE COLUMN — NOTE LIST (296px, #F4F2EC) -->
+    <section aria-label="Note list" class="hidden md:flex w-[296px] shrink-0 min-h-[1024px] bg-light-surface-list dark:bg-dark-surface-list border-r border-light-divider dark:border-dark-divider flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Minimal Top Bar -->
+      <div class="px-gutter-md py-gutter-sm border-b border-light-divider dark:border-dark-divider flex items-center gap-gutter-sm">
+        <button type="button" class="flex-1 h-8 flex items-center justify-between px-gutter-md rounded bg-light-surface dark:bg-dark-surface border border-light-divider dark:border-dark-divider text-light-on-surface-muted dark:text-dark-on-surface-muted hover:border-light-on-surface-faint dark:hover:border-dark-on-surface-faint transition-colors duration-state-change ease-state-change">
+          <span class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[15px]">search</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Search or ⌘K...</span>
+          </span>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="New note (⌘N)" title="New note (⌘N)" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[19px]">add</span>
+        </button>
+      </div>
+
+      <!-- Stacked Flat Note Cards -->
+      <div class="flex-1 overflow-y-auto">
+
+        <!-- Card 1 (ACTIVE) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="px-gutter-lg py-gutter-md bg-light-surface-active dark:bg-dark-surface-active border-l-2 border-terracotta dark:border-terracotta-dark border-b border-b-light-divider dark:border-b-dark-divider cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Contract API Checkout</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Checkout satu langkah mendukung QRIS dan SPayLater dengan batas waktu pembayaran 15 menit.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-sage-soft dark:bg-dark-sage-soft text-light-sage dark:text-dark-sage">Verified</span>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">v4</span>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">AI Safe</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">20 Des 2026</span>
+          </footer>
+        </article>
+
+        <!-- Card 2 -->
+        <article data-component-id="card-flat" data-component-type="card" data-component-variant="flat" class="px-gutter-lg py-gutter-md border-b border-light-divider dark:border-dark-divider hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Aturan Promo Founding Member</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Diskon tahun pertama untuk pendaftar waitlist sebelum peluncuran publik kuartal ini.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">Draft</span>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs border border-terracotta dark:border-terracotta-dark text-light-on-accent-soft dark:text-dark-on-accent-soft">Needs Review</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">19 Des 2026</span>
+          </footer>
+        </article>
+
+        <!-- Card 3 -->
+        <article data-component-id="card-flat" data-component-type="card" data-component-variant="flat" class="px-gutter-lg py-gutter-md border-b border-light-divider dark:border-dark-divider hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Alur UI Halaman Checkout</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">State loading, error timeout QRIS, dan sukses konfirmasi pembayaran instan.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-sage-soft dark:bg-dark-sage-soft text-light-sage dark:text-dark-sage">Verified</span>
+              <span data-design-text-token="label-sm" class="inline-flex items-center gap-gutter-xs font-mono text-label-sm px-gutter-xs rounded-xs bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                <span class="w-1.5 h-1.5 rounded-full bg-terracotta dark:bg-terracotta-dark shrink-0"></span>
+                Flagged
+              </span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">18 Des 2026</span>
+          </footer>
+        </article>
+
+        <!-- Card 4 -->
+        <article data-component-id="card-flat" data-component-type="card" data-component-variant="flat" class="px-gutter-lg py-gutter-md border-b border-light-divider dark:border-dark-divider hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change cursor-pointer">
+          <header class="mb-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Catatan Kampanye Video Q1</h3>
+          </header>
+          <div class="mb-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-2">Angle utama: bayar QRIS tanpa kartu kredit dalam tiga detik dari halaman utama.</p>
+          </div>
+          <footer class="flex items-center justify-between gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-xs rounded-xs bg-light-draft-bg dark:bg-dark-draft-bg text-light-on-surface-muted dark:text-dark-on-surface-muted">Marketing only</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">17 Des 2026</span>
+          </footer>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- 3. RIGHT PANE — EDITOR CANVAS (fluid, #FAF9F6) -->
+    <main class="flex-1 min-w-0 min-h-[1024px] bg-light-surface dark:bg-dark-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- Top Role Lens & Utility Strip -->
+      <header class="h-12 shrink-0 border-b border-light-divider dark:border-dark-divider px-gutter-xl flex items-center justify-between gap-gutter-md">
+        <!-- Left: Role Lens Segmented Pills -->
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">Role Lens:</span>
+          <div role="tablist" aria-label="Role Lens" class="flex items-center gap-gutter-xs">
+            <button type="button" role="tab" aria-selected="true" data-role-lens="backend" class="role-lens-btn h-8 px-gutter-sm rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft font-title text-title-sm whitespace-nowrap transition-colors duration-state-change ease-state-change">Backend · Rozak</button>
+
+            <button type="button" role="tab" aria-selected="false" data-role-lens="frontend" class="role-lens-btn h-8 px-gutter-sm rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-body text-body-sm whitespace-nowrap transition-colors duration-state-change ease-state-change">Frontend · Kifli</button>
+
+            <button type="button" role="tab" aria-selected="false" data-role-lens="marketing" class="role-lens-btn h-8 px-gutter-sm rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-body text-body-sm whitespace-nowrap transition-colors duration-state-change ease-state-change">Marketing · Andi</button>
+          </div>
+        </div>
+
+        <!-- Right: Compact Utilities (all h-8) -->
+        <div class="flex items-center gap-gutter-xs shrink-0">
+          <button type="button" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-sm rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-body text-body-sm transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]">inventory_2</span>
+            <span>Context Pack</span>
+          </button>
+
+          <button type="button" class="inline-flex items-center gap-gutter-xs h-8 px-gutter-sm rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-body text-body-sm transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]">center_focus_weak</span>
+            <span>Focus</span>
+          </button>
+
+          <button type="button" aria-label="More options" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]">more_horiz</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Centered Editorial Document Canvas -->
+      <div class="flex-1 overflow-y-auto px-gutter-xl md:px-canvas-pad py-section">
+        <article class="max-w-[680px] mx-auto">
+
+          <!-- Editorial Frontmatter Strip -->
+          <div class="pb-gutter-md mb-gutter-xl border-b border-light-divider dark:border-dark-divider flex flex-col gap-gutter-sm">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                id: api-checkout-v1 · owner: rozak · last_verified: 20 Des 2026
+              </span>
+
+              <div class="flex items-center gap-gutter-sm flex-wrap">
+                <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-sm py-gutter-xs rounded-xs bg-light-sage-soft dark:bg-dark-sage-soft text-light-sage dark:text-dark-sage">Verified</span>
+
+                <button id="ai-safe-toggle" type="button" aria-pressed="true" class="inline-flex items-center gap-gutter-xs font-mono text-label-sm px-gutter-sm py-gutter-xs rounded-xs bg-light-surface-list dark:bg-dark-surface-list border border-light-divider dark:border-dark-divider text-light-on-surface dark:text-dark-on-surface hover:border-light-on-surface-faint transition-colors duration-state-change ease-state-change">
+                  <span class="w-2 h-2 rounded-full bg-light-sage dark:bg-dark-sage shrink-0"></span>
+                  <span>AI Safe: ON</span>
+                </button>
+
+                <span data-design-text-token="label-sm" class="inline-flex items-center gap-gutter-xs font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  <span class="material-symbols-outlined text-[14px]">lock</span>
+                  <span>Human-verified</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mr-gutter-xs">roles:</span>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-sm rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft">backend</span>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-sm rounded-full bg-light-surface-list dark:bg-dark-surface-list text-light-on-surface-muted dark:text-dark-on-surface-muted border border-light-divider dark:border-dark-divider">frontend</span>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm px-gutter-sm rounded-full bg-light-surface-list dark:bg-dark-surface-list text-light-on-surface-muted dark:text-dark-on-surface-muted border border-light-divider dark:border-dark-divider">marketing</span>
+            </div>
+          </div>
+
+          <!-- Document Title with Raw Markdown Marker -->
+          <div class="flex items-center gap-gutter-sm mb-gutter-md">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">#</span>
+            <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface tracking-tight">Contract API Checkout</h1>
+          </div>
+
+          <!-- Inline Tag Row -->
+          <div class="flex flex-wrap items-center gap-gutter-sm mb-section">
+            <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft">#shared/api-contract</a>
+            <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-list dark:bg-dark-surface-list text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">#shared/product</a>
+            <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-list dark:bg-dark-surface-list text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">#role/marketing</a>
+          </div>
+
+          <!-- Section 1 -->
+          <section class="mb-section">
+            <div class="flex items-center gap-gutter-sm mb-gutter-md">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">##</span>
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">Ringkasan Produk &amp; Nilai Jual</h2>
+            </div>
+            <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">
+              Alur checkout satu langkah dirancang agar pengguna dapat menyelesaikan transaksi dengan QRIS dinamis maupun SPayLater tanpa berpindah halaman. Tim produk menetapkan batas kadaluwarsa sesi sebesar 15 menit untuk menjaga akurasi stok dan rekonsiliasi pembayaran instan.
+            </p>
+          </section>
+
+          <!-- Section 2 -->
+          <section class="mb-section">
+            <div class="flex items-center gap-gutter-sm mb-gutter-md">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">##</span>
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">Kontrak API Publik</h2>
+            </div>
+            <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">
+              Klien mengirim permintaan ke
+              <code class="font-mono text-mono-sm px-gutter-xs rounded-xs bg-light-code-bg dark:bg-dark-code-bg text-light-on-code-bg dark:text-dark-on-code-bg">POST /api/v1/checkout</code>
+              dengan parameter wajib
+              <code class="font-mono text-mono-sm px-gutter-xs rounded-xs bg-light-code-bg dark:bg-dark-code-bg text-light-on-code-bg dark:text-dark-on-code-bg">plan_id</code>
+              dan
+              <code class="font-mono text-mono-sm px-gutter-xs rounded-xs bg-light-code-bg dark:bg-dark-code-bg text-light-on-code-bg dark:text-dark-on-code-bg">payment_method</code>.
+              Server mengembalikan objek berisi
+              <code class="font-mono text-mono-sm px-gutter-xs rounded-xs bg-light-code-bg dark:bg-dark-code-bg text-light-on-code-bg dark:text-dark-on-code-bg">payment_url</code>
+              serta stempel waktu
+              <span class="border-r-2 border-terracotta dark:border-terracotta-dark pr-gutter-xs editor-caret"><code class="font-mono text-mono-sm px-gutter-xs rounded-xs bg-light-code-bg dark:bg-dark-code-bg text-light-on-code-bg dark:text-dark-on-code-bg">expired_at</code></span>
+              dalam format ISO-8601.
+            </p>
+          </section>
+
+          <!-- Scoped Internal Block (Visible in Backend Role Lens) -->
+          <aside id="scoped-backend-block" class="border border-dashed border-light-divider dark:border-dark-divider bg-light-surface-list dark:bg-dark-surface-list rounded-sm p-gutter-lg">
+            <div class="flex items-center justify-between gap-gutter-sm pb-gutter-sm mb-gutter-md border-b border-light-divider dark:border-dark-divider">
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                role: backend-only · excluded from Marketing &amp; external AI Context Pack
+              </span>
+              <span class="material-symbols-outlined text-[15px] text-light-on-surface-muted dark:text-dark-on-surface-muted">visibility_off</span>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm mb-gutter-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted select-none">###</span>
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Catatan Internal Infrastruktur</h3>
+            </div>
+
+            <p data-design-text-token="body-lg" class="font-display text-body-lg text-light-on-surface dark:text-dark-on-surface">
+              Webhook gateway pembayaran diproses melalui antrean retry PostgreSQL menggunakan
+              <code class="font-mono text-mono-sm px-gutter-xs rounded-xs bg-light-code-bg dark:bg-dark-code-bg text-light-on-code-bg dark:text-dark-on-code-bg">idempotency_key</code>
+              per transaksi. Jika callback tertunda lebih dari 8 detik, worker melakukan polling status langsung ke penyedia QRIS sebelum menandai sesi gagal.
+            </p>
+          </aside>
+
+        </article>
+      </div>
+
+      <!-- Subtle Bottom-Right Whisper Footer -->
+      <footer class="px-gutter-xl py-gutter-md flex items-center justify-end">
+        <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          Canonical .md · Synced from GitHub · Local cache ready
+        </span>
+      </footer>
+
+    </main>
+
+  </div>
+
+  <script>
+    // Theme toggle
+    const themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+    }
+
+    // AI Safe toggle
+    const aiSafeToggle = document.getElementById('ai-safe-toggle');
+    if (aiSafeToggle) {
+      aiSafeToggle.addEventListener('click', () => {
+        const isOn = aiSafeToggle.getAttribute('aria-pressed') === 'true';
+        aiSafeToggle.setAttribute('aria-pressed', String(!isOn));
+        const label = aiSafeToggle.querySelector('span:last-child');
+        if (label) label.textContent = !isOn ? 'AI Safe: ON' : 'AI Safe: OFF';
+      });
+    }
+
+    // Role Lens switcher (shows/hides backend-only scoped block)
+    const lensButtons = document.querySelectorAll('.role-lens-btn');
+    const backendBlock = document.getElementById('scoped-backend-block');
+    lensButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        lensButtons.forEach((b) => {
+          b.setAttribute('aria-selected', 'false');
+          b.className = 'role-lens-btn h-8 px-gutter-sm rounded-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-hover dark:hover:bg-dark-surface-hover font-body text-body-sm transition-colors duration-state-change ease-state-change';
+        });
+        btn.setAttribute('aria-selected', 'true');
+        btn.className = 'role-lens-btn h-8 px-gutter-sm rounded-sm bg-light-accent-soft dark:bg-dark-accent-soft text-light-on-accent-soft dark:text-dark-on-accent-soft font-title text-title-sm transition-colors duration-state-change ease-state-change';
+        if (backendBlock) {
+          backendBlock.hidden = btn.dataset.roleLens !== 'backend';
+        }
+      });
+    });
+  </script>
+
+
+</body></html>
