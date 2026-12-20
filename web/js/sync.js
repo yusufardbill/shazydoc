@@ -23,13 +23,14 @@ const listeners = new Set();
 
 const st = {
   available: false, // the account's plan includes sync
+  readOnly: false, // plan ended but the account has synced notes: pull only
   linkedTo: null, // account this browser's notes are linked to
   state: 'off', // off | idle | syncing | offline | error
   error: null,
   lastSync: 0,
   usage: null,
   limits: null,
-  workspaces: [], // { id, name, role, plan, members, member_limit, can_invite }
+  workspaces: [], // { id, name, role, plan, read_only, members, member_limit, can_invite }
   invites: [], // pending invites for this account
   canCreate: false,
 };
@@ -37,7 +38,7 @@ const st = {
 export const syncStatus = () => ({ ...st, on: isOn() });
 export const onSyncStatus = (fn) => listeners.add(fn);
 const emit = () => listeners.forEach((fn) => fn(syncStatus()));
-const isOn = () => !!session && st.available && st.linkedTo === session.email;
+const isOn = () => !!session && (st.available || st.readOnly) && st.linkedTo === session.email;
 
 class HttpError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
@@ -71,6 +72,7 @@ export async function setSession(s) {
   session = s;
   if (!s) {
     st.available = false;
+    st.readOnly = false;
     st.state = 'off';
     emit();
     return;
@@ -107,6 +109,7 @@ export async function refreshSyncStatus() {
   try {
     const s = await api('GET', '/api/sync/status');
     st.available = !!s.enabled;
+    st.readOnly = !s.enabled && !!s.read_only;
     st.usage = s.usage ?? null;
     st.limits = s.limits ?? null;
   } catch {
@@ -178,8 +181,11 @@ async function runSync() {
       if (isOn()) {
         if (meta.account !== session?.email) st.linkedTo = meta.account ?? null; // changed in another tab
         else {
+          // Personal notes stay editable here even when the plan ended
+          // (readOnly is false so local edits are kept); they just don't
+          // upload until the plan is back.
           const scope = { ws: null, records, store: 'sync', cursorKey: 'cursor', readOnly: false };
-          await push(scope);
+          if (st.available) await push(scope);
           await pull(scope, meta.cursor || 0);
         }
       }
@@ -219,7 +225,7 @@ async function syncWorkspaces(wrecords, meta) {
   await db.putMeta([{ key: 'workspaces', value: st.workspaces }]);
   await drop(workspacesToDrop(app.allNotes(), st.workspaces.map((w) => w.id)));
   for (const w of st.workspaces) {
-    const scope = { ws: w.id, records: wrecords, store: 'wsync', cursorKey: `cursor:${w.id}`, readOnly: w.role === 'viewer' };
+    const scope = { ws: w.id, records: wrecords, store: 'wsync', cursorKey: `cursor:${w.id}`, readOnly: w.role === 'viewer' || !!w.read_only };
     try {
       if (!scope.readOnly) await push(scope);
       await pull(scope, meta[scope.cursorKey] || 0);
@@ -257,7 +263,10 @@ function handleError(e) {
     st.state = 'off';
     app.signedOut();
   } else if (e.status === 403) {
+    // Plan ended mid-sync: drop to read-only and ask the server what's left.
     st.available = false;
+    st.readOnly = true;
+    refreshSyncStatus();
   }
 }
 

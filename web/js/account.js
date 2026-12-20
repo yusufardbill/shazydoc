@@ -1,11 +1,13 @@
 // Account drawer: sign in with a magic link or Google (M2), see and revoke
-// devices, sign out, turn cloud sync on or off for this browser (M3), and
-// shared workspaces and AI access (M4, in teamui.js).
+// devices, sign out, turn cloud sync on or off for this browser (M3),
+// shared workspaces and AI access (M4, in teamui.js), and the plan, share
+// links and account data (M5, M6, in planui.js).
 // User strings only ever reach the DOM through text nodes.
 import { relativeTime, plural } from './notes.js';
 import { icon } from './icons.js';
 import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, refreshSyncStatus } from './sync.js';
 import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut } from './teamui.js';
+import { initPlanUI, loadPlanData, resetPlanUI, planCard, sharesSection, dataSection, openPricing } from './planui.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -14,7 +16,7 @@ let toast;
 let backupNow; // downloads a ZIP backup of this browser's notes
 let localCount; // live personal notes in this browser
 let openSpace; // switches the app to a space
-let config = { accounts: false, google: false };
+let config = { accounts: false, google: false, admin_contact: '' };
 let me = { user: null };
 let sentTo = null; // email a link was just sent to
 
@@ -52,7 +54,7 @@ export function openAccount() {
   $('#account-drawer').hidden = false;
   $('#account-drawer').querySelector('input, button.primary, .account-close')?.focus();
   refresh().then(async () => {
-    if (me.user && !me.pending) { await loadTeamData(); if (isAccountOpen()) render(); }
+    if (me.user && !me.pending) { await Promise.all([loadTeamData(), loadPlanData()]); if (isAccountOpen()) render(); }
   }).catch(() => {});
   refreshSyncStatus();
 }
@@ -66,7 +68,8 @@ function localCard() {
   return el('div', { class: 'acct-card' },
     el('div', { class: 'acct-card-head' },
       el('span', { class: 'acct-card-title' }, el('span', { class: 'dot accent' }), 'Local-first (Free)'),
-      el('span', { class: 'badge' }, 'Active')),
+      me.user ? el('span', { class: 'badge' }, 'Active')
+        : el('button', { class: 'text-btn', onclick: () => { closeAccount(); openPricing(); } }, 'See plans')),
     el('p', { class: 'acct-text' }, me.user
       ? 'Your notes are stored in this browser only. Cloud sync isn\'t available for this account yet.'
       : 'Your notes are stored in this browser only and never leave this device. Sign in to sync them across your devices.'));
@@ -77,6 +80,15 @@ const mb = (bytes) => (bytes < MB / 10 && bytes > 0 ? '0.1' : (bytes / MB).toFix
 
 function syncCard() {
   const s = syncStatus();
+  if (s.on && !s.available) {
+    // The plan ended: synced notes stay, nothing new is uploaded.
+    return el('div', { class: 'acct-card acct-sync' },
+      el('div', { class: 'acct-card-head' },
+        el('span', { class: 'acct-card-title' }, el('span', { class: 'dot accent' }), 'Cloud sync'),
+        el('span', { class: 'badge muted' }, 'Read-only')),
+      el('p', { class: 'acct-text' }, 'Your plan doesn\'t include sync now. Your synced notes stay here and in your account, and you can read and export them. New edits stay in this browser until you renew.'),
+      el('div', { class: 'acct-row' }, el('button', { class: 'text-btn', onclick: stopSync }, 'Turn off on this browser')));
+  }
   if (!s.available) return localCard();
   if (!s.on) {
     const n = localCount();
@@ -197,9 +209,12 @@ function signedInView() {
       el('p', { class: 'acct-label' }, `Devices · ${me.devices.length} of ${me.max_devices}`),
       devicesList(),
       el('p', { class: 'acct-text muted' }, 'Removing a device signs it out right away.')),
+    planCard(),
     syncCard(),
+    sharesSection(),
     workspacesSection(),
     aiSection(),
+    dataSection(),
     el('div', { class: 'acct-foot' }, el('button', { class: 'btn', onclick: signOut }, 'Sign out')),
   ];
 }
@@ -243,6 +258,7 @@ async function signOut() {
     me = { user: null };
     await setSession(null);
     await teamSignedOut();
+    resetPlanUI();
     sentTo = null;
     renderButton();
     render();
@@ -262,9 +278,17 @@ const RESULTS = {
 
 export async function initAccount(helpers) {
   ({ el, toast, backupNow, localCount, openSpace } = helpers);
-  initTeamUI({
-    el, toast, api, openSpace, closeDrawer: closeAccount, email: () => me.user?.email,
-    rerender: () => { if (isAccountOpen() && me.user && !me.pending) render(); },
+  const rerender = () => { if (isAccountOpen() && me.user && !me.pending) render(); };
+  initTeamUI({ el, toast, api, openSpace, closeDrawer: closeAccount, email: () => me.user?.email, rerender });
+  initPlanUI({
+    el, toast, api, rerender, closeDrawer: closeAccount, email: () => me.user?.email, config: () => config,
+    signedOut: async () => {
+      me = { user: null };
+      await setSession(null);
+      await teamSignedOut();
+      renderButton();
+      render();
+    },
   });
   onSyncStatus(() => {
     renderButton();
@@ -281,7 +305,7 @@ export async function initAccount(helpers) {
   try {
     config = await api('GET', '/api/config');
   } catch {
-    config = { accounts: false, google: false }; // static hosting or older server
+    config = { accounts: false, google: false, admin_contact: '' }; // static hosting or older server
   }
   if (!config.accounts) { renderButton(); return; }
   try {
@@ -289,6 +313,7 @@ export async function initAccount(helpers) {
   } catch {
     return;
   }
+  if (me.user && !me.pending) loadPlanData().catch(() => {});
   if (result && result in RESULTS) {
     if (result === 'signed-in') {
       toast(me.pending ? 'Signed in, but you\'re at the device limit.' : `Signed in as ${me.user?.email}.`, 4000);

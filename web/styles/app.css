@@ -339,3 +339,17 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .ws-activity summary { cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-muted); padding: 4px 0; }
 .ws-manage .acct-label { margin-top: 12px; }
 .ws-invite { margin-bottom: 8px; }
+
+/* ---------- Plans (M5) and share links (M6) ---------- */
+.dialog.pricing { width: 760px; max-height: 84vh; overflow-y: auto; }
+.tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0; }
+.tier { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--border-hairline); border-radius: var(--r); background: var(--bg-list); }
+.tier.current { border-color: var(--accent); }
+.tier-name { font-size: 14px; font-weight: 600; }
+.tier-price { margin: 0; font: 600 16px/24px var(--font-ui); }
+.tier .acct-text { margin: 0; }
+.tier-features { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; line-height: 20px; flex: 1; }
+.tier .btn.wide { margin-top: auto; }
+.overlay .acct-row { display: flex; gap: 8px; align-items: center; }
+.overlay .acct-row .field { flex: 1; min-width: 0; }
+.check-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }

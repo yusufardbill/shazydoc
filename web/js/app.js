@@ -10,6 +10,7 @@ import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
+import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus } from './sync.js';
 import { mergeHistory } from './syncplan.js';
 
@@ -75,10 +76,12 @@ function roleIn(wsId) {
   if (!wsId) return 'owner';
   return workspaceOf(wsId)?.role || 'viewer';
 }
-const canWrite = (wsId = spaceId()) => roleIn(wsId) !== 'viewer';
+const canWrite = (wsId = spaceId()) => roleIn(wsId) !== 'viewer' && !(wsId && workspaceOf(wsId)?.read_only);
 const canDeleteForever = (n) => roleIn(n.workspace_id) === 'owner';
 const editable = (n) => !n.is_trashed && canWrite(n.workspace_id);
-const READ_ONLY = 'You have view-only access to this workspace.';
+const readOnlyText = (wsId = spaceId()) => (workspaceOf(wsId)?.read_only
+  ? 'This workspace\'s plan has ended, so its notes are read-only. You can still read and export them.'
+  : 'You have view-only access to this workspace.');
 
 function indexNote(n) {
   state.notes.set(n.id, n);
@@ -144,7 +147,7 @@ function renderSpaces() {
   const note = $('#space-note');
   const ws = workspaceOf(spaceId());
   note.hidden = !ws;
-  if (ws) note.textContent = ws.role === 'viewer' ? 'View only' : ws.role === 'owner' ? 'Owner' : 'Editor';
+  if (ws) note.textContent = ws.read_only ? 'Read-only: plan ended' : ws.role === 'viewer' ? 'View only' : ws.role === 'owner' ? 'Owner' : 'Editor';
   $('[data-action="new-note"]').disabled = !canWrite();
 }
 
@@ -287,7 +290,7 @@ async function maybePersistStorage() {
 }
 
 async function createNote(content = '', { focus = true } = {}) {
-  if (!canWrite()) { toast(READ_ONLY); return null; }
+  if (!canWrite()) { toast(readOnlyText()); return null; }
   if (state.view === 'trash') state.view = 'all';
   let body = content;
   if (!body && state.tag) body = `\n\n#${state.tag}`;
@@ -304,7 +307,7 @@ async function createNote(content = '', { focus = true } = {}) {
 async function updateNote(id, changes, msg) {
   const n = state.notes.get(id);
   if (!n) return;
-  if (!canWrite(n.workspace_id)) { toast(READ_ONLY); return; }
+  if (!canWrite(n.workspace_id)) { toast(readOnlyText(n.workspace_id)); return; }
   if (id === state.currentId) flushSave();
   const next = withChanges(state.notes.get(id), changes);
   indexNote(next);
@@ -466,7 +469,7 @@ async function restoreFile(file) {
 }
 
 async function importMarkdown(files) {
-  if (!canWrite()) { toast(READ_ONLY); return; }
+  if (!canWrite()) { toast(readOnlyText()); return; }
   const notes = [];
   for (const f of files) {
     if (f.size > MAX_FILE) { toast(`${f.name} is too large.`); continue; }
@@ -487,7 +490,7 @@ async function showHistory(n, x, y) {
   openMenu(x, y, items.slice(0, 15).map((h) => ({
     label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}`,
     run: async () => {
-      if (!canWrite(n.workspace_id)) { toast(READ_ONLY); return; }
+      if (!canWrite(n.workspace_id)) { toast(readOnlyText(n.workspace_id)); return; }
       if (!confirm('Restore this version? The current content will be saved to history.')) return;
       flushSave();
       const cur = state.notes.get(n.id);
@@ -532,13 +535,15 @@ function noteMenuItems(n) {
     { label: 'Export .html', run: () => exportNote(n, 'html') },
     { label: 'Export PDF', run: () => exportNote(n, 'pdf') },
   ];
-  const targets = wsList().filter((w) => w.role !== 'viewer' && w.id !== n.workspace_id);
+  const targets = wsList().filter((w) => w.role !== 'viewer' && !w.read_only && w.id !== n.workspace_id);
   const copy = targets.length ? [{ label: 'Copy to workspace…', run: () => copyToMenu(n, targets) }] : [];
+  const share = canShareNote(n) ? [{ label: 'Share link…', run: () => openShareDialog(n) }] : [];
   if (!write) return [...exports, ...copy];
   return [
     { label: n.is_pinned ? 'Unpin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
     '-',
     ...exports,
+    ...share,
     ...(copy.length ? ['-', ...copy] : []),
     '-',
     { label: 'Move to Trash', danger: true, run: () => updateNote(n.id, { is_trashed: true, is_pinned: false }, 'Moved to Trash.') },
@@ -570,6 +575,8 @@ const actions = () => [
   { label: 'Restore from backup', icon: 'bolt', run: () => $('#file-restore').click() },
   { label: 'Import .md files', icon: 'note', run: () => $('#file-import').click() },
   { label: 'Open Trash', icon: 'trash', run: () => setView('trash') },
+  ...(canShareNote(current()) ? [{ label: 'Share this note (link)', icon: 'link', run: () => openShareDialog(current()) }] : []),
+  ...(!$('#account-btn').hidden ? [{ label: 'See plans', icon: 'user', run: openPricing }] : []),
 ];
 
 let swItems = [];
@@ -813,6 +820,7 @@ function bindEvents() {
       if (!$('#menu').hidden) return closeMenu();
       if (!$('#switcher').hidden) return closeSwitcher();
       if (!$('#data-dialog').hidden) { $('#data-dialog').hidden = true; return; }
+      if (isPricingOpen()) return;
       if (isAccountOpen()) return closeAccount();
       if (app.classList.contains('focus')) return toggleFocus(false);
     }
@@ -889,7 +897,7 @@ async function boot() {
   // open note can be edited.
   let wsKey = '';
   onSyncStatus((s) => {
-    const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role]));
+    const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only]));
     if (key === wsKey) return;
     wsKey = key;
     if (spaceId() && !workspaceOf(spaceId())) { setSpace('personal'); return; }
@@ -897,7 +905,9 @@ async function boot() {
     if (n && !state.dirty) editor.load(n.content_md, { editable: editable(n) });
     renderAll();
   });
-  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace });
+  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace })
+    .then(() => { if (location.hash === '#pricing') openPricing(); });
+  window.addEventListener('hashchange', () => { if (location.hash === '#pricing') openPricing(); });
 }
 
 boot();
