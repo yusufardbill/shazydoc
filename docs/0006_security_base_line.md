@@ -64,6 +64,8 @@ This document is the required reference for *coding agents* and human *reviewers
   * *GitHub One-Way Sync* must verify `X-Hub-Signature-256`, use minimal permissions (`Contents: Read-only`), and block outbound network access to local IPs/internal metadata.
 * ***Read-Only Context Feed URL* Security:** Send `Cache-Control: no-store` and `X-Robots-Tag: noindex` headers, log access per token without storing document content, and prefer the `Authorization: Bearer` header.
 
+> Build status (branch `feat/phase2`): everything in this section is in place except the GitHub One-Way Sync items, which wait for that feature. Two clarifications: AI clients never write notes, they only add review-queue items, so the `author_type: ai-agent` lock is enforced by having no AI write path at all, plus an owner-only lock on verify, `ai_safe` and `last_verified` for every client. The path-traversal rule applies to the CLI; the MCP servers don't touch files.
+
 ---
 
 ## 3. Security Gate Checklist (Must Pass Before Release)

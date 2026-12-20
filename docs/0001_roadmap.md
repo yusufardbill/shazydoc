@@ -44,6 +44,8 @@ Delivered in milestones M1–M6, each deployable on its own (details in `docs/00
 | **Editor / Frontend** *(e.g. Kifli)* | Read, write, propose changes, manage tags | Draft preview, `propose_update`, `flag_mismatch`, Two-Way MCP |
 | **Viewer / Marketing** *(e.g. Andi)* | Read-only, export `.md`/PDF | Only `verified` + `ai_safe`, Context Pack, Read & Feedback MCP |
 
+The pairs above are examples. Permissions come from the role (Owner, Editor, Viewer); the lens (`backend`, `frontend`, `marketing`, or any name) is set per member by the owner and only decides which role blocks and notes they see. In the app, viewers see verified notes of their lens; anything compiled for an AI (Context Pack defaults, feed, Read & Feedback MCP) is also limited to `ai_safe`. Only the owner verifies.
+
 ## 4. Pricing & Monetization (4 Tiers)
 
 | Tier | Audience & capacity | Main features | Price / method |

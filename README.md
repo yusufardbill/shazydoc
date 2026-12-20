@@ -1,6 +1,6 @@
 # Shazydoc
 
-Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, up to 3 devices), cloud sync (M3), team workspaces with roles and a read-only MCP server for your own AI tools (M4) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
+Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, up to 3 devices), cloud sync (M3), team workspaces with roles and a read-only MCP server for your own AI tools (M4), and the Phase 2 AI layer (Role Lens, AI Context Pack, review queue, workspace MCP servers and a CLI) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
 
 Full plan: `docs/0001_roadmap.md`. Phase 1 milestones: `docs/0004_phase_1_task.md`.
 
@@ -181,6 +181,45 @@ Tokens expire (7 to 365 days), can be rotated or revoked any time in the same dr
 
 Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy's environment settings, never in the repo (`.env` files are git-ignored). Turn on GitHub secret scanning for the repository (Settings → Code security).
 
+## Workspace AI (Phase 2)
+
+Migration `0005_phase2.sql` runs on the next deploy; there are no new server environment variables. Everything here needs a paid workspace plan (a `free` workspace is read-only and gets no AI access).
+
+**Role Lens.** A note's frontmatter decides who sees it (`status`, `roles`, `ai_safe`, `last_verified`), and `<!-- role:backend-only -->` … `<!-- /role:backend-only -->` blocks are visible to that lens only. The owner sets each member's lens (e.g. `backend`, `frontend`, `marketing`) in Manage workspace. Viewers get only verified notes for their lens, filtered on the server; drafts never reach their browser. Only the workspace owner can mark a note verified, turn on `ai_safe` or change `last_verified`.
+
+**AI Context Pack.** Export → *AI Context Pack…* builds a paste-ready `.md` for one lens, with an optional instruction header, freshness dates and a size/token estimate. If the secret scanner finds something that looks like a key, copy and download wait until you tick that you checked it.
+
+**Workspace AI tokens.** In the Account drawer → AI access, pick the access:
+
+| Access | Endpoint | What the AI can do |
+| :--- | :--- | :--- |
+| Personal (read) | `/mcp` | Read your own personal notes (M4, unchanged). |
+| Read & Feedback | `/mcp/feedback`, `/feed/<token>` | `list_docs`, `get_doc`, `search_context` over verified + `ai_safe` notes of your lens, and `flag_mismatch`. |
+| Developer | `/mcp/developer`, CLI | `list_docs`, `get_doc`, `search`, `propose_update` (needs `base_version`) and `flag_mismatch`, over your lens. Owners and editors only. |
+
+A token is bound to the workspace, you, your lens and its scope; a `role` or `lens` argument from the AI is ignored. Changing your role or lens, or leaving the workspace, revokes your workspace tokens. Up to 10 active tokens per account. Proposals are limited to 20 an hour per token, reports to 30, and a workspace queue holds at most 200 open items.
+
+```sh
+claude mcp add --transport http shazydoc-developer https://note.shaziadev.id/mcp/developer --header "Authorization: Bearer shz_mcp_..."
+```
+
+**Review queue.** Manage workspace → *AI review queue* shows each proposal as a diff (hidden Unicode such as zero-width and bidi characters is shown as `U+XXXX`) and each mismatch report. Accepting writes the new version as you; if the note changed since the AI read it, the proposal is marked out of date instead. The AI never writes a note directly and can't verify one.
+
+**Read-Only Feed.** A Read & Feedback token also gives a feed URL that returns the pack as `text/markdown` (`Cache-Control: no-store`, `X-Robots-Tag: noindex`). `Authorization: Bearer` on `/feed` is preferred; `/feed/<token>` is for tools that only take a URL. When the scanner finds something, the feed answers 423 until the token's owner checks it under *Feed check* and approves it. Reads are logged per token without content.
+
+**CLI.** The same binary is the CLI:
+
+```sh
+export SHAZYDOC_URL=https://note.shaziadev.id SHAZYDOC_TOKEN=shz_mcp_...   # a Developer token
+shazydoc pull --role backend          # writes ./shazydoc-docs/*.md; --role only checks the token's lens
+shazydoc propose shazydoc-docs/checkout-api-01abcdef.md --message "New /v2 path"
+shazydoc pack --out context.md        # verified + ai_safe only; --include-drafts, --no-header, --reviewed
+```
+
+The CLI only reads and writes inside the current folder (no `../`, no symlinks out of it), keeps local edits on the next pull unless `--force`, and sends the token only over HTTPS (plain HTTP for localhost).
+
+Not built yet: GitHub one-way sync (P2.6).
+
 ## Security notes
 
 - CSP: `script-src 'self'`, no CDNs. Fonts are self-hosted.
@@ -195,4 +234,5 @@ Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy'
 - Workspaces: the server checks the caller's membership and role in the same transaction as every workspace read and write; the browser's workspace id and role are never trusted. Non-members get 404. Sensitive changes go to an append-only `audit_log` (database triggers block updates and deletes) without note content.
 - Share pages (`/p/<slug>`) use the same CSP, fetch the note without cookies and render it like exports; `noindex` by default; 120 requests a minute per IP. The full Phase 1 security gate is in `docs/0004_phase_1_task.md` M6.
 - Cloud mode is not end-to-end encrypted, and local mode keeps notes in the browser profile; the app says both in the Account drawer.
-- MCP tokens are 256-bit, stored only as SHA-256 hashes, scoped to read, rate limited per token (60/min) and per IP, and checked against the same sync entitlement on every call. Browser requests from other origins are refused.
+- MCP tokens are 256-bit, stored only as SHA-256 hashes, scoped (personal read, workspace Read & Feedback, or workspace Developer), rate limited per token (60/min) and per IP, and checked against the same entitlement and workspace membership on every call. Browser requests from other origins are refused.
+- AI writes only ever create proposals in the review queue. The owner-only verify lock is enforced in the sync code, so no client (AI or not) can verify around it.
