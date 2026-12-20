@@ -89,14 +89,30 @@ export function planPushResult(sent, local, rec, result, now = new Date()) {
   return {};
 }
 
-// Plan for one pulled note.
-export function planPulled(server, local, rec) {
+// Plan for one pulled note. In a read-only scope (a workspace where the user
+// is a viewer) the server copy always wins: a local edit could never be
+// pushed.
+export function planPulled(server, local, rec, readOnly = false) {
   if (!local) return { note: { ...adopt(server, null).note, version: server.version }, sync: { id: server.id, base: server.version, synced: server.version } };
+  if (readOnly && rec?.base !== server.version) {
+    const plan = adopt(server, local);
+    if (server.deleted_at) plan.purge = true;
+    return plan;
+  }
   if (isDirty(local, rec)) return {}; // the next push sends the local edit and the server resolves it
   if (rec.base === server.version) return {}; // already have it (often our own push coming back)
   const plan = adopt(server, local);
   if (server.deleted_at) plan.purge = true;
   return plan;
+}
+
+// Workspaces cached in this browser that the server no longer lists for the
+// account (removed, left or deleted): their notes are deleted here.
+export function workspacesToDrop(notes, listed) {
+  const keep = new Set(listed);
+  const out = new Set();
+  for (const n of notes) if (n.workspace_id && !keep.has(n.workspace_id)) out.add(n.workspace_id);
+  return [...out];
 }
 
 // Server history entries look like local ones; drop the ones this browser

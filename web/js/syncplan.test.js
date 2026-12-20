@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeNote, withChanges, tombstone } from './notes.js';
-import { isDirty, pendingChanges, batches, planPushResult, planPulled, mergeHistory } from './syncplan.js';
+import { isDirty, pendingChanges, batches, planPushResult, planPulled, mergeHistory, workspacesToDrop } from './syncplan.js';
 
 const t0 = new Date('2026-12-20T10:00:00.000Z');
 const later = (min) => new Date(t0.getTime() + min * 60_000);
@@ -115,4 +115,27 @@ test('mergeHistory drops versions already kept locally', () => {
   const merged = mergeHistory(local, remote);
   assert.equal(merged.length, 2);
   assert.equal(merged[0].version, 3);
+});
+
+test('read-only scopes take the server copy over local edits', () => {
+  const server = { ...makeNote('# Team', t0, 'dddddddd-0000-4000-8000-000000000000'), workspace_id: 'w1', version: 4 };
+  const local = { ...makeNote('# Old', t0, server.id), workspace_id: 'w1', version: 3 };
+  const edited = withChanges(local, { content_md: '# Edited while I was an editor' }, later(1));
+  const rec = { id: server.id, base: 3, synced: 3 };
+  assert.deepEqual(planPulled(server, edited, rec), {}, 'writable scope keeps the edit for the next push');
+  const plan = planPulled(server, edited, rec, true);
+  assert.equal(plan.note.content_md, '# Team');
+  assert.deepEqual(plan.sync, { id: server.id, base: 4, synced: 5 });
+  assert.deepEqual(planPulled(server, { ...local, version: 4 }, { id: server.id, base: 4, synced: 4 }, true), {});
+});
+
+test('workspacesToDrop lists cached workspaces the account lost', () => {
+  const notes = [
+    { id: 'a', workspace_id: null },
+    { id: 'b', workspace_id: 'w1' },
+    { id: 'c', workspace_id: 'w2' },
+    { id: 'd', workspace_id: 'w2' },
+  ];
+  assert.deepEqual(workspacesToDrop(notes, ['w1']), ['w2']);
+  assert.deepEqual(workspacesToDrop(notes, ['w1', 'w2']), []);
 });

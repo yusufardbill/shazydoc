@@ -2,8 +2,11 @@
 // from last-write-wins merges and restores, indexed by note_id), and for
 // cloud sync: sync (per note: base = last server version seen, synced =
 // local version that matches the server) and meta (linked account, cursor).
+// Workspace notes (M4) live in the same notes store with workspace_id set;
+// their sync records are in wsync and their cursors in meta as
+// cursor:<workspace id>, so personal sync can be reset on its own.
 const DB_NAME = 'shazydoc';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 let dbPromise = null;
 
 function req(r) {
@@ -37,6 +40,7 @@ export function openDB() {
       }
       if (!db.objectStoreNames.contains('sync')) db.createObjectStore('sync', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('wsync')) db.createObjectStore('wsync', { keyPath: 'id' });
     };
     r.onsuccess = () => {
       const db = r.result;
@@ -62,9 +66,9 @@ export async function getNote(id) {
 
 // One transaction, so notes, their sync records and the sync cursor never
 // get out of step. purge lists note ids whose history is deleted.
-export async function putNotes(notes, history = [], { sync = [], meta = [], purge = [] } = {}) {
+export async function putNotes(notes, history = [], { sync = [], wsync = [], meta = [], purge = [] } = {}) {
   const db = await openDB();
-  const tx = db.transaction(['notes', 'history', 'sync', 'meta'], 'readwrite');
+  const tx = db.transaction(['notes', 'history', 'sync', 'wsync', 'meta'], 'readwrite');
   for (const n of notes) tx.objectStore('notes').put(n);
   for (const id of purge) {
     const idx = tx.objectStore('history').index('note_id');
@@ -72,15 +76,50 @@ export async function putNotes(notes, history = [], { sync = [], meta = [], purg
   }
   for (const h of history) tx.objectStore('history').put(h);
   for (const r of sync) tx.objectStore('sync').put(r);
+  for (const r of wsync) tx.objectStore('wsync').put(r);
   for (const m of meta) tx.objectStore('meta').put(m);
   return done(tx);
 }
 
 export async function syncState() {
   const db = await openDB();
-  const tx = db.transaction(['sync', 'meta']);
-  const [records, meta] = await Promise.all([req(tx.objectStore('sync').getAll()), req(tx.objectStore('meta').getAll())]);
-  return { records: new Map(records.map((r) => [r.id, r])), meta: Object.fromEntries(meta.map((m) => [m.key, m.value])) };
+  const tx = db.transaction(['sync', 'wsync', 'meta']);
+  const [records, wrecords, meta] = await Promise.all([req(tx.objectStore('sync').getAll()),
+    req(tx.objectStore('wsync').getAll()), req(tx.objectStore('meta').getAll())]);
+  const map = (list) => new Map(list.map((r) => [r.id, r]));
+  return { records: map(records), wrecords: map(wrecords), meta: Object.fromEntries(meta.map((m) => [m.key, m.value])) };
+}
+
+export async function putMeta(entries) {
+  const db = await openDB();
+  const tx = db.transaction('meta', 'readwrite');
+  for (const m of entries) tx.objectStore('meta').put(m);
+  return done(tx);
+}
+
+// Delete the cached notes of the given workspaces (all workspaces when ids
+// is null): notes, history, sync records and cursors. Returns the note ids.
+export async function dropWorkspaces(ids = null) {
+  const want = ids && new Set(ids);
+  const db = await openDB();
+  const tx = db.transaction(['notes', 'history', 'wsync', 'meta'], 'readwrite');
+  const removed = [];
+  const notes = await req(tx.objectStore('notes').getAll());
+  const hist = tx.objectStore('history').index('note_id');
+  for (const n of notes) {
+    if (!n.workspace_id || (want && !want.has(n.workspace_id))) continue;
+    removed.push(n.id);
+    tx.objectStore('notes').delete(n.id);
+    tx.objectStore('wsync').delete(n.id);
+    hist.getAllKeys(n.id).onsuccess = (e) => { for (const k of e.target.result) tx.objectStore('history').delete(k); };
+  }
+  const meta = await req(tx.objectStore('meta').getAllKeys());
+  for (const k of meta) {
+    if (typeof k === 'string' && k.startsWith('cursor:') && (!want || want.has(k.slice(7)))) tx.objectStore('meta').delete(k);
+  }
+  if (!want) tx.objectStore('wsync').clear();
+  await done(tx);
+  return removed;
 }
 
 // Link this browser's notes to account (an email, or null to unlink) and

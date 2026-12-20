@@ -1,9 +1,14 @@
-// Cloud sync engine (M3). Pushes local changes, then pulls the server's
-// changes after the last cursor. Decisions live in syncplan.js; the server
-// resolves conflicts. Runs only when this browser is linked to the
-// signed-in account.
+// Cloud sync engine. Pushes local changes, then pulls the server's changes
+// after the last cursor. Decisions live in syncplan.js; the server resolves
+// conflicts and enforces roles.
+//
+// Two kinds of scope: personal notes (M3) sync only when this browser is
+// linked to the signed-in account; workspace notes (M4) sync whenever the
+// account is signed in, and the server decides what each member may see
+// and change. Cached workspace notes are deleted when the account loses
+// access, signs out or another account signs in.
 import * as db from './db.js';
-import { pendingChanges, batches, planPushResult, planPulled } from './syncplan.js';
+import { pendingChanges, batches, planPushResult, planPulled, workspacesToDrop } from './syncplan.js';
 
 const INTERVAL = 60_000;
 const EDIT_DELAY = 2_000;
@@ -24,6 +29,9 @@ const st = {
   lastSync: 0,
   usage: null,
   limits: null,
+  workspaces: [], // { id, name, role, plan, members, member_limit, can_invite }
+  invites: [], // pending invites for this account
+  canCreate: false,
 };
 
 export const syncStatus = () => ({ ...st, on: isOn() });
@@ -45,9 +53,13 @@ async function api(method, path, body) {
   return data;
 }
 
-// app: { allNotes(), getNote(id), isEditing(id), beforeSync(), apply(notes), changed(), signedOut() }
+// app: { allNotes(), getNote(id), isEditing(id), beforeSync(), apply(notes), removed(ids), changed(), signedOut() }
 export function initSync(callbacks) {
   app = callbacks;
+  // Workspaces known from the last sync, so the app works offline.
+  db.syncState().then(({ meta }) => {
+    if (!st.workspaces.length && Array.isArray(meta.workspaces)) { st.workspaces = meta.workspaces; emit(); }
+  }).catch(() => {});
   setInterval(() => { if (!document.hidden) scheduleSync(0); }, INTERVAL);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleSync(0); });
   window.addEventListener('online', () => scheduleSync(0));
@@ -63,13 +75,32 @@ export async function setSession(s) {
     emit();
     return;
   }
-  await refreshSyncStatus();
   const { meta } = await db.syncState();
+  if (meta.wsAccount !== s.email) {
+    // Another account's workspace notes never stay on screen.
+    await forgetWorkspaces();
+    await db.putMeta([{ key: 'wsAccount', value: s.email }]);
+  }
+  await refreshSyncStatus();
   st.linkedTo = meta.account ?? null;
   st.state = isOn() ? 'idle' : 'off';
   emit();
-  if (isOn()) scheduleSync(0);
+  scheduleSync(0);
 }
+
+// Delete every cached workspace note from this browser (sign-out, or a
+// different account signed in).
+export async function forgetWorkspaces() {
+  const ids = await db.dropWorkspaces(null);
+  await db.putMeta([{ key: 'workspaces', value: [] }, { key: 'wsAccount', value: null }]);
+  st.workspaces = [];
+  st.invites = [];
+  st.canCreate = false;
+  if (ids.length) app?.removed(ids);
+  emit();
+}
+
+const scopeOf = (wsId) => (wsId ? `?workspace=${encodeURIComponent(wsId)}` : '');
 
 export async function refreshSyncStatus() {
   if (!session) return;
@@ -106,7 +137,7 @@ export async function turnOffSync() {
 }
 
 export function scheduleSync(delay = EDIT_DELAY) {
-  if (!isOn()) return;
+  if (!session) return;
   clearTimeout(timer);
   timer = setTimeout(runSync, delay);
 }
@@ -118,10 +149,12 @@ export async function syncNow() {
 }
 
 // Versions of a note that lost a conflict on the server.
-export async function remoteHistory(id) {
-  if (!isOn()) return [];
+export async function remoteHistory(id, wsId = null) {
+  if (wsId ? !session : !isOn()) return [];
+  const qs = new URLSearchParams({ note: id });
+  if (wsId) qs.set('workspace', wsId);
   try {
-    return (await api('GET', `/api/sync/history?note=${encodeURIComponent(id)}`)).history;
+    return (await api('GET', `/api/sync/history?${qs}`)).history;
   } catch {
     return [];
   }
@@ -133,7 +166,7 @@ function withLock(fn) {
 }
 
 async function runSync() {
-  if (!isOn()) return;
+  if (!session) return;
   if (running) { again = true; return; }
   running = true;
   st.state = 'syncing';
@@ -141,14 +174,20 @@ async function runSync() {
   try {
     await withLock(async () => {
       app.beforeSync();
-      const { records, meta } = await db.syncState();
-      if (meta.account !== session?.email) { st.linkedTo = meta.account ?? null; return; } // changed in another tab
-      await push(records);
-      await pull(records, meta.cursor || 0);
+      const { records, wrecords, meta } = await db.syncState();
+      if (isOn()) {
+        if (meta.account !== session?.email) st.linkedTo = meta.account ?? null; // changed in another tab
+        else {
+          const scope = { ws: null, records, store: 'sync', cursorKey: 'cursor', readOnly: false };
+          await push(scope);
+          await pull(scope, meta.cursor || 0);
+        }
+      }
+      if (session) await syncWorkspaces(wrecords, meta);
     });
     st.lastSync = Date.now();
     st.state = isOn() ? 'idle' : 'off';
-    if (!rejected.size) st.error = null;
+    if (!rejected.size && !wsError) st.error = null;
   } catch (e) {
     handleError(e);
   } finally {
@@ -156,6 +195,53 @@ async function runSync() {
     emit();
     if (again) { again = false; scheduleSync(500); }
   }
+}
+
+let wsError = null;
+
+// Workspaces: refresh the list, drop the ones the account lost, then push
+// (unless view-only) and pull each one. A failure in one workspace doesn't
+// stop the others or personal sync.
+async function syncWorkspaces(wrecords, meta) {
+  wsError = null;
+  let list;
+  try {
+    list = await api('GET', '/api/workspaces');
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status === 401) throw e;
+    wsError = e.message;
+    st.error = wsError;
+    return;
+  }
+  st.workspaces = list.workspaces || [];
+  st.invites = list.invites || [];
+  st.canCreate = !!list.can_create;
+  await db.putMeta([{ key: 'workspaces', value: st.workspaces }]);
+  await drop(workspacesToDrop(app.allNotes(), st.workspaces.map((w) => w.id)));
+  for (const w of st.workspaces) {
+    const scope = { ws: w.id, records: wrecords, store: 'wsync', cursorKey: `cursor:${w.id}`, readOnly: w.role === 'viewer' };
+    try {
+      if (!scope.readOnly) await push(scope);
+      await pull(scope, meta[scope.cursorKey] || 0);
+    } catch (e) {
+      if (!(e instanceof HttpError) || e.status === 401) throw e;
+      if (e.status === 404) {
+        await drop([w.id]); // removed while we were syncing
+        st.workspaces = st.workspaces.filter((x) => x.id !== w.id);
+        await db.putMeta([{ key: 'workspaces', value: st.workspaces }]);
+      } else {
+        wsError = `${w.name}: ${e.message}`;
+        st.error = wsError;
+      }
+    }
+  }
+}
+
+async function drop(wsIds) {
+  if (!wsIds.length) return;
+  const ids = await db.dropWorkspaces(wsIds);
+  for (const id of ids) rejected.delete(id);
+  if (ids.length) { app.removed(ids); app.changed(); }
 }
 
 function handleError(e) {
@@ -178,16 +264,16 @@ function handleError(e) {
 // Plans are applied to the app's memory first, synchronously, so an edit
 // made while the request was in flight is never overwritten; then written
 // to IndexedDB in one transaction.
-async function commit(plans, records, meta = []) {
-  const notes = []; const history = []; const sync = []; const purge = [];
+async function commit(plans, scope, meta = []) {
+  const notes = []; const history = []; const recs = []; const purge = [];
   for (const p of plans) {
     if (p.note) notes.push(p.note);
     if (p.history) history.push(p.history);
     if (p.purge) purge.push(p.sync.id);
-    if (p.sync) { sync.push(p.sync); records.set(p.sync.id, p.sync); }
+    if (p.sync) { recs.push(p.sync); scope.records.set(p.sync.id, p.sync); }
   }
   if (notes.length) app.apply(notes);
-  if (notes.length || sync.length || meta.length) await db.putNotes(notes, history, { sync, meta, purge });
+  if (notes.length || recs.length || meta.length) await db.putNotes(notes, history, { [scope.store]: recs, meta, purge });
   if (notes.length) app.changed();
 }
 
@@ -198,17 +284,19 @@ function current(id) {
   return n && app.isEditing(id) ? { ...n, version: Number.NaN } : n;
 }
 
-async function push(records) {
-  const changes = pendingChanges(app.allNotes(), records, rejected);
+const inScope = (scope) => (n) => (n.workspace_id || null) === scope.ws;
+
+async function push(scope) {
+  const changes = pendingChanges(app.allNotes().filter(inScope(scope)), scope.records, rejected);
   const errors = [];
   for (const batch of batches(changes)) {
-    const { results } = await api('POST', '/api/sync/push', { notes: batch });
+    const { results } = await api('POST', `/api/sync/push${scopeOf(scope.ws)}`, { notes: batch });
     const sent = new Map(batch.map((c) => [c.id, c]));
     const plans = [];
     for (const r of results) {
       const c = sent.get(r.id);
       if (!c) continue;
-      const plan = planPushResult(c, current(r.id), records.get(r.id), r);
+      const plan = planPushResult(c, current(r.id), scope.records.get(r.id), r);
       if (plan.error) {
         rejected.set(r.id, c.version);
         errors.push(plan.error);
@@ -217,29 +305,30 @@ async function push(records) {
         plans.push(plan);
       }
     }
-    await commit(plans, records);
+    await commit(plans, scope);
   }
   if (errors.length) {
     st.error = errors.length === 1 ? `A note couldn't sync: ${errors[0]}` : `${errors.length} notes couldn't sync: ${errors[0]}`;
   }
 }
 
-async function pull(records, cursor) {
+async function pull(scope, cursor) {
+  const sep = scope.ws ? '&' : '?';
   for (let page = 0; page < 1000; page++) {
-    const res = await api('GET', `/api/sync/pull?cursor=${cursor}`);
+    const res = await api('GET', `/api/sync/pull${scopeOf(scope.ws)}${sep}cursor=${cursor}`);
     const plans = [];
     for (const n of res.notes) {
-      if (app.isEditing(n.id)) {
+      if (app.isEditing(n.id) && !scope.readOnly) {
         // Unsaved typing on this note: push it next time and let the server
         // decide, instead of replacing what's on screen.
-        const rec = records.get(n.id);
+        const rec = scope.records.get(n.id);
         plans.push({ sync: { id: n.id, base: rec ? rec.base : 0, synced: -1 } });
         continue;
       }
-      plans.push(planPulled(n, app.getNote(n.id), records.get(n.id)));
+      plans.push(planPulled(n, app.getNote(n.id), scope.records.get(n.id), scope.readOnly));
     }
     cursor = res.cursor;
-    await commit(plans, records, [{ key: 'cursor', value: cursor }]);
+    await commit(plans, scope, [{ key: scope.cursorKey, value: cursor }]);
     if (!res.more) return;
   }
 }

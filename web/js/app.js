@@ -10,7 +10,7 @@ import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
-import { initSync, scheduleSync, remoteHistory } from './sync.js';
+import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus } from './sync.js';
 import { mergeHistory } from './syncplan.js';
 
 setPurifier(DOMPurify);
@@ -30,6 +30,7 @@ const state = {
   tag: null,
   currentId: null,
   dirty: false,
+  space: LS.get('space') || 'personal', // 'personal' or a workspace id
 };
 
 const app = $('#app');
@@ -62,13 +63,30 @@ function toast(msg, ms = 2600) {
 const live = () => [...state.notes.values()].filter(isLive);
 const current = () => (state.currentId ? state.notes.get(state.currentId) : null);
 
+// ---------- spaces (M4): personal notes, or one shared workspace ----------
+// Roles only change what the UI offers; the server enforces them.
+const wsList = () => syncStatus().workspaces;
+const workspaceOf = (id) => wsList().find((w) => w.id === id);
+const spaceId = () => (state.space === 'personal' ? null : state.space);
+const inSpace = (n) => (n.workspace_id || null) === spaceId();
+const spaceNotes = () => live().filter(inSpace);
+const personalNotes = () => [...state.notes.values()].filter((n) => !n.workspace_id);
+function roleIn(wsId) {
+  if (!wsId) return 'owner';
+  return workspaceOf(wsId)?.role || 'viewer';
+}
+const canWrite = (wsId = spaceId()) => roleIn(wsId) !== 'viewer';
+const canDeleteForever = (n) => roleIn(n.workspace_id) === 'owner';
+const editable = (n) => !n.is_trashed && canWrite(n.workspace_id);
+const READ_ONLY = 'You have view-only access to this workspace.';
+
 function indexNote(n) {
   state.notes.set(n.id, n);
   state.tags.set(n.id, isLive(n) ? extractTags(n.content_md) : []);
 }
 
 function visibleNotes() {
-  let list = live();
+  let list = spaceNotes();
   if (state.view === 'trash') list = list.filter((n) => n.is_trashed);
   else {
     list = list.filter((n) => !n.is_trashed);
@@ -88,15 +106,52 @@ async function persist(notes, history = []) {
 function applySynced(notes) {
   for (const n of notes) {
     indexNote(n);
-    if (n.id === state.currentId && !state.dirty && isLive(n)) editor.load(n.content_md, { editable: !n.is_trashed });
+    if (n.id === state.currentId && !state.dirty && isLive(n)) editor.load(n.content_md, { editable: editable(n) });
   }
   pickCurrent();
   renderAll();
 }
 
+// Notes deleted from this browser by sync (the account lost a workspace).
+function removeNotes(ids) {
+  for (const id of ids) { state.notes.delete(id); state.tags.delete(id); }
+  if (ids.includes(state.currentId)) { state.currentId = null; state.dirty = false; }
+  if (spaceId() && !workspaceOf(spaceId())) state.space = 'personal';
+  pickCurrent();
+  renderAll();
+}
+
+function setSpace(id) {
+  flushSave();
+  state.space = id === 'personal' || workspaceOf(id) ? id : 'personal';
+  LS.set('space', state.space);
+  state.view = 'all';
+  state.tag = null;
+  state.currentId = null;
+  pickCurrent();
+  renderAll();
+}
+
+function renderSpaces() {
+  const list = wsList();
+  const picker = $('#space-picker');
+  picker.hidden = !list.length;
+  if (spaceId() && !workspaceOf(spaceId()) && list.length) state.space = 'personal';
+  const sel = $('#space-select');
+  sel.replaceChildren(el('option', { value: 'personal' }, 'Personal'),
+    ...list.map((w) => el('option', { value: w.id }, w.name)));
+  sel.value = state.space;
+  const note = $('#space-note');
+  const ws = workspaceOf(spaceId());
+  note.hidden = !ws;
+  if (ws) note.textContent = ws.role === 'viewer' ? 'View only' : ws.role === 'owner' ? 'Owner' : 'Editor';
+  $('[data-action="new-note"]').disabled = !canWrite();
+}
+
 // ---------- rendering ----------
 function renderSidebar() {
-  const notes = live();
+  renderSpaces();
+  const notes = spaceNotes();
   const active = notes.filter((n) => !n.is_trashed);
   $('[data-count="all"]').textContent = active.length || '';
   $('[data-count="pinned"]').textContent = active.filter((n) => n.is_pinned).length || '';
@@ -152,6 +207,10 @@ function renderPane() {
   $('#empty').hidden = !!n;
   $('#editor').hidden = !n;
   $('#trash-banner').hidden = !(n && n.is_trashed);
+  if (n?.is_trashed) {
+    $('[data-action="restore-current"]').hidden = !canWrite(n.workspace_id);
+    $('[data-action="delete-current"]').hidden = !canDeleteForever(n);
+  }
   updateMeta();
 }
 
@@ -172,7 +231,7 @@ async function renderStorage() {
   const last = Number(LS.get('lastBackup') || 0);
   const first = Number(LS.get('firstUse') || Date.now());
   const days = Math.floor((Date.now() - (last || first)) / 86400000);
-  const show = live().some((n) => !n.is_trashed) && days >= 7;
+  const show = personalNotes().some((n) => isLive(n) && !n.is_trashed) && days >= 7;
   hint.hidden = !show;
   if (show) hint.replaceChildren(last ? `Last backup ${plural(days, 'day')} ago. ` : 'Never backed up. ', el('button', { dataset: { action: 'backup-zip' } }, 'Back up now'));
 }
@@ -184,7 +243,7 @@ function openNote(id, { focus = false } = {}) {
   state.currentId = id;
   const n = current();
   if (n) {
-    editor.load(n.content_md, { editable: !n.is_trashed });
+    editor.load(n.content_md, { editable: editable(n) });
     app.classList.add('editing');
     if (focus) editor.focus(true);
   }
@@ -194,7 +253,7 @@ function openNote(id, { focus = false } = {}) {
 
 function onEditorChange(text) {
   const n = current();
-  if (!n || n.is_trashed) return;
+  if (!n || !editable(n)) return;
   state.dirty = true;
   $('#save-state').textContent = 'Saving…';
   updateMeta();
@@ -228,10 +287,11 @@ async function maybePersistStorage() {
 }
 
 async function createNote(content = '', { focus = true } = {}) {
+  if (!canWrite()) { toast(READ_ONLY); return null; }
   if (state.view === 'trash') state.view = 'all';
   let body = content;
   if (!body && state.tag) body = `\n\n#${state.tag}`;
-  const n = makeNote(body);
+  const n = { ...makeNote(body), workspace_id: spaceId() };
   indexNote(n);
   await persist([n]);
   if (!LS.get('firstUse')) LS.set('firstUse', String(Date.now()));
@@ -244,6 +304,7 @@ async function createNote(content = '', { focus = true } = {}) {
 async function updateNote(id, changes, msg) {
   const n = state.notes.get(id);
   if (!n) return;
+  if (!canWrite(n.workspace_id)) { toast(READ_ONLY); return; }
   if (id === state.currentId) flushSave();
   const next = withChanges(state.notes.get(id), changes);
   indexNote(next);
@@ -260,7 +321,10 @@ async function updateNote(id, changes, msg) {
 
 async function deleteForever(id) {
   const n = state.notes.get(id);
-  if (!n || !confirm(`Delete "${n.title || 'Untitled'}" forever? This can't be undone.`)) return;
+  if (!n) return;
+  if (!canDeleteForever(n)) { toast('Only the workspace owner can delete notes forever.'); return; }
+  const where = n.workspace_id ? ` It's deleted for everyone in ${workspaceOf(n.workspace_id)?.name || 'the workspace'}.` : '';
+  if (!confirm(`Delete "${n.title || 'Untitled'}" forever? This can't be undone.${where}`)) return;
   const t = tombstone(n);
   indexNote(t);
   await persist([t]);
@@ -271,7 +335,7 @@ async function deleteForever(id) {
 }
 
 async function emptyTrash() {
-  const trashed = live().filter((n) => n.is_trashed);
+  const trashed = spaceNotes().filter((n) => n.is_trashed && canDeleteForever(n));
   if (!trashed.length || !confirm(`Delete ${plural(trashed.length, 'note')} in Trash forever?`)) return;
   const ts = trashed.map((n) => tombstone(n));
   ts.forEach(indexNote);
@@ -285,7 +349,7 @@ function pickCurrent() {
   const list = visibleNotes();
   if (!current() || !isLive(current()) || !list.some((n) => n.id === state.currentId)) {
     state.currentId = list[0]?.id ?? null;
-    if (state.currentId) editor.load(current().content_md, { editable: !current().is_trashed });
+    if (state.currentId) editor.load(current().content_md, { editable: editable(current()) });
   }
 }
 
@@ -348,9 +412,11 @@ async function printNote(n) {
 function markBackup() { LS.set('lastBackup', String(Date.now())); renderStorage(); }
 const stamp = () => new Date().toISOString().slice(0, 10);
 
+// Backups hold personal notes only: workspace notes belong to the workspace
+// and stay in its cloud copy.
 function backup(kind) {
   flushSave();
-  const notes = [...state.notes.values()];
+  const notes = personalNotes();
   if (kind === 'json') download(`shazydoc-backup-${stamp()}.json`, backupJson(notes), 'application/json');
   else download(`shazydoc-backup-${stamp()}.zip`, new Blob([backupZip(notes)], { type: 'application/zip' }));
   markBackup();
@@ -361,9 +427,10 @@ async function mergeIncoming(incoming) {
   const toPut = [];
   const history = [];
   let added = 0; let updated = 0; let skipped = 0;
-  for (const inc of incoming) {
+  for (const raw of incoming) {
+    const inc = { ...raw, workspace_id: null }; // restores always go to personal notes
     const ex = state.notes.get(inc.id);
-    if (ex && !isLive(ex)) { skipped++; continue; } // deleted here: keep the delete
+    if (ex && (!isLive(ex) || ex.workspace_id)) { skipped++; continue; } // deleted here, or a workspace note
     const { winner, loser } = mergeLWW(ex, inc);
     if (loser) history.push(historyEntry(loser, 'conflict'));
     if (!ex) added++;
@@ -399,10 +466,11 @@ async function restoreFile(file) {
 }
 
 async function importMarkdown(files) {
+  if (!canWrite()) { toast(READ_ONLY); return; }
   const notes = [];
   for (const f of files) {
     if (f.size > MAX_FILE) { toast(`${f.name} is too large.`); continue; }
-    try { notes.push(noteFromMarkdownFile(f.name, await f.text())); } catch (e) { toast(e.message); }
+    try { notes.push({ ...noteFromMarkdownFile(f.name, await f.text()), workspace_id: spaceId() }); } catch (e) { toast(e.message); }
   }
   if (!notes.length) return;
   notes.forEach(indexNote);
@@ -414,11 +482,12 @@ async function importMarkdown(files) {
 
 // ---------- history (versions that lost a last-write-wins merge) ----------
 async function showHistory(n, x, y) {
-  const items = mergeHistory(await db.historyFor(n.id), await remoteHistory(n.id));
+  const items = mergeHistory(await db.historyFor(n.id), await remoteHistory(n.id, n.workspace_id));
   if (!items.length) { toast('No version history for this note yet.'); return; }
   openMenu(x, y, items.slice(0, 15).map((h) => ({
     label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}`,
     run: async () => {
+      if (!canWrite(n.workspace_id)) { toast(READ_ONLY); return; }
       if (!confirm('Restore this version? The current content will be saved to history.')) return;
       flushSave();
       const cur = state.notes.get(n.id);
@@ -433,7 +502,9 @@ async function showHistory(n, x, y) {
 }
 
 // ---------- menus ----------
+let menuAt = [200, 120];
 function openMenu(x, y, items) {
+  menuAt = [x, y];
   const m = $('#menu');
   m.replaceChildren();
   for (const it of items) {
@@ -449,21 +520,43 @@ function openMenu(x, y, items) {
 function closeMenu() { $('#menu').hidden = true; }
 
 function noteMenuItems(n) {
+  const write = canWrite(n.workspace_id);
   if (n.is_trashed) {
     return [
-      { label: 'Restore', run: () => updateNote(n.id, { is_trashed: false }, 'Note restored.') },
-      { label: 'Delete forever', danger: true, run: () => deleteForever(n.id) },
-    ];
+      write ? { label: 'Restore', run: () => updateNote(n.id, { is_trashed: false }, 'Note restored.') } : null,
+      canDeleteForever(n) ? { label: 'Delete forever', danger: true, run: () => deleteForever(n.id) } : null,
+    ].filter(Boolean);
   }
-  return [
-    { label: n.is_pinned ? 'Unpin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
-    '-',
+  const exports = [
     { label: 'Export .md', run: () => exportNote(n, 'md') },
     { label: 'Export .html', run: () => exportNote(n, 'html') },
     { label: 'Export PDF', run: () => exportNote(n, 'pdf') },
+  ];
+  const targets = wsList().filter((w) => w.role !== 'viewer' && w.id !== n.workspace_id);
+  const copy = targets.length ? [{ label: 'Copy to workspace…', run: () => copyToMenu(n, targets) }] : [];
+  if (!write) return [...exports, ...copy];
+  return [
+    { label: n.is_pinned ? 'Unpin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
+    '-',
+    ...exports,
+    ...(copy.length ? ['-', ...copy] : []),
     '-',
     { label: 'Move to Trash', danger: true, run: () => updateNote(n.id, { is_trashed: true, is_pinned: false }, 'Moved to Trash.') },
   ];
+}
+
+// A copy, not a move: the original stays where it was.
+function copyToMenu(n, targets) {
+  openMenu(menuAt[0], menuAt[1], targets.map((w) => ({
+    label: w.name,
+    run: async () => {
+      if (n.id === state.currentId) flushSave();
+      const copy = { ...makeNote(state.notes.get(n.id).content_md), workspace_id: w.id };
+      indexNote(copy);
+      await persist([copy]);
+      toast(`Copied to ${w.name}.`);
+    },
+  })));
 }
 
 // ---------- quick switcher ----------
@@ -498,7 +591,7 @@ function renderSwitcher() {
   box.replaceChildren();
   swItems = [];
   const groups = [];
-  const notes = live().filter((n) => !n.is_trashed);
+  const notes = spaceNotes().filter((n) => !n.is_trashed);
   if (q.startsWith('#')) {
     const tq = q.slice(1);
     const tags = [...new Set(notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)))].filter((t) => t.includes(tq)).sort().slice(0, 10);
@@ -636,7 +729,7 @@ const actionHandlers = {
 };
 
 async function openData() {
-  const notes = live();
+  const notes = personalNotes().filter(isLive);
   const persisted = await db.isPersisted();
   const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
   const last = Number(LS.get('lastBackup') || 0);
@@ -740,17 +833,20 @@ function bindEvents() {
   }
 
   // Another tab changed the data: reload, keep unsaved local edits.
-  channel?.addEventListener('message', async () => {
+  channel?.addEventListener('message', async (e) => {
+    if (e.data?.type === 'removed') { removeNotes(e.data.ids); return; }
     const notes = await db.allNotes();
     for (const n of notes) {
       const mine = state.notes.get(n.id);
       if (mine && n.version <= mine.version) continue;
       indexNote(n);
-      if (n.id === state.currentId && !state.dirty) editor.load(n.content_md, { editable: !n.is_trashed });
+      if (n.id === state.currentId && !state.dirty) editor.load(n.content_md, { editable: editable(n) });
     }
     pickCurrent();
     renderAll();
   });
+
+  $('#space-select').addEventListener('change', (e) => setSpace(e.target.value));
 }
 
 // ---------- boot ----------
@@ -769,6 +865,9 @@ async function boot() {
   } catch (e) {
     toast(`Local storage is unavailable: ${e.message}`, 8000);
   }
+  // A workspace with nothing cached here (e.g. signed out since): start in
+  // personal notes.
+  if (spaceId() && !live().some(inSpace)) state.space = 'personal';
   pickCurrent();
   renderAll();
 
@@ -782,10 +881,23 @@ async function boot() {
     isEditing: (id) => id === state.currentId && state.dirty,
     beforeSync: () => flushSave(),
     apply: applySynced,
+    removed: (ids) => { removeNotes(ids); channel?.postMessage({ type: 'removed', ids }); },
     changed: () => channel?.postMessage({ type: 'changed' }),
     signedOut: () => { toast('You were signed out, so sync stopped. Your notes stay in this browser.', 5000); refreshAccount(); },
   });
-  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => live().length });
+  // Workspaces or roles changed: refresh the space picker and whether the
+  // open note can be edited.
+  let wsKey = '';
+  onSyncStatus((s) => {
+    const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role]));
+    if (key === wsKey) return;
+    wsKey = key;
+    if (spaceId() && !workspaceOf(spaceId())) { setSpace('personal'); return; }
+    const n = current();
+    if (n && !state.dirty) editor.load(n.content_md, { editable: editable(n) });
+    renderAll();
+  });
+  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace });
 }
 
 boot();

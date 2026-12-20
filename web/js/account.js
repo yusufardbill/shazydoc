@@ -1,16 +1,19 @@
 // Account drawer: sign in with a magic link or Google (M2), see and revoke
-// devices, sign out, and turn cloud sync on or off for this browser (M3).
+// devices, sign out, turn cloud sync on or off for this browser (M3), and
+// shared workspaces and AI access (M4, in teamui.js).
 // User strings only ever reach the DOM through text nodes.
 import { relativeTime, plural } from './notes.js';
 import { icon } from './icons.js';
 import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, refreshSyncStatus } from './sync.js';
+import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut } from './teamui.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 let el;
 let toast;
 let backupNow; // downloads a ZIP backup of this browser's notes
-let localCount; // live notes in this browser
+let localCount; // live personal notes in this browser
+let openSpace; // switches the app to a space
 let config = { accounts: false, google: false };
 let me = { user: null };
 let sentTo = null; // email a link was just sent to
@@ -48,7 +51,9 @@ export function openAccount() {
   render();
   $('#account-drawer').hidden = false;
   $('#account-drawer').querySelector('input, button.primary, .account-close')?.focus();
-  refresh().catch(() => {});
+  refresh().then(async () => {
+    if (me.user && !me.pending) { await loadTeamData(); if (isAccountOpen()) render(); }
+  }).catch(() => {});
   refreshSyncStatus();
 }
 
@@ -133,7 +138,7 @@ async function stopSync() {
 
 function render() {
   const body = $('#account-body');
-  body.replaceChildren(...(me.user ? (me.pending ? pendingView() : signedInView()) : signedOutView()));
+  body.replaceChildren(...(me.user ? (me.pending ? pendingView() : signedInView()) : signedOutView()).filter(Boolean));
 }
 
 function signedOutView() {
@@ -193,6 +198,8 @@ function signedInView() {
       devicesList(),
       el('p', { class: 'acct-text muted' }, 'Removing a device signs it out right away.')),
     syncCard(),
+    workspacesSection(),
+    aiSection(),
     el('div', { class: 'acct-foot' }, el('button', { class: 'btn', onclick: signOut }, 'Sign out')),
   ];
 }
@@ -214,6 +221,7 @@ async function revokeDevice(d, btn) {
     if (d.id === me.device_id) {
       me = { user: null };
       await setSession(null);
+      await teamSignedOut();
       toast('Signed out.');
     } else if (me.pending) {
       await api('POST', '/api/devices/activate');
@@ -234,10 +242,11 @@ async function signOut() {
     await api('POST', '/api/auth/logout');
     me = { user: null };
     await setSession(null);
+    await teamSignedOut();
     sentTo = null;
     renderButton();
     render();
-    toast('Signed out. Your notes stay in this browser, and sync is paused.');
+    toast('Signed out. Your personal notes stay in this browser, sync is paused, and workspace notes were removed from it.');
   } catch (err) {
     toast(err.message, 5000);
   }
@@ -252,7 +261,11 @@ const RESULTS = {
 };
 
 export async function initAccount(helpers) {
-  ({ el, toast, backupNow, localCount } = helpers);
+  ({ el, toast, backupNow, localCount, openSpace } = helpers);
+  initTeamUI({
+    el, toast, api, openSpace, closeDrawer: closeAccount, email: () => me.user?.email,
+    rerender: () => { if (isAccountOpen() && me.user && !me.pending) render(); },
+  });
   onSyncStatus(() => {
     renderButton();
     if (isAccountOpen() && me.user && !me.pending) render();
