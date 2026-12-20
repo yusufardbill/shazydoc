@@ -49,12 +49,12 @@ Free, no account, all data in the browser. This is what goes to production first
 
 No sync yet. The goal is that users can sign in and manage their devices.
 
-- [ ] PostgreSQL + migrations: `users`, `sessions`, `magic_links`, `devices`.
-- [ ] Magic Link sign-in (256-bit token, hashed, single-use, expires in 15 minutes, rate limited per IP & email). Google OAuth (state + PKCE + `id_token` validation) can follow in this milestone too.
-- [ ] Session cookie `HttpOnly; Secure; SameSite=Lax`, session rotation on sign-in, CSRF on all mutations.
-- [ ] Max. 3 active devices; revoking a device invalidates its session on the server.
-- [ ] *Account* drawer in the UI. Local mode keeps working without signing in.
-- [ ] Router: stdlib `net/http` (Go 1.22+ patterns) is enough for this API. Move to Chi only if the middleware gets messy.
+- [x] PostgreSQL + migrations: `users`, `sessions`, `magic_links`, `devices`.
+- [x] Magic Link sign-in (256-bit token, hashed, single-use, expires in 15 minutes, rate limited per IP & email). Google OAuth (state + PKCE + `id_token` validation) can follow in this milestone too.
+- [x] Session cookie `HttpOnly; Secure; SameSite=Lax`, session rotation on sign-in, CSRF on all mutations.
+- [x] Max. 3 active devices; revoking a device invalidates its session on the server.
+- [x] *Account* drawer in the UI. Local mode keeps working without signing in.
+- [x] Router: stdlib `net/http` (Go 1.22+ patterns) is enough for this API. Move to Chi only if the middleware gets messy.
 
 ## M3 — Cloud Sync (Pro Individual)
 

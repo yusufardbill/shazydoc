@@ -6,6 +6,22 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: shazydoc
+          POSTGRES_PASSWORD: shazydoc
+          POSTGRES_DB: shazydoc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shazydoc"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://shazydoc:shazydoc@localhost:5432/shazydoc_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,5 +36,5 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=high
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -race ./...
       - run: go build -o /tmp/shazydoc ./cmd/shazydoc

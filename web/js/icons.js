@@ -19,6 +19,8 @@ const P = {
   keyboard: ['M3 6h18v10H3z', 'M7 10h.01', 'M11 10h.01', 'M15 10h.01', 'M8 13h8', 'M9 19l3 2 3-2'],
   tag: ['M3 12V4h8l10 10-8 8z', 'M7.5 7.5h.01'],
   bolt: ['M13 3L5 14h6l-1 7 8-11h-6z'],
+  user: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 20a8 8 0 0 1 16 0'],
+  close: ['M6 6l12 12', 'M18 6L6 18'],
 };
 
 export function icon(name, cls = 'ico') {

@@ -5,24 +5,25 @@
 * **Core editor:** **CodeMirror 6** (`@codemirror/lang-markdown` + *live decoration* + *floating bubble toolbar*), bundled with `esbuild`.
 * **Render & export:** `markdown-it` (`html: false`) + DOMPurify, Mermaid loaded only when a note has a ```` ```mermaid ```` block, ZIP via `fflate`. All versions are pinned in `package-lock.json`; fonts are self-hosted.
 * **Local storage (Phase 1):** IndexedDB (with a *persistent storage* API request).
-* **Backend & CLI (single binary):** **Go** + **PostgreSQL** (for cloud sync, auth, RBAC, billing, and later MCP/CLI). M1 uses only stdlib `net/http` with no dependencies; Chi will be reconsidered when the M2 API needs a lot of middleware.
+* **Backend & CLI (single binary):** **Go** + **PostgreSQL** (for cloud sync, auth, RBAC, billing, and later MCP/CLI). The API uses stdlib `net/http` (Go 1.22+ patterns); the only Go dependency is `pgx` for PostgreSQL. Chi will be reconsidered only if the middleware gets messy.
 * **Deployment:** One Docker image (distroless, nonroot) on a VPS via **Dokploy**, domain `note.shaziadev.id`.
 
 ## 2. Project Folder Structure
-Items marked *(M2+)* don't exist yet in M1.
+Items marked *(M3+)* don't exist yet.
 ```text
 shazydoc/
 ├─ cmd/shazydoc/             # Entry point: server + healthcheck subcommand
 ├─ internal/
 │  ├─ core/                  # Pure Go: tag parser (later YAML frontmatter, RBAC logic)
 │  ├─ server/                # Static server, security headers, CSP nonce
-│  ├─ api/                   # (M2+) REST handlers: auth, notes sync, billing, RBAC
-│  └─ db/                    # (M2+) PostgreSQL queries & migrations
+│  ├─ auth/                  # Accounts: magic link, Google sign-in, sessions, devices, mailer
+│  ├─ db/                    # PostgreSQL pool & embedded SQL migrations
+│  └─ api/                   # (M3+) REST handlers: notes sync, billing, RBAC
 ├─ web/                      # Static frontend, embedded into the binary
 │  ├─ index.html             # App shell + landing page
 │  ├─ mermaid-frame.html     # Mermaid render iframe (its own CSP)
 │  ├─ styles/                # tokens.css, app.css
-│  ├─ js/                    # app, db, editor, notes, parser, exporter, mermaid, ...
+│  ├─ js/                    # app, account, db, editor, notes, parser, exporter, mermaid, ...
 │  └─ dist/                  # esbuild output (not committed)
 ├─ scripts/build.mjs         # esbuild bundle + font copy
 ├─ shared/test-vectors/      # Shared test vectors: JS parser == Go parser

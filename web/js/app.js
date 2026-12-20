@@ -9,6 +9,7 @@ import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, 
 import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
+import { initAccount, toggleAccount, closeAccount, isAccountOpen } from './account.js';
 
 setPurifier(DOMPurify);
 
@@ -590,6 +591,8 @@ const actionHandlers = {
   'open-switcher': openSwitcher,
   'open-data': openData,
   'close-dialog': () => { $('#data-dialog').hidden = true; },
+  'open-account': () => { app.classList.remove('sidebar-open'); toggleAccount(); },
+  'close-account': closeAccount,
   'backup-zip': () => backup('zip'),
   'backup-json': () => backup('json'),
   restore: () => $('#file-restore').click(),
@@ -607,7 +610,7 @@ const actionHandlers = {
     openMenu(r.left, r.bottom + 4, [
       { label: 'Markdown (.md)', run: () => exportNote(n, 'md') },
       { label: 'HTML (.html)', run: () => exportNote(n, 'html') },
-      { label: 'PDF (cetak)', run: () => exportNote(n, 'pdf') },
+      { label: 'PDF (print)', run: () => exportNote(n, 'pdf') },
     ]);
   },
   'note-menu': (e, btn) => {
@@ -643,6 +646,8 @@ function bindEvents() {
     if (!e.target.closest('#menu')) closeMenu();
     if (e.target.id === 'switcher') closeSwitcher();
     if (e.target.id === 'data-dialog') $('#data-dialog').hidden = true;
+    // composedPath, not closest: a click can re-render (detach) its own target.
+    if (isAccountOpen() && !e.composedPath().includes($('#account-drawer'))) closeAccount();
     if (app.classList.contains('sidebar-open') && !e.target.closest('.sidebar')) app.classList.remove('sidebar-open');
   });
 
@@ -701,6 +706,7 @@ function bindEvents() {
       if (!$('#menu').hidden) return closeMenu();
       if (!$('#switcher').hidden) return closeSwitcher();
       if (!$('#data-dialog').hidden) { $('#data-dialog').hidden = true; return; }
+      if (isAccountOpen()) return closeAccount();
       if (app.classList.contains('focus')) return toggleFocus(false);
     }
   });
@@ -756,6 +762,7 @@ async function boot() {
   if (!hasNotes && !LS.get('introSeen')) startIntro();
   else if (current() && !window.matchMedia('(max-width: 760px)').matches) app.classList.add('editing');
   if (window.matchMedia('(max-width: 760px)').matches) app.classList.remove('editing');
+  initAccount({ el, toast });
 }
 
 boot();

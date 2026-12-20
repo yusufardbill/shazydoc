@@ -210,6 +210,50 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
   padding: 8px 16px; border-radius: var(--r); background: var(--floating-bg); color: var(--on-floating); font-size: 13px; animation: pop var(--t-enter);
 }
 
+/* ---------- Account drawer (M2) ---------- */
+.foot-actions { display: flex; align-items: center; gap: 2px; }
+.account-btn.signed-in { color: var(--sage); }
+.dot.accent { background: var(--accent); }
+.drawer {
+  position: fixed; z-index: 45; left: 16px; bottom: 56px; width: 320px; max-width: calc(100% - 32px); max-height: calc(100vh - 80px); overflow-y: auto;
+  padding: 16px; background: var(--bg-canvas); border: 1px solid var(--border-hairline); border-radius: var(--r-lg);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08); animation: pop var(--t-enter);
+}
+.drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border-hairline); }
+.drawer-head h2 { margin: 0; font: 600 14px/20px var(--font-ui); }
+.drawer-sub { margin: 0; font-size: 12px; color: var(--text-muted); }
+.drawer-body { display: flex; flex-direction: column; gap: 16px; }
+.acct-card { padding: 12px; border: 1px solid var(--border-hairline); border-radius: var(--r); background: var(--bg-list); }
+.acct-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.acct-card-title { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.badge { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--on-accent-soft); }
+.acct-section { display: flex; flex-direction: column; gap: 8px; }
+.acct-text { margin: 0; font-size: 13px; line-height: 19px; color: var(--text-muted); }
+.acct-text b { color: var(--text-primary); font-weight: 600; word-break: break-all; }
+.acct-strong { margin: 0; font-size: 13px; font-weight: 600; }
+.acct-email { word-break: break-all; }
+.acct-label { margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-muted); }
+.acct-form { display: flex; flex-direction: column; gap: 8px; }
+.field {
+  width: 100%; padding: 7px 10px; border: 1px solid var(--border-hairline); border-radius: var(--r); background: var(--bg-canvas);
+  color: var(--text-primary); font: 400 14px/20px var(--font-ui);
+}
+.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.btn.primary { background: var(--text-primary); color: var(--bg-canvas); border-color: var(--text-primary); }
+.btn.primary:hover { opacity: 0.9; background: var(--text-primary); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.wide, .acct-form .btn { display: block; width: 100%; text-align: center; text-decoration: none; color: inherit; }
+.acct-form .btn.primary { color: var(--bg-canvas); }
+.acct-or { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-faint); }
+.acct-or::before, .acct-or::after { content: ''; flex: 1; border-top: 1px solid var(--border-hairline); }
+.devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border-hairline); border-radius: var(--r); }
+.device { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 8px 12px; }
+.device + .device { border-top: 1px solid var(--border-hairline); }
+.device-main { display: flex; flex-direction: column; min-width: 0; }
+.device-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-meta { font-size: 12px; color: var(--text-muted); }
+.acct-foot { display: flex; justify-content: flex-end; }
+
 /* ---------- Mobile 390x844 ---------- */
 @media (max-width: 760px) {
   .search-pill kbd { display: none; }
@@ -241,6 +285,7 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
   .app:not(.editing) .accessory { display: none; }
   .bubble { display: none !important; }
   .overlay { padding-top: 8vh; }
+  .drawer { left: 0; right: 0; bottom: 0; width: 100%; max-width: 100%; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
 
 /* ---------- Print / PDF export ---------- */

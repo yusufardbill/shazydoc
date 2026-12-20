@@ -31,7 +31,10 @@
         <div class="backup-hint" id="backup-hint" hidden></div>
         <div class="foot-row">
           <button class="storage-status" data-action="open-data" title="Data & backup"><span class="dot" id="storage-dot"></span><span id="storage-label">Local-first • Sync Off</span></button>
-          <button class="icon-btn" data-action="toggle-theme" aria-label="Toggle theme" title="Toggle theme"><i data-icon="moon"></i></button>
+          <div class="foot-actions">
+            <button class="icon-btn account-btn" id="account-btn" data-action="open-account" aria-label="Account" title="Account" aria-controls="account-drawer" hidden><i data-icon="user"></i></button>
+            <button class="icon-btn" data-action="toggle-theme" aria-label="Toggle theme" title="Toggle theme"><i data-icon="moon"></i></button>
+          </div>
         </div>
       </footer>
     </aside>
@@ -116,6 +119,17 @@
       </div>
       <div class="dialog-foot"><button class="text-btn" data-action="close-dialog">Close</button></div>
     </div>
+  </div>
+
+  <div class="drawer" id="account-drawer" role="dialog" aria-labelledby="account-title" hidden>
+    <header class="drawer-head">
+      <div>
+        <h2 id="account-title">Account</h2>
+        <p class="drawer-sub">note.shaziadev.id</p>
+      </div>
+      <button class="icon-btn account-close" data-action="close-account" aria-label="Close"></button>
+    </header>
+    <div class="drawer-body" id="account-body"></div>
   </div>
 
   <div class="menu" id="menu" role="menu" hidden></div>

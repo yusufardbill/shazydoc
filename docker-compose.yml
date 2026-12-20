@@ -1,0 +1,16 @@
+# Local development database for accounts (M2). Not used in production;
+# on Dokploy create a PostgreSQL service instead (see README).
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shazydoc
+      POSTGRES_PASSWORD: shazydoc
+      POSTGRES_DB: shazydoc
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+volumes:
+  pgdata:
