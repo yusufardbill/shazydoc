@@ -17,7 +17,9 @@ func newTest(t *testing.T) *Handler {
 		"dist/app.js":        {Data: []byte("console.log(1)")},
 		"dist/.gitkeep":      {Data: nil},
 		"embed.go":           {Data: []byte("package web")},
-	})
+	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Test-API", "1")
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +72,7 @@ func TestETag(t *testing.T) {
 }
 
 func TestGzip(t *testing.T) {
-	h, err := New(fstest.MapFS{"dist/app.js": {Data: []byte(strings.Repeat("console.log('shazydoc');\n", 200))}})
+	h, err := New(fstest.MapFS{"dist/app.js": {Data: []byte(strings.Repeat("console.log('shazydoc');\n", 200))}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +143,20 @@ func TestDiagramFrameCSP(t *testing.T) {
 	for _, p := range []string{"/", "/dist/app.js"} {
 		if strings.Contains(get(h, "GET", p, nil).Header().Get("Content-Security-Policy"), "unsafe-inline") {
 			t.Fatalf("%s allows unsafe-inline", p)
+		}
+	}
+}
+
+func TestAPIRoutesGoToAPIHandler(t *testing.T) {
+	h := newTest(t)
+	for _, p := range []string{"/api/config", "/auth/verify"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, p, nil))
+		if rec.Header().Get("X-Test-API") != "1" {
+			t.Errorf("%s: not routed to the API handler", p)
+		}
+		if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: missing security headers", p)
 		}
 	}
 }

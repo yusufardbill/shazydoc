@@ -69,14 +69,16 @@ func compress(b []byte, ctype string) []byte {
 	return buf.Bytes()
 }
 
-// Handler serves files from root with ETags, plus /healthz.
+// Handler serves files from root with ETags, plus /healthz. Requests under
+// /api/ and /auth/ go to the api handler.
 type Handler struct {
 	assets map[string]asset
+	api    http.Handler
 }
 
 // New loads every file in root into memory and hashes it for ETags.
-func New(root fs.FS) (*Handler, error) {
-	h := &Handler{assets: map[string]asset{}}
+func New(root fs.FS, api http.Handler) (*Handler, error) {
+	h := &Handler{assets: map[string]asset{}, api: api}
 	err := fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || strings.HasSuffix(p, ".go") || path.Base(p) == ".gitkeep" {
 			return err
@@ -114,6 +116,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("ok"))
+		return
+	}
+	if h.api != nil && (strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/")) {
+		h.api.ServeHTTP(w, r)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
