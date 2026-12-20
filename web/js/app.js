@@ -9,7 +9,9 @@ import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, 
 import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
-import { initAccount, toggleAccount, closeAccount, isAccountOpen } from './account.js';
+import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
+import { initSync, scheduleSync, remoteHistory } from './sync.js';
+import { mergeHistory } from './syncplan.js';
 
 setPurifier(DOMPurify);
 
@@ -79,6 +81,17 @@ function visibleNotes() {
 async function persist(notes, history = []) {
   await db.putNotes(notes, history);
   channel?.postMessage({ type: 'changed' });
+  scheduleSync();
+}
+
+// Notes that came from cloud sync, already written by sync.js.
+function applySynced(notes) {
+  for (const n of notes) {
+    indexNote(n);
+    if (n.id === state.currentId && !state.dirty && isLive(n)) editor.load(n.content_md, { editable: !n.is_trashed });
+  }
+  pickCurrent();
+  renderAll();
 }
 
 // ---------- rendering ----------
@@ -355,11 +368,12 @@ async function mergeIncoming(incoming) {
     if (loser) history.push(historyEntry(loser, 'conflict'));
     if (!ex) added++;
     else if (winner === inc) updated++;
-    if (winner === inc) toPut.push(inc);
+    // The version only goes up, so cloud sync sees the change.
+    if (winner === inc) toPut.push(ex ? { ...inc, version: Math.max(inc.version, ex.version + 1) } : inc);
     else skipped++;
   }
-  if (toPut.length || history.length) await persist(toPut, history);
   toPut.forEach(indexNote);
+  if (toPut.length || history.length) await persist(toPut, history);
   return { added, updated, skipped, kept: history.length };
 }
 
@@ -400,7 +414,7 @@ async function importMarkdown(files) {
 
 // ---------- history (versions that lost a last-write-wins merge) ----------
 async function showHistory(n, x, y) {
-  const items = await db.historyFor(n.id);
+  const items = mergeHistory(await db.historyFor(n.id), await remoteHistory(n.id));
   if (!items.length) { toast('No version history for this note yet.'); return; }
   openMenu(x, y, items.slice(0, 15).map((h) => ({
     label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}`,
@@ -762,7 +776,16 @@ async function boot() {
   if (!hasNotes && !LS.get('introSeen')) startIntro();
   else if (current() && !window.matchMedia('(max-width: 760px)').matches) app.classList.add('editing');
   if (window.matchMedia('(max-width: 760px)').matches) app.classList.remove('editing');
-  initAccount({ el, toast });
+  initSync({
+    allNotes: () => [...state.notes.values()],
+    getNote: (id) => state.notes.get(id),
+    isEditing: (id) => id === state.currentId && state.dirty,
+    beforeSync: () => flushSave(),
+    apply: applySynced,
+    changed: () => channel?.postMessage({ type: 'changed' }),
+    signedOut: () => { toast('You were signed out, so sync stopped. Your notes stay in this browser.', 5000); refreshAccount(); },
+  });
+  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => live().length });
 }
 
 boot();

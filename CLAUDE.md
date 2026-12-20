@@ -7,7 +7,7 @@ Shazydoc: local-first Markdown notes. Go (stdlib `net/http`; only dependency is 
 - Run: `go run ./cmd/shazydoc` (port from `PORT`, default 8080)
 - Test: `npm test && go test ./...`
 - Accounts locally: `docker compose up -d`, then run with `DATABASE_URL=postgres://shazydoc:shazydoc@localhost:5432/shazydoc?sslmode=disable`. Without `DATABASE_URL` the server runs in local mode (no accounts).
-- Auth integration tests: `TEST_DATABASE_URL=postgres://shazydoc:shazydoc@localhost:5432/shazydoc_test?sslmode=disable go test ./...` (drops the test DB's public schema).
+- Integration tests: `TEST_DATABASE_URL=postgres://shazydoc:shazydoc@localhost:5432/shazydoc_test?sslmode=disable go test ./...` (auth tests drop the test DB's public schema; sync tests use their own `notesync_test` schema).
 
 ## Rules
 - **English only, always.** Shazydoc is a global product: all UI text (buttons, labels, placeholders, toasts, errors, empty states, landing copy), export output, config keys, file and identifier names, code comments, tests, commit messages and docs are in English. Dates and numbers follow the browser locale. This holds for all future work. (Chatting with the owner can stay in Indonesian.)
@@ -16,5 +16,6 @@ Shazydoc: local-first Markdown notes. Go (stdlib `net/http`; only dependency is 
 - Never use `innerHTML` for user text. Render Markdown through `exporter.js` (markdown-it `html:false` + DOMPurify).
 - Change tag rules in `shared/test-vectors/tags.json` first; the JS parser (`web/js/parser.js`) and Go parser (`internal/core/tags.go`) must pass the same vectors.
 - The 10-field note schema and the last-write-wins rule are in `docs/0002_stack_decision.md` §3. Losing versions go to the `history` store.
+- Cloud sync (M3): the server decides every conflict (`internal/notesync`). Browser-side decisions are pure functions in `web/js/syncplan.js` (tested); `web/js/sync.js` only moves data. Every sync query is scoped to the signed-in user. Versions of a note never go down on any device.
 - The server must always boot and serve local mode without `DATABASE_URL`.
 - npm versions are pinned exactly. Don't add dependencies without a clear reason; the owner dislikes over-engineering.

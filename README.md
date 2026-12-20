@@ -74,6 +74,9 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | usually | SMTP credentials. |
 | `SMTP_FROM` | with `SMTP_HOST` | Sender, e.g. `Shazydoc <no-reply@shaziadev.id>`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Set both to show "Continue with Google". OAuth client type **Web application**, authorized redirect URI `https://note.shaziadev.id/auth/google/callback`. |
+| `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails allowed to use cloud sync, e.g. your own while testing. Unset means every signed-in account can sync (until billing in M5 decides this). |
+
+Cloud sync needs no extra service: it uses the same database. The migration adds the `notes` and `note_history` tables on the next deploy. In the app, open the Account drawer and press **Turn on sync**; it downloads a backup of this browser's notes before uploading them.
 
 Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy's environment settings, never in the repo.
 

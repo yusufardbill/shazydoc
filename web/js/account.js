@@ -1,13 +1,16 @@
-// Account drawer (M2): sign in with a magic link or Google, see and revoke
-// devices, sign out. Notes stay local; sync comes in M3.
+// Account drawer: sign in with a magic link or Google (M2), see and revoke
+// devices, sign out, and turn cloud sync on or off for this browser (M3).
 // User strings only ever reach the DOM through text nodes.
-import { relativeTime } from './notes.js';
+import { relativeTime, plural } from './notes.js';
 import { icon } from './icons.js';
+import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, refreshSyncStatus } from './sync.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 let el;
 let toast;
+let backupNow; // downloads a ZIP backup of this browser's notes
+let localCount; // live notes in this browser
 let config = { accounts: false, google: false };
 let me = { user: null };
 let sentTo = null; // email a link was just sent to
@@ -26,12 +29,14 @@ async function refresh() {
   me = await api('GET', '/api/me');
   renderButton();
   if (isAccountOpen()) render();
+  await setSession(me.user && !me.pending ? { email: me.user.email, csrf: me.csrf_token } : null).catch(() => {});
 }
 
 function renderButton() {
   const btn = $('#account-btn');
   btn.hidden = !config.accounts;
   btn.classList.toggle('signed-in', !!me.user);
+  btn.classList.toggle('sync-problem', syncStatus().on && ['error', 'offline'].includes(syncStatus().state));
   btn.title = me.user ? `Account: ${me.user.email}` : 'Account';
 }
 
@@ -44,7 +49,11 @@ export function openAccount() {
   $('#account-drawer').hidden = false;
   $('#account-drawer').querySelector('input, button.primary, .account-close')?.focus();
   refresh().catch(() => {});
+  refreshSyncStatus();
 }
+
+// Reload the session, e.g. after sync found it was signed out elsewhere.
+export function refreshAccount() { return refresh().catch(() => {}); }
 
 export function toggleAccount() { if (isAccountOpen()) closeAccount(); else openAccount(); }
 
@@ -53,7 +62,73 @@ function localCard() {
     el('div', { class: 'acct-card-head' },
       el('span', { class: 'acct-card-title' }, el('span', { class: 'dot accent' }), 'Local-first (Free)'),
       el('span', { class: 'badge' }, 'Active')),
-    el('p', { class: 'acct-text' }, 'Your notes are stored in this browser only and never leave this device. Cloud sync is coming in a later update.'));
+    el('p', { class: 'acct-text' }, me.user
+      ? 'Your notes are stored in this browser only. Cloud sync isn\'t available for this account yet.'
+      : 'Your notes are stored in this browser only and never leave this device. Sign in to sync them across your devices.'));
+}
+
+const MB = 1024 * 1024;
+const mb = (bytes) => (bytes < MB / 10 && bytes > 0 ? '0.1' : (bytes / MB).toFixed(1));
+
+function syncCard() {
+  const s = syncStatus();
+  if (!s.available) return localCard();
+  if (!s.on) {
+    const n = localCount();
+    const turnOn = el('button', { class: 'btn primary wide', onclick: () => startSync(turnOn) }, 'Turn on sync');
+    const card = el('div', { class: 'acct-card acct-sync' },
+      el('div', { class: 'acct-card-head' },
+        el('span', { class: 'acct-card-title' }, el('span', { class: 'dot' }), 'Cloud sync'),
+        el('span', { class: 'badge muted' }, 'Off')),
+      el('p', { class: 'acct-text' }, n
+        ? `Keep your notes in sync across your devices. A backup of the ${plural(n, 'note')} in this browser downloads first, then they're copied to your account.`
+        : 'Keep your notes in sync across your devices. Notes already in your account will download here.'));
+    if (s.linkedTo && s.linkedTo !== me.user.email) {
+      card.append(el('p', { class: 'acct-text' }, 'This browser was synced with ', el('b', {}, s.linkedTo),
+        ' before. Its notes will also be copied into this account.'));
+    }
+    card.append(turnOn);
+    return card;
+  }
+  const labels = { idle: 'On', syncing: 'Syncing…', offline: 'Offline', error: 'Problem', off: 'Off' };
+  const line = s.state === 'syncing' ? 'Syncing…'
+    : s.error ? s.error
+      : s.lastSync ? `Last synced ${relativeTime(new Date(s.lastSync).toISOString(), new Date())}.` : 'Waiting to sync.';
+  const card = el('div', { class: 'acct-card acct-sync' },
+    el('div', { class: 'acct-card-head' },
+      el('span', { class: 'acct-card-title' }, el('span', { class: `dot ${s.error ? 'accent' : 'ok'}` }), 'Cloud sync'),
+      el('span', { class: 'badge' }, labels[s.state] || 'On')),
+    el('p', { class: `acct-text${s.error ? ' acct-warn' : ''}` }, line));
+  if (s.usage && s.limits) {
+    card.append(el('p', { class: 'acct-text muted' },
+      `${plural(s.usage.notes, 'note')} · ${mb(s.usage.bytes)} MB of ${Math.round(s.limits.total_bytes / MB)} MB`));
+  }
+  const now = el('button', { class: 'btn', onclick: async () => { now.disabled = true; await syncNow(); render(); } }, 'Sync now');
+  card.append(el('div', { class: 'acct-row' }, now,
+    el('button', { class: 'text-btn', onclick: stopSync }, 'Turn off on this browser')));
+  return card;
+}
+
+async function startSync(btn) {
+  btn.disabled = true;
+  // Download the backup right away, while the click still counts as the
+  // user's action (browsers may block a later download).
+  const backedUp = localCount() > 0;
+  if (backedUp) backupNow();
+  try {
+    await turnOnSync();
+    toast(backedUp ? 'Backup downloaded. Cloud sync is on.' : 'Cloud sync is on.', 4000);
+  } catch (err) {
+    toast(err.message, 6000);
+  }
+  render();
+}
+
+async function stopSync() {
+  if (!confirm('Turn off cloud sync on this browser? Your notes stay here and in your account.')) return;
+  await turnOffSync();
+  toast('Cloud sync is off on this browser.');
+  render();
 }
 
 function render() {
@@ -117,7 +192,7 @@ function signedInView() {
       el('p', { class: 'acct-label' }, `Devices · ${me.devices.length} of ${me.max_devices}`),
       devicesList(),
       el('p', { class: 'acct-text muted' }, 'Removing a device signs it out right away.')),
-    localCard(),
+    syncCard(),
     el('div', { class: 'acct-foot' }, el('button', { class: 'btn', onclick: signOut }, 'Sign out')),
   ];
 }
@@ -138,6 +213,7 @@ async function revokeDevice(d, btn) {
     await api('DELETE', `/api/devices/${encodeURIComponent(d.id)}`);
     if (d.id === me.device_id) {
       me = { user: null };
+      await setSession(null);
       toast('Signed out.');
     } else if (me.pending) {
       await api('POST', '/api/devices/activate');
@@ -157,10 +233,11 @@ async function signOut() {
   try {
     await api('POST', '/api/auth/logout');
     me = { user: null };
+    await setSession(null);
     sentTo = null;
     renderButton();
     render();
-    toast('Signed out. Your notes stay in this browser.');
+    toast('Signed out. Your notes stay in this browser, and sync is paused.');
   } catch (err) {
     toast(err.message, 5000);
   }
@@ -175,7 +252,11 @@ const RESULTS = {
 };
 
 export async function initAccount(helpers) {
-  ({ el, toast } = helpers);
+  ({ el, toast, backupNow, localCount } = helpers);
+  onSyncStatus(() => {
+    renderButton();
+    if (isAccountOpen() && me.user && !me.pending) render();
+  });
   $('#account-drawer .account-close').replaceChildren(icon('close'));
   const params = new URLSearchParams(location.search);
   const result = params.get('account');

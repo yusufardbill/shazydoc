@@ -58,12 +58,20 @@ No sync yet. The goal is that users can sign in and manage their devices.
 
 ## M3 — Cloud Sync (Pro Individual)
 
-- [ ] `notes` and `note_history` tables in PostgreSQL (same columns as IndexedDB).
-- [ ] Pull endpoint (changes since the last `updated_at`) and push endpoint (with `base_version`).
-- [ ] Conflicts: **last-write-wins** (see `docs/0002_stack_decision.md` §3D). The losing version is saved to `note_history`, never silently dropped.
-- [ ] Delete = tombstone (`deleted_at`) so deletions sync too.
-- [ ] One-way migration from local IndexedDB to the cloud account on upgrade, with an automatic backup first.
-- [ ] Size quotas per note and in total, rate limits on sync endpoints.
+- [x] `notes` and `note_history` tables in PostgreSQL (same columns as IndexedDB).
+- [x] Pull endpoint (changes since a server-assigned cursor, `seq`) and push endpoint (with `base_version`).
+- [x] Conflicts: **last-write-wins** (see `docs/0002_stack_decision.md` §3D). The losing version is saved to `note_history`, never silently dropped.
+- [x] Delete = tombstone (`deleted_at`) so deletions sync too.
+- [x] One-way migration from local IndexedDB to the cloud account on upgrade, with an automatic backup first.
+- [x] Size quotas per note and in total, rate limits on sync endpoints.
+
+How it works (code in `internal/notesync` and `web/js/sync.js`, `web/js/syncplan.js`):
+
+- The server is the only conflict judge. A push whose `base_version` matches the server version fast-forwards. Otherwise the newer `updated_at` wins (then the higher version; a full tie keeps the server copy), the loser goes to `note_history`, and the new version is above both.
+- Every write gets a new `seq` from one sequence. Writes per user are serialized with an advisory lock, so a pull with `cursor=N` never misses a change.
+- Limits: 3 MB per note, 200 MiB and 20,000 live notes per account, 100 notes per push. Quotas only block growth, so editing or deleting always works. Pull/status/history 120 requests a minute per user, push 60. History keeps the newest 20 versions per note and doesn't count toward the quota.
+- Entitlement: `notesync.Entitlement` decides who may sync. Until M5 it is `AllowEmails(SYNC_ALLOWED_EMAILS)`: empty means every signed-in account. M5 replaces it with a check of the active subscription; nothing else changes.
+- In the browser, "Turn on sync" in the Account drawer downloads a ZIP backup first, then links this browser's notes to the account (IndexedDB stores `sync` and `meta`, DB version 2) and uploads them. After that it syncs 2 seconds after an edit, every minute while the tab is visible, and when the browser comes back online.
 
 ## M4 — Workspaces & RBAC (Pro Team)
 
