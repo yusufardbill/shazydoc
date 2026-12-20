@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/account"
+	"github.com/yusufardbill/shazydoc/internal/aidocs"
 	"github.com/yusufardbill/shazydoc/internal/auth"
 	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/db"
@@ -137,7 +138,9 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 					log.Error("load share page", "err", perr)
 					os.Exit(1)
 				}
+				ai, aiStore := aidocs.New(pool, aidocs.Config{Auth: id, ClientIP: svc.ClientIP, Log: log})
 				api.set(apiMux(svc, routes{
+					ai:    ai,
 					notes: notesync.New(pool, id, plans.CanSync, log),
 					workspaces: workspace.New(pool, workspace.Config{
 						Auth: id, CanSync: plans.CanSync, TeamPlan: plans.TeamPlan,
@@ -145,6 +148,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 					}),
 					mcp: mcp.New(pool, mcp.Config{
 						Auth: id, CanSync: plans.CanSync, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
+						AI: aiStore,
 					}),
 					billing: plans.Handler(id, log),
 					shares: share.New(pool, share.Config{
@@ -189,7 +193,7 @@ func migrate(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool) error {
 }
 
 type routes struct {
-	notes, workspaces, mcp, billing, shares, account http.Handler
+	notes, workspaces, mcp, billing, shares, account, ai http.Handler
 }
 
 // apiMux sends each API area to its handler and everything else to accounts.
@@ -201,6 +205,11 @@ func apiMux(accounts http.Handler, r routes) http.Handler {
 	m.Handle("/api/invites/", r.workspaces)
 	m.Handle("/api/mcp/", r.mcp)
 	m.Handle("/mcp", r.mcp)
+	m.Handle("/mcp/", r.mcp)
+	m.Handle("/api/review/", r.ai)
+	m.Handle("/api/ai/", r.ai)
+	m.Handle("/feed", r.ai)
+	m.Handle("/feed/", r.ai)
 	m.Handle("/api/billing/", r.billing)
 	m.Handle("/api/shares", r.shares)
 	m.Handle("/api/shares/", r.shares)

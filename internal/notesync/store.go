@@ -551,3 +551,9 @@ type HistoryEntry struct {
 	SavedAt   Time   `json:"saved_at"`
 	Reason    string `json:"reason"`
 }
+
+// NewStore returns a Store for other packages (the AI review queue) that
+// write notes through the same rules as sync.
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{db: pool, maxBytes: MaxTotalBytes, maxNotes: MaxNotes, pageSize: pullPageNotes}
+}

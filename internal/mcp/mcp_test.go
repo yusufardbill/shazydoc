@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/aidocs"
 	"github.com/yusufardbill/shazydoc/internal/db"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 )
@@ -52,6 +53,7 @@ type env struct {
 	pool *pgxpool.Pool
 	h    *Handler
 	srv  *httptest.Server
+	ai   *httptest.Server // aidocs: review queue, feed
 	now  time.Time
 }
 
@@ -94,7 +96,11 @@ func setup(t *testing.T) *env {
 		_ = pool.QueryRow(r.Context(), `SELECT email FROM users WHERE id = $1`, id).Scan(&email)
 		return identity.Identity{UserID: id, Email: email}, true
 	}
+	aiHandler, aiStore := aidocs.New(pool, aidocs.Config{Auth: auth, Log: slog.New(slog.NewTextHandler(testLog(), nil))})
+	e.ai = httptest.NewServer(aiHandler)
+	t.Cleanup(e.ai.Close)
 	e.h = New(pool, Config{
+		AI:   aiStore,
 		Auth: auth,
 		CanSync: func(_ context.Context, id identity.Identity) (bool, error) {
 			return !strings.HasPrefix(id.Email, "free@"), nil
@@ -176,7 +182,13 @@ func (e *env) createToken(user string, days int) (Token, string) {
 // rpc sends one JSON-RPC message to /mcp.
 func (e *env) rpc(token string, body string, hdr ...string) (*http.Response, []byte) {
 	e.t.Helper()
-	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/mcp", strings.NewReader(body))
+	return e.rpcAt("/mcp", token, body, hdr...)
+}
+
+// rpcAt sends one JSON-RPC message to an MCP endpoint.
+func (e *env) rpcAt(path, token string, body string, hdr ...string) (*http.Response, []byte) {
+	e.t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if token != "" {
@@ -207,8 +219,13 @@ type callResult struct {
 
 func (e *env) call(token, tool string, args any) callResult {
 	e.t.Helper()
+	return e.callAt("/mcp", token, tool, args)
+}
+
+func (e *env) callAt(path, token, tool string, args any) callResult {
+	e.t.Helper()
 	a, _ := json.Marshal(args)
-	resp, b := e.rpc(token, fmt.Sprintf(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, tool, a))
+	resp, b := e.rpcAt(path, token, fmt.Sprintf(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, tool, a))
 	if resp.StatusCode != http.StatusOK {
 		e.t.Fatalf("%s: %d %s", tool, resp.StatusCode, b)
 	}
@@ -422,7 +439,7 @@ func TestTokenLifecycle(t *testing.T) {
 		t.Fatalf("revoked token: %d", r.StatusCode)
 	}
 
-	// At most 5 active tokens (the rotated one is still live).
+	// At most MaxActiveTokens active tokens (the rotated one is still live).
 	for i := 1; i < MaxActiveTokens; i++ {
 		e.createToken(me, 30)
 	}

@@ -19,7 +19,7 @@ import (
 // Token limits.
 const (
 	tokenPrefix     = "shz_mcp_"
-	MaxActiveTokens = 5
+	MaxActiveTokens = 10
 	maxTokenName    = 60
 )
 
@@ -32,6 +32,8 @@ type Token struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
 	Scope      string     `json:"scope"`
+	Workspace  *string    `json:"workspace_id"`
+	Lens       string     `json:"lens"`
 	Hint       string     `json:"hint"`
 	CreatedAt  time.Time  `json:"created_at"`
 	ExpiresAt  time.Time  `json:"expires_at"`
@@ -64,12 +66,15 @@ func wellFormed(tok string) bool {
 }
 
 var (
-	errTooManyTokens = errors.New("You can have up to 5 active tokens. Revoke one first.")
+	errNoWorkspace   = errors.New("You're not a member of that workspace.")
+	errDeveloperRole = errors.New("Developer tokens are for workspace owners and editors.")
+	errFreePlan      = errors.New("This workspace's plan doesn't include AI access.")
+	errTooManyTokens = errors.New("You can have up to 10 active tokens. Revoke one first.")
 	errTokenGone     = errors.New("This token doesn't exist or was already revoked.")
 )
 
 func (h *Handler) listTokens(ctx context.Context, userID string, now time.Time) ([]Token, error) {
-	rows, err := h.db.Query(ctx, `SELECT id::text, name, scope, hint, created_at, expires_at, last_used_at
+	rows, err := h.db.Query(ctx, `SELECT id::text, name, scope, workspace_id::text, lens, hint, created_at, expires_at, last_used_at
 		FROM mcp_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
 		ORDER BY created_at DESC`, userID, now)
 	if err != nil {
@@ -77,18 +82,45 @@ func (h *Handler) listTokens(ctx context.Context, userID string, now time.Time) 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Token, error) {
 		var t Token
-		err := r.Scan(&t.ID, &t.Name, &t.Scope, &t.Hint, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt)
+		err := r.Scan(&t.ID, &t.Name, &t.Scope, &t.Workspace, &t.Lens, &t.Hint, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt)
 		return t, err
 	})
 }
 
 // insertToken stores a new token's hash. The caller holds the user's lock.
-func insertToken(ctx context.Context, tx pgx.Tx, userID, name string, now, expires time.Time) (Token, string, error) {
+// Workspace tokens (feedback, developer) carry the workspace and the
+// member's lens; a personal read token carries neither.
+func insertToken(ctx context.Context, tx pgx.Tx, userID, name string, b binding, now, expires time.Time) (Token, string, error) {
 	tok, hash := newToken()
-	t := Token{Name: name, Scope: "read", Hint: tok[len(tok)-4:], CreatedAt: now, ExpiresAt: expires}
-	err := tx.QueryRow(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, hint, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text`, userID, name, hash, t.Hint, now, expires).Scan(&t.ID)
+	t := Token{Name: name, Scope: b.scope, Workspace: b.workspace, Lens: b.lens, Hint: tok[len(tok)-4:], CreatedAt: now, ExpiresAt: expires}
+	err := tx.QueryRow(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, hint, created_at, expires_at, scope, workspace_id, lens)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text`,
+		userID, name, hash, t.Hint, now, expires, b.scope, b.workspace, b.lens).Scan(&t.ID)
 	return t, tok, err
+}
+
+// binding is what a token is bound to besides its user.
+type binding struct {
+	scope     string
+	workspace *string
+	lens      string
+}
+
+var personal = binding{scope: "read"}
+
+// memberOf returns the caller's role and lens in a workspace whose plan is
+// not free.
+func memberOf(ctx context.Context, tx pgx.Tx, wsID, userID string) (role, lens string, err error) {
+	var plan string
+	err = tx.QueryRow(ctx, `SELECT m.role, m.lens, w.plan FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.workspace_id = $1 AND m.user_id = $2`, wsID, userID).Scan(&role, &lens, &plan)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", errNoWorkspace
+	}
+	if err == nil && plan == "free" {
+		err = errFreePlan
+	}
+	return role, lens, err
 }
 
 func lockUser(ctx context.Context, tx pgx.Tx, userID string) error {
@@ -96,7 +128,7 @@ func lockUser(ctx context.Context, tx pgx.Tx, userID string) error {
 	return err
 }
 
-func (h *Handler) createToken(ctx context.Context, userID, name string, days int, now time.Time) (Token, string, error) {
+func (h *Handler) createToken(ctx context.Context, userID, name string, b binding, days int, now time.Time) (Token, string, error) {
 	var t Token
 	var tok string
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
@@ -111,12 +143,28 @@ func (h *Handler) createToken(ctx context.Context, userID, name string, days int
 		if active >= MaxActiveTokens {
 			return errTooManyTokens
 		}
+		if b.workspace != nil {
+			// The membership is read again under the lock, so a lens or role
+			// change can't race the new token.
+			role, lens, err := memberOf(ctx, tx, *b.workspace, userID)
+			if err != nil {
+				return err
+			}
+			if b.scope == "developer" && role == "viewer" {
+				return errDeveloperRole
+			}
+			b.lens = lens
+		}
 		var err error
-		if t, tok, err = insertToken(ctx, tx, userID, name, now, now.AddDate(0, 0, days)); err != nil {
+		if t, tok, err = insertToken(ctx, tx, userID, name, b, now, now.AddDate(0, 0, days)); err != nil {
 			return err
 		}
-		return audit.Log(ctx, tx, audit.Entry{ActorID: userID, Action: audit.MCPTokenCreate,
-			Detail: map[string]any{"token_id": t.ID, "days": days}})
+		e := audit.Entry{ActorID: userID, Action: audit.MCPTokenCreate,
+			Detail: map[string]any{"token_id": t.ID, "days": days, "scope": b.scope, "lens": b.lens}}
+		if b.workspace != nil {
+			e.WorkspaceID = *b.workspace
+		}
+		return audit.Log(ctx, tx, e)
 	})
 	return t, tok, err
 }
@@ -132,9 +180,11 @@ func (h *Handler) rotateToken(ctx context.Context, userID, id string, now time.T
 		}
 		var name string
 		var created, expires time.Time
+		var b binding
 		err := tx.QueryRow(ctx, `UPDATE mcp_tokens SET revoked_at = $3
 			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3
-			RETURNING name, created_at, expires_at`, id, userID, now).Scan(&name, &created, &expires)
+			RETURNING name, created_at, expires_at, scope, workspace_id::text, lens`, id, userID, now).
+			Scan(&name, &created, &expires, &b.scope, &b.workspace, &b.lens)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errTokenGone
 		}
@@ -145,7 +195,17 @@ func (h *Handler) rotateToken(ctx context.Context, userID, id string, now time.T
 		if life > 366*24*time.Hour {
 			life = 366 * 24 * time.Hour
 		}
-		if t, tok, err = insertToken(ctx, tx, userID, name, now, now.Add(life)); err != nil {
+		if b.workspace != nil {
+			role, lens, err := memberOf(ctx, tx, *b.workspace, userID)
+			if err != nil {
+				return err
+			}
+			if b.scope == "developer" && role == "viewer" {
+				return errDeveloperRole
+			}
+			b.lens = lens
+		}
+		if t, tok, err = insertToken(ctx, tx, userID, name, b, now, now.Add(life)); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, audit.Entry{ActorID: userID, Action: audit.MCPTokenRotate,
@@ -227,8 +287,10 @@ func (h *Handler) tokenError(w http.ResponseWriter, what string, err error) {
 	switch err {
 	case errTooManyTokens:
 		jsonError(w, http.StatusConflict, err.Error())
-	case errTokenGone:
+	case errTokenGone, errNoWorkspace:
 		jsonError(w, http.StatusNotFound, err.Error())
+	case errDeveloperRole, errFreePlan:
+		jsonError(w, http.StatusForbidden, err.Error())
 	default:
 		h.fail(w, what, err)
 	}
@@ -252,7 +314,9 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 	if tokens == nil {
 		tokens = []Token{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "tokens": tokens, "endpoint": h.cfg.PublicURL + "/mcp"})
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "tokens": tokens, "endpoint": h.cfg.PublicURL + "/mcp",
+		"endpoints": map[string]string{"read": h.cfg.PublicURL + "/mcp", "feedback": h.cfg.PublicURL + "/mcp/feedback",
+			"developer": h.cfg.PublicURL + "/mcp/developer", "feed": h.cfg.PublicURL + "/feed"}})
 }
 
 func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request) {
@@ -261,8 +325,10 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name string `json:"name"`
-		Days int    `json:"days"`
+		Name        string `json:"name"`
+		Days        int    `json:"days"`
+		Scope       string `json:"scope"`
+		WorkspaceID string `json:"workspace_id"`
 	}
 	if !decode(w, r, &in, 4<<10) {
 		return
@@ -276,15 +342,43 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "Pick an expiry of 7, 30, 90 or 365 days.")
 		return
 	}
-	if !h.entitled(w, r, id) {
+	b := personal
+	switch in.Scope {
+	case "", "read":
+		if in.WorkspaceID != "" {
+			jsonError(w, http.StatusBadRequest, "Personal read tokens aren't tied to a workspace.")
+			return
+		}
+		// Personal notes need the account's own sync plan; workspace tokens
+		// go by the workspace's plan instead.
+		if !h.entitled(w, r, id) {
+			return
+		}
+	case "feedback", "developer":
+		if h.cfg.AI == nil {
+			jsonError(w, http.StatusNotFound, "Workspace AI access isn't turned on here.")
+			return
+		}
+		if !uuidRe.MatchString(in.WorkspaceID) {
+			jsonError(w, http.StatusBadRequest, "Pick the workspace this token reads.")
+			return
+		}
+		ws := in.WorkspaceID
+		b = binding{scope: in.Scope, workspace: &ws}
+	default:
+		jsonError(w, http.StatusBadRequest, "Scope is read, feedback or developer.")
 		return
 	}
-	t, tok, err := h.createToken(r.Context(), id.UserID, name, in.Days, h.now())
+	t, tok, err := h.createToken(r.Context(), id.UserID, name, b, in.Days, h.now())
 	if err != nil {
 		h.tokenError(w, "create mcp token", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"token": t, "secret": tok})
+	out := map[string]any{"token": t, "secret": tok}
+	if b.scope == "feedback" {
+		out["feed_url"] = h.cfg.PublicURL + "/feed/" + tok
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 func (h *Handler) handleRotateToken(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +391,10 @@ func (h *Handler) handleRotateToken(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotFound, errTokenGone.Error())
 		return
 	}
-	if !h.entitled(w, r, id) {
+	// Workspace tokens go by the workspace's plan (checked in rotateToken).
+	var scope string
+	_ = h.db.QueryRow(r.Context(), `SELECT scope FROM mcp_tokens WHERE id = $1 AND user_id = $2`, tid, id.UserID).Scan(&scope)
+	if scope == "read" && !h.entitled(w, r, id) {
 		return
 	}
 	t, tok, err := h.rotateToken(r.Context(), id.UserID, tid, h.now())
