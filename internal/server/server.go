@@ -70,7 +70,7 @@ func compress(b []byte, ctype string) []byte {
 }
 
 // Handler serves files from root with ETags, plus /healthz. Requests under
-// /api/ and /auth/ go to the api handler.
+// /api/, /auth/ and /mcp go to the api handler.
 type Handler struct {
 	assets map[string]asset
 	api    http.Handler
@@ -118,7 +118,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 		return
 	}
-	if h.api != nil && (strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/")) {
+	if h.api != nil && (strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") || r.URL.Path == "/mcp") {
 		h.api.ServeHTTP(w, r)
 		return
 	}

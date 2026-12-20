@@ -119,6 +119,16 @@ func Disabled() http.Handler {
 	})
 }
 
+// SendMail sends an email through the configured mailer (SMTP, or the log
+// in dev mode). Other packages use it for notices such as workspace invites.
+func (s *Service) SendMail(ctx context.Context, to, subject, text string) error {
+	return s.mailer.Send(ctx, Message{To: to, Subject: subject, Text: text})
+}
+
+// ClientIP is the caller's address, read from X-Forwarded-For only when
+// TRUST_PROXY is on.
+func (s *Service) ClientIP(r *http.Request) string { return s.clientIP(r) }
+
 func (s *Service) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
 		// Traefik appends the address it saw, so the last entry is the one

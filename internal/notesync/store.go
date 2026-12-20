@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/audit"
 )
 
 // Time is a timestamp in the same form as JavaScript's toISOString
@@ -81,7 +82,9 @@ type Usage struct {
 	Notes int   `json:"notes"`
 }
 
-// Store holds the SQL. Every query is scoped to one user_id.
+// Store holds the SQL. Every query is scoped to one user's notes or to one
+// workspace's notes, and workspace queries check the caller's membership in
+// the same transaction.
 type Store struct {
 	db       *pgxpool.Pool
 	maxBytes int64 // MaxTotalBytes; smaller in tests
@@ -91,19 +94,89 @@ type Store struct {
 
 var idRe = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
 
-// Usage counts the user's live notes and their content size.
-func (st *Store) Usage(ctx context.Context, userID string) (Usage, error) {
-	return usage(ctx, st.db, userID)
+// Workspace roles.
+const (
+	RoleOwner  = "owner"
+	RoleEditor = "editor"
+	RoleViewer = "viewer"
+)
+
+// Errors for workspace scopes. ErrNoAccess covers "no such workspace" too,
+// so a caller can't probe which workspaces exist.
+var (
+	ErrNoAccess = errors.New("workspace not found")
+	ErrReadOnly = errors.New("view-only access")
+)
+
+// Scope is whose notes a request reads or writes: one user's personal notes,
+// or one workspace's notes as seen by a member. Table and column names are
+// constants, never input.
+type Scope struct {
+	notes, history, key string
+	id                  string // user_id or workspace_id
+	userID              string // the caller
+	workspace           bool
+}
+
+// Personal is the user's own notes.
+func Personal(userID string) Scope {
+	return Scope{notes: "notes", history: "note_history", key: "user_id", id: userID, userID: userID}
+}
+
+// Workspace is a workspace's notes, for userID if they are a member.
+func Workspace(workspaceID, userID string) Scope {
+	return Scope{notes: "workspace_notes", history: "workspace_note_history", key: "workspace_id",
+		id: workspaceID, userID: userID, workspace: true}
+}
+
+// role returns the caller's role in the scope's workspace ("" for a personal
+// scope). lock holds the membership row until the transaction ends, so a
+// member removed meanwhile can't finish a write.
+func (s Scope) role(ctx context.Context, tx pgx.Tx, lock bool) (string, error) {
+	if !s.workspace {
+		return "", nil
+	}
+	q := `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`
+	if lock {
+		q += ` FOR SHARE`
+	}
+	var role string
+	err := tx.QueryRow(ctx, q, s.id, s.userID).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoAccess
+	}
+	return role, err
+}
+
+// read runs fn in a read-only transaction after the membership check.
+func (st *Store) read(ctx context.Context, s Scope, fn func(tx pgx.Tx) error) error {
+	return pgx.BeginTxFunc(ctx, st.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := s.role(ctx, tx, false); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+// Usage counts the scope's live notes and their content size.
+func (st *Store) Usage(ctx context.Context, s Scope) (Usage, error) {
+	var u Usage
+	err := st.read(ctx, s, func(tx pgx.Tx) error {
+		var err error
+		u, err = usage(ctx, tx, s)
+		return err
+	})
+	return u, err
 }
 
 type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func usage(ctx context.Context, q querier, userID string) (Usage, error) {
+func usage(ctx context.Context, q querier, s Scope) (Usage, error) {
 	var u Usage
 	err := q.QueryRow(ctx, `SELECT coalesce(sum(octet_length(content_md)), 0), count(*)
-		FROM notes WHERE user_id = $1 AND deleted_at IS NULL`, userID).Scan(&u.Bytes, &u.Notes)
+		FROM `+s.notes+` WHERE `+s.key+` = $1 AND deleted_at IS NULL`, s.id).Scan(&u.Bytes, &u.Notes)
 	return u, err
 }
 
@@ -124,38 +197,44 @@ func scanNote(row pgx.Row, extra ...any) (Note, error) {
 	return n, nil
 }
 
-// Pull returns the user's notes changed after cursor, oldest change first,
+// Pull returns the scope's notes changed after cursor, oldest change first,
 // with the cursor for the next call. Tombstones are included so deletes sync.
-func (st *Store) Pull(ctx context.Context, userID string, cursor int64) ([]Note, int64, bool, error) {
-	rows, err := st.db.Query(ctx, `SELECT `+noteCols+`, seq FROM notes
-		WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, userID, cursor, st.pageSize+1)
+func (st *Store) Pull(ctx context.Context, s Scope, cursor int64) ([]Note, int64, bool, error) {
+	var notes []Note
+	more := false
+	err := st.read(ctx, s, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT `+noteCols+`, seq FROM `+s.notes+`
+			WHERE `+s.key+` = $1 AND seq > $2 ORDER BY seq LIMIT $3`, s.id, cursor, st.pageSize+1)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		size := 0
+		for rows.Next() {
+			if len(notes) == st.pageSize || (len(notes) > 0 && size >= pullPageBytes) {
+				more = true
+				break
+			}
+			var seq int64
+			n, err := scanNote(rows, &seq)
+			if err != nil {
+				return err
+			}
+			notes = append(notes, n)
+			size += len(n.ContentMD)
+			cursor = seq
+		}
+		return rows.Err()
+	})
 	if err != nil {
 		return nil, cursor, false, err
 	}
-	defer rows.Close()
-	var notes []Note
-	size := 0
-	more := false
-	for rows.Next() {
-		if len(notes) == st.pageSize || (len(notes) > 0 && size >= pullPageBytes) {
-			more = true
-			break
-		}
-		var seq int64
-		n, err := scanNote(rows, &seq)
-		if err != nil {
-			return nil, cursor, false, err
-		}
-		notes = append(notes, n)
-		size += len(n.ContentMD)
-		cursor = seq
-	}
-	return notes, cursor, more, rows.Err()
+	return notes, cursor, more, nil
 }
 
 // validate checks and normalizes a pushed note. It returns a message for
 // the client when the note can't be stored.
-func validate(c *Change, now time.Time) string {
+func validate(c *Change, s Scope, now time.Time) string {
 	switch {
 	case !idRe.MatchString(c.ID):
 		return "invalid note id"
@@ -178,7 +257,11 @@ func validate(c *Change, now time.Time) string {
 	if c.UpdatedAt.After(now) {
 		c.UpdatedAt.Time = now
 	}
-	c.WorkspaceID = nil // workspaces come in M4
+	// The scope decides where a note lives, never the client's field.
+	c.WorkspaceID = nil
+	if s.workspace {
+		c.WorkspaceID = &s.id
+	}
 	if c.DeletedAt != nil {
 		if c.DeletedAt.After(now) {
 			c.DeletedAt.Time = now
@@ -197,23 +280,30 @@ func incomingWins(in, ex Note) bool {
 	return in.Version > ex.Version
 }
 
-// Push applies changes for one user in one transaction. Writes for a user
+// Push applies changes for one scope in one transaction. Writes for a scope
 // are serialized with an advisory lock, which also keeps seq in commit order
-// for Pull.
-func (st *Store) Push(ctx context.Context, userID string, changes []Change, now time.Time) ([]Result, error) {
+// for Pull. A viewer can't push to a workspace (ErrReadOnly).
+func (st *Store) Push(ctx context.Context, s Scope, changes []Change, now time.Time) ([]Result, error) {
 	now = now.UTC().Truncate(time.Millisecond)
 	results := make([]Result, 0, len(changes))
 	err := pgx.BeginFunc(ctx, st.db, func(tx pgx.Tx) error {
 		results = results[:0]
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('notes:' || $1, 0))`, userID); err != nil {
+		role, err := s.role(ctx, tx, true)
+		if err != nil {
 			return err
 		}
-		u, err := usage(ctx, tx, userID)
+		if s.workspace && role == RoleViewer {
+			return ErrReadOnly
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`, s.notes, s.id); err != nil {
+			return err
+		}
+		u, err := usage(ctx, tx, s)
 		if err != nil {
 			return err
 		}
 		for i := range changes {
-			r, err := st.pushOne(ctx, tx, userID, &changes[i], now, &u)
+			r, err := st.pushOne(ctx, tx, s, role, &changes[i], now, &u)
 			if err != nil {
 				return err
 			}
@@ -224,13 +314,17 @@ func (st *Store) Push(ctx context.Context, userID string, changes []Change, now 
 	return results, err
 }
 
-func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, userID string, c *Change, now time.Time, u *Usage) (Result, error) {
+func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c *Change, now time.Time, u *Usage) (Result, error) {
 	res := Result{ID: c.ID}
-	if msg := validate(c, now); msg != "" {
+	if msg := validate(c, s, now); msg != "" {
 		res.Status, res.Error = Rejected, msg
 		return res, nil
 	}
-	ex, err := scanNote(tx.QueryRow(ctx, `SELECT `+noteCols+` FROM notes WHERE user_id = $1 AND id = $2`, userID, c.ID))
+	if s.workspace && c.DeletedAt != nil && role != RoleOwner {
+		res.Status, res.Error = Rejected, "Only the workspace owner can delete notes forever."
+		return res, nil
+	}
+	ex, err := scanNote(tx.QueryRow(ctx, `SELECT `+noteCols+` FROM `+s.notes+` WHERE `+s.key+` = $1 AND id = $2`, s.id, c.ID))
 	found := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return res, err
@@ -241,7 +335,7 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, userID string, c *Chang
 		if res.Conflict && !incomingWins(c.Note, ex) {
 			// The server's copy stays. Keep the client's version in history.
 			if c.DeletedAt == nil && c.ContentMD != ex.ContentMD {
-				if err := saveHistory(ctx, tx, userID, c.Note); err != nil {
+				if err := saveHistory(ctx, tx, s, c.Note); err != nil {
 					return res, err
 				}
 			}
@@ -280,12 +374,18 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, userID string, c *Chang
 	if found {
 		if c.DeletedAt != nil {
 			// Deleted forever: drop the old versions too, as the app does.
-			if _, err := tx.Exec(ctx, `DELETE FROM note_history WHERE user_id = $1 AND note_id = $2`, userID, c.ID); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM `+s.history+` WHERE `+s.key+` = $1 AND note_id = $2`, s.id, c.ID); err != nil {
 				return res, err
+			}
+			if s.workspace && ex.DeletedAt == nil {
+				if err := audit.Log(ctx, tx, audit.Entry{WorkspaceID: s.id, ActorID: s.userID,
+					Action: audit.NoteDeleteForever, Detail: map[string]any{"note_id": c.ID}}); err != nil {
+					return res, err
+				}
 			}
 		}
 		if res.Conflict && ex.DeletedAt == nil && ex.ContentMD != c.ContentMD {
-			if err := saveHistory(ctx, tx, userID, ex); err != nil {
+			if err := saveHistory(ctx, tx, s, ex); err != nil {
 				return res, err
 			}
 		}
@@ -295,14 +395,19 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, userID string, c *Chang
 	if c.DeletedAt != nil {
 		deleted = &c.DeletedAt.Time
 	}
-	n, err := scanNote(tx.QueryRow(ctx, `INSERT INTO notes (user_id, id, title, snippet, content_md, is_pinned, is_trashed, updated_at, deleted_at, version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (user_id, id) DO UPDATE SET
+	cols, vals, set := "", "", ""
+	args := []any{s.id, c.ID, c.Title, c.Snippet, c.ContentMD, c.IsPinned, c.IsTrashed, c.UpdatedAt.Time, deleted, version}
+	if s.workspace {
+		cols, vals, set = ", updated_by", ", $11", ", updated_by = EXCLUDED.updated_by"
+		args = append(args, s.userID)
+	}
+	n, err := scanNote(tx.QueryRow(ctx, `INSERT INTO `+s.notes+` (`+s.key+`, id, title, snippet, content_md, is_pinned, is_trashed, updated_at, deleted_at, version`+cols+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10`+vals+`)
+		ON CONFLICT (`+s.key+`, id) DO UPDATE SET
 			title = EXCLUDED.title, snippet = EXCLUDED.snippet, content_md = EXCLUDED.content_md,
 			is_pinned = EXCLUDED.is_pinned, is_trashed = EXCLUDED.is_trashed, updated_at = EXCLUDED.updated_at,
-			deleted_at = EXCLUDED.deleted_at, version = EXCLUDED.version, seq = nextval('notes_seq')
-		RETURNING `+noteCols,
-		userID, c.ID, c.Title, c.Snippet, c.ContentMD, c.IsPinned, c.IsTrashed, c.UpdatedAt.Time, deleted, version))
+			deleted_at = EXCLUDED.deleted_at, version = EXCLUDED.version, seq = nextval('notes_seq')`+set+`
+		RETURNING `+noteCols, args...))
 	if err != nil {
 		return res, err
 	}
@@ -313,30 +418,35 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, userID string, c *Chang
 }
 
 // saveHistory keeps a losing version, and only the newest historyKeep per note.
-func saveHistory(ctx context.Context, tx pgx.Tx, userID string, n Note) error {
-	_, err := tx.Exec(ctx, `INSERT INTO note_history (user_id, note_id, title, content_md, version, updated_at, reason)
-		VALUES ($1, $2, $3, $4, $5, $6, 'conflict')`, userID, n.ID, n.Title, n.ContentMD, n.Version, n.UpdatedAt.Time)
+func saveHistory(ctx context.Context, tx pgx.Tx, s Scope, n Note) error {
+	_, err := tx.Exec(ctx, `INSERT INTO `+s.history+` (`+s.key+`, note_id, title, content_md, version, updated_at, reason)
+		VALUES ($1, $2, $3, $4, $5, $6, 'conflict')`, s.id, n.ID, n.Title, n.ContentMD, n.Version, n.UpdatedAt.Time)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `DELETE FROM note_history WHERE user_id = $1 AND note_id = $2 AND id NOT IN (
-		SELECT id FROM note_history WHERE user_id = $1 AND note_id = $2 ORDER BY saved_at DESC, id LIMIT $3)`,
-		userID, n.ID, historyKeep)
+	_, err = tx.Exec(ctx, `DELETE FROM `+s.history+` WHERE `+s.key+` = $1 AND note_id = $2 AND id NOT IN (
+		SELECT id FROM `+s.history+` WHERE `+s.key+` = $1 AND note_id = $2 ORDER BY saved_at DESC, id LIMIT $3)`,
+		s.id, n.ID, historyKeep)
 	return err
 }
 
-// History returns the saved versions of one of the user's notes, newest first.
-func (st *Store) History(ctx context.Context, userID, noteID string) ([]HistoryEntry, error) {
-	rows, err := st.db.Query(ctx, `SELECT id::text, note_id, title, content_md, version, updated_at, saved_at, reason
-		FROM note_history WHERE user_id = $1 AND note_id = $2 ORDER BY saved_at DESC, id`, userID, noteID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (HistoryEntry, error) {
-		var h HistoryEntry
-		err := r.Scan(&h.ID, &h.NoteID, &h.Title, &h.ContentMD, &h.Version, &h.UpdatedAt.Time, &h.SavedAt.Time, &h.Reason)
-		return h, err
+// History returns the saved versions of one of the scope's notes, newest first.
+func (st *Store) History(ctx context.Context, s Scope, noteID string) ([]HistoryEntry, error) {
+	var items []HistoryEntry
+	err := st.read(ctx, s, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id::text, note_id, title, content_md, version, updated_at, saved_at, reason
+			FROM `+s.history+` WHERE `+s.key+` = $1 AND note_id = $2 ORDER BY saved_at DESC, id`, s.id, noteID)
+		if err != nil {
+			return err
+		}
+		items, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (HistoryEntry, error) {
+			var h HistoryEntry
+			err := r.Scan(&h.ID, &h.NoteID, &h.Title, &h.ContentMD, &h.Version, &h.UpdatedAt.Time, &h.SavedAt.Time, &h.Reason)
+			return h, err
+		})
+		return err
 	})
+	return items, err
 }
 
 // HistoryEntry is a row of note_history, shaped like the app's history store.

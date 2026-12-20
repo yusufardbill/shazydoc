@@ -3,7 +3,8 @@
 //	shazydoc               start the server (PORT env, default 8080)
 //	shazydoc healthcheck   exit 0 when /healthz answers (for Docker HEALTHCHECK)
 //
-// Accounts (M2) and cloud sync (M3) turn on when DATABASE_URL is set; see
+// Accounts (M2), cloud sync (M3), workspaces and the read-only MCP server
+// (M4) turn on when DATABASE_URL is set; see
 // README for all env vars. Without it the server serves the local-first app
 // only.
 package main
@@ -23,8 +24,10 @@ import (
 
 	"github.com/yusufardbill/shazydoc/internal/auth"
 	"github.com/yusufardbill/shazydoc/internal/db"
+	"github.com/yusufardbill/shazydoc/internal/mcp"
 	"github.com/yusufardbill/shazydoc/internal/notesync"
 	"github.com/yusufardbill/shazydoc/internal/server"
+	"github.com/yusufardbill/shazydoc/internal/workspace"
 	"github.com/yusufardbill/shazydoc/web"
 )
 
@@ -117,7 +120,16 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 					log.Info("migrations applied", "names", applied)
 				}
 				svc := auth.New(cfg, pool, nil, log)
-				api.set(apiMux(svc, notesync.New(pool, identify(svc), syncEntitlement(), log)))
+				id, canSync := identify(svc), syncEntitlement()
+				api.set(apiMux(svc,
+					notesync.New(pool, id, canSync, log),
+					workspace.New(pool, workspace.Config{
+						Auth: id, CanSync: canSync, TeamAllowed: teamAllowed(),
+						Mail: svc.SendMail, PublicURL: cfg.PublicURL, Log: log,
+					}),
+					mcp.New(pool, mcp.Config{
+						Auth: id, CanSync: canSync, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
+					})))
 				go svc.RunCleanup(ctx)
 				logAccountMode(log, cfg)
 				return
@@ -134,9 +146,14 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 }
 
 // apiMux sends /api/sync/ to cloud sync and everything else to accounts.
-func apiMux(accounts, notes http.Handler) http.Handler {
+func apiMux(accounts, notes, workspaces, ai http.Handler) http.Handler {
 	m := http.NewServeMux()
 	m.Handle("/api/sync/", notes)
+	m.Handle("/api/workspaces", workspaces)
+	m.Handle("/api/workspaces/", workspaces)
+	m.Handle("/api/invites/", workspaces)
+	m.Handle("/api/mcp/", ai)
+	m.Handle("/mcp", ai)
 	m.Handle("/", accounts)
 	return m
 }
@@ -158,9 +175,25 @@ func syncEntitlement() notesync.Entitlement {
 	return notesync.AllowEmails(emails)
 }
 
+// teamAllowed decides who may create shared (Pro Team) workspaces until
+// billing (M5) exists: every account with sync, or only the emails in
+// TEAM_ALLOWED_EMAILS.
+func teamAllowed() func(notesync.Identity) bool {
+	allowed := map[string]bool{}
+	for _, e := range strings.Split(os.Getenv("TEAM_ALLOWED_EMAILS"), ",") {
+		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+			allowed[e] = true
+		}
+	}
+	return func(id notesync.Identity) bool {
+		return len(allowed) == 0 || allowed[strings.ToLower(id.Email)]
+	}
+}
+
 func logAccountMode(log *slog.Logger, cfg auth.Config) {
 	log.Info("accounts on", "public_url", cfg.PublicURL, "google", cfg.GoogleEnabled(), "smtp", cfg.SMTP.Host != "",
-		"sync", map[bool]string{true: "every signed-in account", false: "SYNC_ALLOWED_EMAILS only"}[os.Getenv("SYNC_ALLOWED_EMAILS") == ""])
+		"sync", map[bool]string{true: "every signed-in account", false: "SYNC_ALLOWED_EMAILS only"}[os.Getenv("SYNC_ALLOWED_EMAILS") == ""],
+		"team_workspaces", map[bool]string{true: "every account with sync", false: "TEAM_ALLOWED_EMAILS only"}[os.Getenv("TEAM_ALLOWED_EMAILS") == ""])
 	if cfg.SMTP.Host == "" {
 		log.Warn("SMTP_HOST is not set: sign-in links are written to this log instead of emailed (dev only)")
 	}

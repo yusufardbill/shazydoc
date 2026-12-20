@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"github.com/yusufardbill/shazydoc/internal/audit"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -232,8 +233,10 @@ func (st *Store) RevokeDevice(ctx context.Context, userID, deviceID string) (boo
 			return err
 		}
 		ok = true
-		_, err = tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE device_id = $1 AND revoked_at IS NULL`, deviceID)
-		return err
+		if _, err = tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE device_id = $1 AND revoked_at IS NULL`, deviceID); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, audit.Entry{ActorID: userID, Action: audit.DeviceRevoke, Detail: map[string]any{"device_id": deviceID}})
 	})
 	return ok, err
 }

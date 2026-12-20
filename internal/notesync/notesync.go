@@ -7,13 +7,16 @@ package notesync
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
 
@@ -33,14 +36,10 @@ const (
 )
 
 // Identity is the signed-in caller.
-type Identity struct {
-	UserID string
-	Email  string
-}
+type Identity = identity.Identity
 
-// Authenticator checks the caller's session, and for a mutation the Origin
-// and CSRF token. When it returns false it has already answered the request.
-type Authenticator func(w http.ResponseWriter, r *http.Request, mutation bool) (Identity, bool)
+// Authenticator checks the caller's session (see identity.Authenticator).
+type Authenticator = identity.Authenticator
 
 // Entitlement reports whether the caller's plan includes cloud sync. Billing
 // (M5) replaces the default with a subscription lookup.
@@ -113,27 +112,51 @@ func (h *Handler) fail(w http.ResponseWriter, what string, err error) {
 	jsonError(w, http.StatusInternalServerError, "something went wrong")
 }
 
-// caller authenticates, rate limits and checks the entitlement.
-func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool, rl *ratelimit.Limiter) (Identity, bool) {
+// caller authenticates, rate limits and picks the scope: the caller's own
+// notes, or with ?workspace=<id> that workspace's notes. Personal sync needs
+// the caller's plan to include it; a workspace's notes need membership,
+// which the store checks in each transaction.
+func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool, rl *ratelimit.Limiter) (Scope, bool) {
 	id, ok := h.auth(w, r, mutation)
 	if !ok {
-		return id, false
+		return Scope{}, false
 	}
 	if !rl.Allow(id.UserID) {
 		w.Header().Set("Retry-After", "60")
 		jsonError(w, http.StatusTooManyRequests, "Syncing too often. Try again in a minute.")
-		return id, false
+		return Scope{}, false
+	}
+	if ws := r.URL.Query().Get("workspace"); ws != "" {
+		if !uuidRe.MatchString(ws) {
+			jsonError(w, http.StatusNotFound, ErrNoAccess.Error())
+			return Scope{}, false
+		}
+		return Workspace(ws, id.UserID), true
 	}
 	allowed, err := h.entitle(r.Context(), id)
 	if err != nil {
 		h.fail(w, "sync entitlement", err)
-		return id, false
+		return Scope{}, false
 	}
 	if !allowed {
 		jsonError(w, http.StatusForbidden, "Cloud sync isn't included in your plan.")
-		return id, false
+		return Scope{}, false
 	}
-	return id, true
+	return Personal(id.UserID), true
+}
+
+var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// storeError answers a failed store call.
+func (h *Handler) storeError(w http.ResponseWriter, what string, err error) {
+	switch {
+	case errors.Is(err, ErrNoAccess):
+		jsonError(w, http.StatusNotFound, "This workspace doesn't exist or you're no longer a member.")
+	case errors.Is(err, ErrReadOnly):
+		jsonError(w, http.StatusForbidden, "You have view-only access to this workspace.")
+	default:
+		h.fail(w, what, err)
+	}
 }
 
 type limits struct {
@@ -166,7 +189,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
 		return
 	}
-	u, err := h.store.Usage(r.Context(), id.UserID)
+	u, err := h.store.Usage(r.Context(), Personal(id.UserID))
 	if err != nil {
 		h.fail(w, "sync usage", err)
 		return
@@ -181,7 +204,7 @@ type pullResponse struct {
 }
 
 func (h *Handler) handlePull(w http.ResponseWriter, r *http.Request) {
-	id, ok := h.caller(w, r, false, h.pullRL)
+	sc, ok := h.caller(w, r, false, h.pullRL)
 	if !ok {
 		return
 	}
@@ -194,9 +217,9 @@ func (h *Handler) handlePull(w http.ResponseWriter, r *http.Request) {
 		}
 		cursor = n
 	}
-	notes, next, more, err := h.store.Pull(r.Context(), id.UserID, cursor)
+	notes, next, more, err := h.store.Pull(r.Context(), sc, cursor)
 	if err != nil {
-		h.fail(w, "sync pull", err)
+		h.storeError(w, "sync pull", err)
 		return
 	}
 	if notes == nil {
@@ -214,7 +237,7 @@ type pushResponse struct {
 }
 
 func (h *Handler) handlePush(w http.ResponseWriter, r *http.Request) {
-	id, ok := h.caller(w, r, true, h.pushRL)
+	sc, ok := h.caller(w, r, true, h.pushRL)
 	if !ok {
 		return
 	}
@@ -238,9 +261,9 @@ func (h *Handler) handlePush(w http.ResponseWriter, r *http.Request) {
 		}
 		seen[c.ID] = true
 	}
-	results, err := h.store.Push(r.Context(), id.UserID, in.Notes, h.now())
+	results, err := h.store.Push(r.Context(), sc, in.Notes, h.now())
 	if err != nil {
-		h.fail(w, "sync push", err)
+		h.storeError(w, "sync push", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, pushResponse{Results: results})
@@ -249,7 +272,7 @@ func (h *Handler) handlePush(w http.ResponseWriter, r *http.Request) {
 // handleHistory returns the versions of a note that lost a conflict on the
 // server, so the app can show them next to its own history.
 func (h *Handler) handleHistory(w http.ResponseWriter, r *http.Request) {
-	id, ok := h.caller(w, r, false, h.pullRL)
+	sc, ok := h.caller(w, r, false, h.pullRL)
 	if !ok {
 		return
 	}
@@ -258,9 +281,9 @@ func (h *Handler) handleHistory(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid note id")
 		return
 	}
-	items, err := h.store.History(r.Context(), id.UserID, noteID)
+	items, err := h.store.History(r.Context(), sc, noteID)
 	if err != nil {
-		h.fail(w, "sync history", err)
+		h.storeError(w, "sync history", err)
 		return
 	}
 	if items == nil {
