@@ -2,7 +2,7 @@
 
 **Status Dokumen:** Aktif (Siap Eksekusi Phase 1)
 **Payung Domain:** `note.shaziadev.id`
-**Target Infrastruktur:** Migrasi VPS mandiri sebelum Juli 2027
+**Target Infrastruktur:** VPS mandiri via Dokploy (satu image Docker)
 **Model Produk:** Open-Core (Local-First Gratis + Cloud Workspace Berbayar)
 
 ## 1. Ringkasan Produk
@@ -18,12 +18,13 @@
 
 ### Phase 1 — Core App, UI, Pricing, RBAC & Security Baseline (Tanpa AI Collaboration)
 **Tujuan:** Membangun aplikasi catatan Markdown lokal-first yang tenang dan ringan, dilengkapi fondasi akun, RBAC, sistem *pricing* 4 tier, serta **Security Baseline** sebelum rilis.
-* **UI & Editor:** Layout 3 kolom *collapsible*, Light/Dark mode, Focus Mode, *App-as-a-Landing-Page*, dan editor **CodeMirror 6** (*live decoration* + *floating bubble toolbar*).
+Dikerjakan bertahap dalam milestone M1–M6 yang masing-masing bisa di-deploy (detail di `docs/0004_phase_1_task.md`). **M1 = MVP local-first** yang naik ke production lebih dulu.
+* **UI & Editor:** Layout 3 kolom *collapsible*, Light/Dark mode, Focus Mode, *App-as-a-Landing-Page*, editor **CodeMirror 6** (*live decoration* + *floating bubble toolbar*), dan renderer **Mermaid** yang di-load hanya saat dibutuhkan.
 * **Base Functional:** CRUD catatan, *Pinned*, *Trash*, parser `#nested/tag` otomatis, Quick Switcher (`⌘K`), Export (`.md`, `.html`, PDF), Import `.md`, dan Backup/Restore JSON/ZIP.
-* **Local-First Storage:** IndexedDB dengan skema siap-sync + peringatan backup berkala.
+* **Local-First Storage:** IndexedDB dengan skema siap-sync + peringatan backup berkala. Konflik sync memakai *last-write-wins*; versi yang kalah masuk history.
 * **RBAC User & Workspace:** Autentikasi ringan (Magic Link / Google OAuth), manajemen anggota workspace, dan pembagian peran (`Owner/Admin`, `Editor`, `Viewer`) untuk paket **Pro Team** dan **Enterprise**.
-* **Pricing & Billing:** 4 tier paket (Gratis, Pro Individual Contributor, Pro Team maks. 10 user, Enterprise) dengan rencana pembayaran lokal (QRIS & SPayLater) tanpa *auto-debit* jebakan.
-* **Security Gate Phase 1:** Wajib lulus sanitasi XSS, CSP ketat, filter RBAC di server, anti-IDOR, verifikasi webhook pembayaran, *rate limiting*, dan audit log sesuai `docs/05-SECURITY-BASELINE.md`.
+* **Pricing & Billing:** 4 tier paket (Gratis, Pro Individual Contributor, Pro Team maks. 10 user, Enterprise) dengan pembayaran **QRIS** (alur sama dengan `shaziadev-toolbox`) per periode, tanpa *auto-debit* jebakan. SPayLater dipertimbangkan setelah Phase 1.
+* **Security Gate Phase 1:** Wajib lulus sanitasi XSS, CSP ketat, filter RBAC di server, anti-IDOR, verifikasi webhook pembayaran, *rate limiting*, dan audit log sesuai `docs/0006_security_base_line.md`.
 
 ### Phase 2 — AI Context Integration & Dual MCP
 **Tujuan:** Mengaktifkan lapisan kecerdasan konteks lintas *role* di atas fondasi Phase 1.
@@ -47,8 +48,8 @@
 | Tier | Target & Kapasitas | Fitur Utama | Skema Harga / Metode |
 | :--- | :--- | :--- | :--- |
 | **Free (Local-First)** | Semua orang, 100% lokal di browser | Unlimited notes, `#nested/tag`, pencarian lokal, Export `.md`/`.html`/PDF, Backup/Restore JSON/ZIP | **Rp0** selamanya |
-| **Pro Individual Contributor** | **1 user** (tanpa RBAC) | Cloud Sync (maks. 3 perangkat), *Public Share Link*, akses fitur personal Phase 2 (*AI Context Pack* & MCP personal) | Bulanan / Tahunan via **QRIS & SPayLater** *(validasi: ~Rp15rb–20rb/bln atau ~Rp120rb–149rb/thn)* |
-| **Pro Team** | **Sampai 10 user** | Semua fitur Pro + Shared Workspace, **RBAC penuh** (`Owner`, `Editor`, `Viewer`), Audit Log RBAC, fitur kolaborasi Phase 2 | Paket Tim Bulanan / Tahunan via **QRIS & SPayLater** *(harga ditetapkan saat validasi)* |
+| **Pro Individual Contributor** | **1 user** (tanpa RBAC) | Cloud Sync (maks. 3 perangkat), *Public Share Link*, akses fitur personal Phase 2 (*AI Context Pack* & MCP personal) | Bulanan / Tahunan via **QRIS** *(validasi: ~Rp15rb–20rb/bln atau ~Rp120rb–149rb/thn)* |
+| **Pro Team** | **Sampai 10 user** | Semua fitur Pro + Shared Workspace, **RBAC penuh** (`Owner`, `Editor`, `Viewer`), Audit Log RBAC, fitur kolaborasi Phase 2 | Paket Tim Bulanan / Tahunan via **QRIS** *(harga ditetapkan saat validasi)* |
 | **Enterprise** | **>10 user / kebutuhan khusus** | Kustomisasi kuota, dukungan prioritas, opsi *self-host* / SLA / integrasi khusus | **Chat Admin** |
 
 *Catatan pemasaran:* Hindari janji "Lifetime / sekali bayar selamanya" demi keberlanjutan biaya VPS mandiri.

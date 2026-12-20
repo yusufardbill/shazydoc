@@ -3,6 +3,8 @@
 **Filosofi:** *Typography is the UI* — tenang, editorial, tanpa *drop shadow* berat, tanpa gradien mencolok, hanya garis pemisah tipis `1px hairline`.
 
 ## 1. Tipografi
+Font utama di-host sendiri (paket `@fontsource-variable`, ikut di image Docker), tidak memanggil Google Fonts supaya CSP tetap `font-src 'self'` dan tidak ada request ke pihak ketiga. Font kedua di tiap baris hanya fallback kalau terpasang di perangkat.
+
 * **UI Controls:** `Inter`, `Plus Jakarta Sans`, system-ui, sans-serif
 * **Editor Canvas:** `Newsreader`, `Lora`, Georgia, serif (lebar baca optimal `max-width: 680px`)
 * **Code, Tags & Meta:** `JetBrains Mono`, ui-monospace, monospace

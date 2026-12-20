@@ -49,4 +49,4 @@
 * [ ] Satu file `.md` kanonik (`Contract API Checkout`) dapat dikompilasi menjadi irisan konteks berbeda untuk **Rozak (Backend)**, **Kifli (Frontend)**, dan **Andi (Marketing)** tanpa kebocoran blok internal.
 * [ ] **Andi** dapat menyalin *AI Context Pack* atau mengakses *Read & Feedback MCP* dengan jaminan hanya konten `verified` + `ai_safe` yang masuk.
 * [ ] Coding agent **Rozak/Kifli** dapat mengirim `propose_update` lewat MCP/CLI dengan `base_version`, tetapi **gagal** jika mencoba melakukan *self-verify*.
-* [ ] Seluruh poin **Security Gate Phase 2** di `docs/05-SECURITY-BASELINE.md` lulus uji.
+* [ ] Seluruh poin **Security Gate Phase 2** di `docs/0006_security_base_line.md` lulus uji.

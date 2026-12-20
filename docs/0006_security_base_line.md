@@ -1,9 +1,9 @@
 # Shazydoc — Security Baseline & DoD Checklist
 
 **Status Dokumen:** Aktif (Wajib Lulus Sebelum Rilis)
-**Berlaku Untuk:** Frontend (Vanilla JS + CodeMirror 6), Backend (Golang Chi + PostgreSQL), CLI, dan Dual MCP Server.
+**Berlaku Untuk:** Frontend (Vanilla JS + CodeMirror 6), Backend (Golang + PostgreSQL), CLI, dan Dual MCP Server.
 
-Dokumen ini menjadi acuan wajib bagi *coding agent* maupun *reviewer* manusia. Karena **Auth, RBAC, dan Pricing (QRIS/SPayLater)** sudah ditarik ke **Phase 1**, seluruh kontrol keamanan di Bagian 1 wajib selesai **sebelum Phase 1 rilis publik**.
+Dokumen ini menjadi acuan wajib bagi *coding agent* maupun *reviewer* manusia. Karena **Auth, RBAC, dan Pricing (QRIS)** sudah ditarik ke **Phase 1**, seluruh kontrol keamanan di Bagian 1 wajib selesai **sebelum Phase 1 rilis publik** (milestone M6). M1 (MVP local-first) cukup lulus Bagian 1A karena belum ada akun maupun pembayaran.
 
 ---
 
@@ -13,7 +13,7 @@ Dokumen ini menjadi acuan wajib bagi *coding agent* maupun *reviewer* manusia. K
 * **Anti-XSS Ketat:** Seluruh hasil render Markdown, preview catatan, metadata YAML frontmatter, *Public Share Link* (`/p/<slug>`), dan hasil *Export `.html`* wajib disanitasi dengan *allowlist* ketat. Blokir `<script>`, inline event handler (`onclick`, `onerror`, dll.), serta skema URI `javascript:` dan `data:` berbahaya. Larang penyisipan string user langsung ke DOM mentah (`innerHTML`); gunakan *text node* atau sanitizer terverifikasi.
 * **Safe Parser & Anti-ReDoS:** Parser YAML frontmatter, `#nested/tag`, dan blok `<!-- role:... -->` (di JS maupun Go) wajib memakai mode aman tanpa eksekusi tipe kustom, membatasi kedalaman/ukuran input, serta diuji terhadap *YAML anchor bomb* dan input panjang ekstrem.
 * **Security Headers & CSP:** Terapkan header berikut pada server produksi:
-  * `Content-Security-Policy` ketat (utamakan `script-src 'self'`).
+  * `Content-Security-Policy` ketat: `script-src 'self'` tanpa `unsafe-inline`/`unsafe-eval`. CodeMirror menyisipkan `<style>`, jadi `style-src` memakai nonce acak per respons (bukan `unsafe-inline`). Mermaid dirender di iframe same-origin `/mermaid-frame.html` yang punya CSP sendiri (satu-satunya tempat `style-src 'unsafe-inline'`, tetap tanpa skrip inline), `securityLevel: 'strict'`, SVG disanitasi lalu ditampilkan sebagai `<img>`.
   * `X-Content-Type-Options: nosniff`
   * `Strict-Transport-Security` (HSTS)
   * `Referrer-Policy: no-referrer` atau `strict-origin-when-cross-origin`
@@ -34,11 +34,11 @@ Dokumen ini menjadi acuan wajib bagi *coding agent* maupun *reviewer* manusia. K
 * **Audit Log RBAC:** Catat perubahan sensitif (undang/hapus anggota, ubah role, ubah visibilitas publik/privat, hapus permanen, cabut perangkat) dalam tabel log *append-only* tanpa menyimpan isi catatan.
 
 ### D. Pricing, Payment Webhook & Anti-Abuse
-* **Webhook QRIS / SPayLater:**
-  * Wajib memverifikasi *signature* kriptografis resmi dari payment gateway (dan timestamp/nonce bila didukung).
+* **Callback Pembayaran QRIS** (alur sama dengan `shaziadev-toolbox`):
+  * Callback `transaction.paid` dari qr-notifier wajib diverifikasi HMAC-SHA256 (`X-QRN-Signature` atas `timestamp + "." + body`, `X-QRN-Timestamp` maks. selisih 5 menit, perbandingan *constant-time*). Jalur notifikasi DANA mentah wajib Bearer token terpisah.
   * Wajib mencocokkan nominal & mata uang terhadap harga paket di database server (abaikan harga dari klien).
-  * Wajib menerapkan **idempotency key** berbasis ID transaksi/event agar webhook berulang tidak memperpanjang masa aktif dua kali.
-* **Aktivasi Berbasis Server-State:** Status langganan hanya aktif dari webhook `settlement` resmi di backend, bukan dari halaman *redirect* sukses browser. Saat langganan berakhir, mode baca & ekspor data tetap berjalan (*graceful downgrade*).
+  * Wajib menerapkan **idempotency key** (`X-QRN-Delivery`, unik di database) agar callback berulang tidak memperpanjang masa aktif dua kali.
+* **Aktivasi Berbasis Server-State:** Status langganan hanya aktif dari callback `transaction.paid` yang lolos verifikasi di backend, bukan dari halaman *redirect* sukses browser. Saat langganan berakhir, mode baca & ekspor data tetap berjalan (*graceful downgrade*).
 * **Rate Limiting & Kuota Payload:** Pasang *rate limit* per IP dan akun pada endpoint login, sinkronisasi, ekspor, *report abuse*, dan `/p/<slug>`. Batasi ukuran maksimal per catatan dan kuota total workspace.
 
 ### E. Infrastruktur, Backup & Privasi
@@ -72,6 +72,6 @@ Dokumen ini menjadi acuan wajib bagi *coding agent* maupun *reviewer* manusia. K
 | :--- | :--- | :--- |
 | **Input & Web** | Sanitasi Markdown/HTML, CSP ketat, *safe* YAML/regex parser | Sanitasi komentar HTML asing & deteksi Unicode tersembunyi di *diff* |
 | **Auth & Akses** | Token auth ter-hash, CSRF, *device revoke*, RBAC & filter blok di server, batas 1 vs 10 user, anti-IDOR | *Scoped token* MCP/CLI ter-hash + rotasi, larang override parameter `role` oleh AI |
-| **Billing & Abuse** | Verifikasi signature + nominal + idempotency webhook QRIS/SPayLater, *rate limit* | *Rate limit* `propose_update`/`flag_mismatch`, kuota *Feed URL*, `no-store` |
+| **Billing & Abuse** | Verifikasi signature + nominal + idempotency callback QRIS, *rate limit* | *Rate limit* `propose_update`/`flag_mismatch`, kuota *Feed URL*, `no-store` |
 | **Data & Rahasia** | HTTPS, backup DB terenkripsi + uji *restore*, *secret scanning* repo, hapus akun | *Automated secret/PII scanner* sebelum `ai_safe`/Context Pack/MCP |
 | **Integrasi & Audit** | Audit log RBAC *append-only*, *error hygiene*, disclosure non-E2E | Anti-path traversal (CLI/MCP lokal), webhook signature & *read-only* GitHub App, anti-SSRF |
