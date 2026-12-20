@@ -24,6 +24,9 @@ type Workspace struct {
 	Role    string `json:"role"`
 	Plan    string `json:"plan"`
 	Members int    `json:"members"`
+	// Lens is the caller's role lens (Phase 2), "" for none. Viewers sync a
+	// lens-filtered copy; owners and editors sync the full notes.
+	Lens string `json:"lens"`
 	// MemberLimit and CanInvite follow from Plan (MemberLimit).
 	MemberLimit int  `json:"member_limit"`
 	CanInvite   bool `json:"can_invite"`
@@ -57,6 +60,7 @@ type Member struct {
 	Email  string    `json:"email"`
 	Name   string    `json:"name"`
 	Role   string    `json:"role"`
+	Lens   string    `json:"lens"`
 	Since  time.Time `json:"since"`
 }
 
@@ -86,7 +90,7 @@ func withLimits(ws Workspace) Workspace {
 // member loads the caller's membership. lock holds the workspace row so membership changes in one workspace are serialized; otherwise
 // the membership row is shared-locked so it can't be removed mid-request.
 func member(ctx context.Context, tx pgx.Tx, wsID, userID string, lock bool) (Workspace, error) {
-	q := `SELECT w.id::text, w.name, m.role, w.plan FROM workspaces w
+	q := `SELECT w.id::text, w.name, m.role, w.plan, m.lens FROM workspaces w
 		JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $2
 		WHERE w.id = $1`
 	if lock {
@@ -97,7 +101,7 @@ func member(ctx context.Context, tx pgx.Tx, wsID, userID string, lock bool) (Wor
 		q += ` FOR SHARE OF m`
 	}
 	var ws Workspace
-	err := tx.QueryRow(ctx, q, wsID, userID).Scan(&ws.ID, &ws.Name, &ws.Role, &ws.Plan)
+	err := tx.QueryRow(ctx, q, wsID, userID).Scan(&ws.ID, &ws.Name, &ws.Role, &ws.Plan, &ws.Lens)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ws, errNotFound
 	}
@@ -130,7 +134,7 @@ func (st *Store) tx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 // email address.
 func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) (List, error) {
 	out := List{Workspaces: []Workspace{}, Invites: []Invite{}}
-	rows, err := st.db.Query(ctx, `SELECT w.id::text, w.name, m.role, w.plan,
+	rows, err := st.db.Query(ctx, `SELECT w.id::text, w.name, m.role, w.plan, m.lens,
 			(SELECT count(*) FROM workspace_members x WHERE x.workspace_id = w.id)
 		FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.user_id = $1 ORDER BY lower(w.name), w.id`, id.UserID)
@@ -139,7 +143,7 @@ func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) 
 	}
 	ws, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Workspace, error) {
 		var w Workspace
-		err := r.Scan(&w.ID, &w.Name, &w.Role, &w.Plan, &w.Members)
+		err := r.Scan(&w.ID, &w.Name, &w.Role, &w.Plan, &w.Lens, &w.Members)
 		return withLimits(w), err
 	})
 	if err != nil {
@@ -252,7 +256,7 @@ func (st *Store) Members(ctx context.Context, id identity.Identity, wsID string,
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT u.id::text, u.email, u.name, m.role, m.created_at
+		rows, err := tx.Query(ctx, `SELECT u.id::text, u.email, u.name, m.role, m.lens, m.created_at
 			FROM workspace_members m JOIN users u ON u.id = m.user_id
 			WHERE m.workspace_id = $1
 			ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, u.email`, wsID)
@@ -261,7 +265,7 @@ func (st *Store) Members(ctx context.Context, id identity.Identity, wsID string,
 		}
 		out.Members, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Member, error) {
 			var m Member
-			err := r.Scan(&m.UserID, &m.Email, &m.Name, &m.Role, &m.Since)
+			err := r.Scan(&m.UserID, &m.Email, &m.Name, &m.Role, &m.Lens, &m.Since)
 			return m, err
 		})
 		if err != nil {
@@ -443,33 +447,66 @@ func targetRole(ctx context.Context, tx pgx.Tx, wsID, userID string) (role, emai
 	return
 }
 
-// ChangeRole sets a member's role to editor or viewer (owner only, team
-// plans only). The new role applies from the member's next request.
-func (st *Store) ChangeRole(ctx context.Context, id identity.Identity, wsID, target, role string) error {
+// revokeTokens ends a member's workspace AI tokens, so a token never keeps
+// a role or lens the member no longer has.
+func revokeTokens(ctx context.Context, tx pgx.Tx, wsID, userID string) error {
+	_, err := tx.Exec(ctx, `UPDATE mcp_tokens SET revoked_at = now()
+		WHERE workspace_id = $1 AND user_id = $2 AND revoked_at IS NULL`, wsID, userID)
+	return err
+}
+
+// ChangeMember sets a member's role (editor or viewer) and/or lens (owner
+// only). Role changes need a team plan; the owner may also set their own
+// lens. Changes apply from the member's next request, and end their
+// workspace AI tokens.
+func (st *Store) ChangeMember(ctx context.Context, id identity.Identity, wsID, target string, role, lens *string) error {
 	return st.tx(ctx, func(tx pgx.Tx) error {
 		ws, err := owner(ctx, tx, wsID, id.UserID)
 		if err != nil {
 			return err
 		}
-		if !ws.CanInvite {
+		if role != nil && !ws.CanInvite {
 			return errPlan
 		}
-		old, email, err := targetRole(ctx, tx, wsID, target)
+		var old, oldLens, email string
+		err = tx.QueryRow(ctx, `SELECT m.role, m.lens, u.email FROM workspace_members m JOIN users u ON u.id = m.user_id
+			WHERE m.workspace_id = $1 AND m.user_id = $2`, wsID, target).Scan(&old, &oldLens, &email)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
 		if err != nil {
 			return err
 		}
-		if old == RoleOwner {
+		if role != nil && old == RoleOwner {
 			return errOwner
 		}
-		if old == role {
-			return nil
+		changed := false
+		if role != nil && *role != old {
+			if _, err := tx.Exec(ctx, `UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND user_id = $2`,
+				wsID, target, *role); err != nil {
+				return err
+			}
+			if err := audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.MemberRoleChange,
+				TargetUserID: target, TargetEmail: email, Detail: map[string]any{"from": old, "to": *role}}); err != nil {
+				return err
+			}
+			changed = true
 		}
-		if _, err := tx.Exec(ctx, `UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND user_id = $2`,
-			wsID, target, role); err != nil {
-			return err
+		if lens != nil && *lens != oldLens {
+			if _, err := tx.Exec(ctx, `UPDATE workspace_members SET lens = $3 WHERE workspace_id = $1 AND user_id = $2`,
+				wsID, target, *lens); err != nil {
+				return err
+			}
+			if err := audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.MemberLensChange,
+				TargetUserID: target, TargetEmail: email, Detail: map[string]any{"from": oldLens, "to": *lens}}); err != nil {
+				return err
+			}
+			changed = true
 		}
-		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.MemberRoleChange,
-			TargetUserID: target, TargetEmail: email, Detail: map[string]any{"from": old, "to": role}})
+		if changed {
+			return revokeTokens(ctx, tx, wsID, target)
+		}
+		return nil
 	})
 }
 
@@ -495,6 +532,9 @@ func (st *Store) Remove(ctx context.Context, id identity.Identity, wsID, target 
 			return errOwner
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, wsID, target); err != nil {
+			return err
+		}
+		if err := revokeTokens(ctx, tx, wsID, target); err != nil {
 			return err
 		}
 		action := audit.MemberRemove

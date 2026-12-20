@@ -153,8 +153,22 @@ function manageView() {
     } else {
       row.append(el('span', { class: 'badge muted' }, roleName(m.role)));
     }
+    // Role Lens (Phase 2): which role blocks this member reads. Viewers only
+    // receive verified notes, filtered for this lens; AI tokens use it too.
+    if (owner) {
+      const lens = el('input', { class: 'field small', list: 'lens-names', value: m.lens || '', placeholder: 'No lens',
+        maxlength: '32', 'aria-label': `Lens for ${m.email}` });
+      lens.addEventListener('change', () => act(lens, async () => {
+        await ctx.api('PATCH', `${base}/members/${encodeURIComponent(m.user_id)}`, { lens: lens.value.trim().toLowerCase() });
+        await reloadManage();
+      }, lens.value.trim() ? `${m.email} now reads the ${lens.value.trim().toLowerCase()} lens.` : `${m.email} has no lens.`));
+      row.append(el('div', { class: 'acct-row' }, el('span', { class: 'device-meta' }, 'Lens'), lens));
+    } else if (m.lens) {
+      row.append(el('span', { class: 'badge muted' }, `Lens: ${m.lens}`));
+    }
     return row;
   })));
+  box.append(el('datalist', { id: 'lens-names' }, ['backend', 'frontend', 'marketing'].map((v) => el('option', { value: v }))));
 
   if (owner) {
     // Invites

@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import * as db from './db.js';
 import { createEditor } from './editor.js';
 import { extractTags, expandTag, countWords } from './parser.js';
+import { parseMeta, stale } from './lens.js';
 import { makeNote, withChanges, tombstone, isLive, mergeLWW, historyEntry, parseBackup, noteFromMarkdownFile, relativeTime, plural } from './notes.js';
 import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, download, noteFilename, backupJson, backupZip, readZip } from './exporter.js';
 import { hydrateIcons, icon } from './icons.js';
@@ -221,6 +222,19 @@ function updateMeta() {
   const n = current();
   const text = n ? editor.view.state.doc.toString() : '';
   $('#word-count').textContent = n ? `${plural(countWords(text), 'word')} • ${plural(text.length, 'character')}` : '';
+  // Phase 2 status chip, only for notes that use the frontmatter contract.
+  const chip = $('#doc-status');
+  const m = n ? parseMeta(text) : null;
+  chip.hidden = !m?.has_frontmatter;
+  if (chip.hidden) return;
+  const names = { draft: 'Draft', needs_review: 'Needs review', verified: 'Verified', deprecated: 'Deprecated' };
+  const s = stale(m, n.updated_at);
+  let label = names[m.status];
+  if (m.status === 'verified' && m.last_verified) label += ` · ${m.last_verified}`;
+  if (s.stale) label += ' · re-check';
+  chip.textContent = label + (m.ai_safe ? ' · AI-safe' : '');
+  chip.dataset.status = s.stale ? 'stale' : m.status;
+  chip.title = s.stale ? s.reason : (m.roles.length ? `Roles: ${m.roles.join(', ')}` : 'All roles');
 }
 
 function renderAll() { renderSidebar(); renderList(); renderPane(); renderStorage(); }

@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/core"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
@@ -473,20 +474,33 @@ func (h *Handler) handleChangeRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Role string `json:"role"`
+		Role *string `json:"role"`
+		Lens *string `json:"lens"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Role != RoleEditor && in.Role != RoleViewer {
+	if in.Role == nil && in.Lens == nil {
+		jsonError(w, http.StatusBadRequest, "Nothing to change.")
+		return
+	}
+	if in.Role != nil && *in.Role != RoleEditor && *in.Role != RoleViewer {
 		jsonError(w, http.StatusBadRequest, "Pick Editor or Viewer.")
 		return
 	}
-	if err := h.store.ChangeRole(r.Context(), id, ws, target, in.Role); err != nil {
-		h.answer(w, "change role", err)
+	if in.Lens != nil {
+		l := strings.ToLower(strings.TrimSpace(*in.Lens))
+		if l != "" && !core.ValidSlug(l) {
+			jsonError(w, http.StatusBadRequest, "A lens is a short lowercase name like backend, frontend or marketing.")
+			return
+		}
+		in.Lens = &l
+	}
+	if err := h.store.ChangeMember(r.Context(), id, ws, target, in.Role, in.Lens); err != nil {
+		h.answer(w, "change member", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"role": in.Role})
+	writeJSON(w, http.StatusOK, map[string]bool{"changed": true})
 }
 
 func (h *Handler) handleRemove(w http.ResponseWriter, r *http.Request) {

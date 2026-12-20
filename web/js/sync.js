@@ -226,6 +226,19 @@ async function syncWorkspaces(wrecords, meta) {
   await drop(workspacesToDrop(app.allNotes(), st.workspaces.map((w) => w.id)));
   for (const w of st.workspaces) {
     const scope = { ws: w.id, records: wrecords, store: 'wsync', cursorKey: `cursor:${w.id}`, readOnly: w.role === 'viewer' || !!w.read_only };
+    // Viewers sync a copy filtered for their lens; owners and editors the full
+    // notes. When that changes, the local copy is dropped and pulled again, so
+    // a filtered copy is never edited and pushed over the full note.
+    const view = w.role === 'viewer' ? `lens:${w.lens || ''}` : 'full';
+    const viewKey = `view:${w.id}`;
+    if (meta[viewKey] !== view) {
+      if (!(meta[viewKey] === undefined && view === 'full')) {
+        await drop([w.id]);
+        meta[scope.cursorKey] = 0;
+      }
+      meta[viewKey] = view;
+      await db.putMeta([{ key: viewKey, value: view }, { key: scope.cursorKey, value: meta[scope.cursorKey] || 0 }]);
+    }
     try {
       if (!scope.readOnly) await push(scope);
       await pull(scope, meta[scope.cursorKey] || 0);

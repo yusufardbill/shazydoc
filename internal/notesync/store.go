@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/audit"
+	"github.com/yusufardbill/shazydoc/internal/core"
 )
 
 // Time is a timestamp in the same form as JavaScript's toISOString
@@ -58,6 +59,9 @@ type Note struct {
 type Change struct {
 	Note
 	BaseVersion int `json:"base_version"`
+	// RequireBase rejects the change unless the server copy is still at
+	// BaseVersion (accepting an AI proposal). Never set by clients.
+	RequireBase bool `json:"-"`
 }
 
 // Result statuses.
@@ -107,7 +111,29 @@ var (
 	ErrNoAccess  = errors.New("workspace not found")
 	ErrReadOnly  = errors.New("view-only access")
 	ErrPlanEnded = errors.New("workspace plan ended")
+	ErrStaleBase = errors.New("The note changed since this version was made. Read it again.")
 )
+
+// verifyLock is Human-Only Verify for non-owners (docs/0005 P2.4): only the
+// workspace owner may mark a note verified, turn ai_safe on, or change the
+// last_verified date of a verified note. AI proposals go through the same
+// check on accept, and are refused earlier too (aidocs).
+func verifyLock(old *Note, content string) string {
+	next := core.ParseMeta(content)
+	prev := core.Meta{Status: core.StatusDraft}
+	if old != nil && old.DeletedAt == nil {
+		prev = core.ParseMeta(old.ContentMD)
+	}
+	switch {
+	case next.Status == core.StatusVerified && prev.Status != core.StatusVerified:
+		return "Only the workspace owner can mark a note verified."
+	case next.AISafe && !prev.AISafe:
+		return "Only the workspace owner can turn on ai_safe."
+	case next.Status == core.StatusVerified && next.LastVerified != prev.LastVerified:
+		return "Only the workspace owner can change last_verified."
+	}
+	return ""
+}
 
 // Scope is whose notes a request reads or writes: one user's personal notes,
 // or one workspace's notes as seen by a member. Table and column names are
@@ -134,26 +160,51 @@ func Workspace(workspaceID, userID string) Scope {
 // scope). lock holds the membership row until the transaction ends, so a
 // member removed meanwhile can't finish a write.
 func (s Scope) role(ctx context.Context, tx pgx.Tx, lock bool) (string, error) {
-	role, _, err := s.access(ctx, tx, lock)
+	role, _, _, err := s.access(ctx, tx, lock)
 	return role, err
 }
 
-// access is role plus the workspace's plan. A workspace whose plan ended
-// ("free") is read-only for every member.
-func (s Scope) access(ctx context.Context, tx pgx.Tx, lock bool) (role, plan string, err error) {
+// access is role plus the workspace's plan and the member's lens. A
+// workspace whose plan ended ("free") is read-only for every member.
+func (s Scope) access(ctx context.Context, tx pgx.Tx, lock bool) (role, plan, lens string, err error) {
 	if !s.workspace {
-		return "", "", nil
+		return "", "", "", nil
 	}
-	q := `SELECT m.role, w.plan FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+	q := `SELECT m.role, w.plan, m.lens FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.workspace_id = $1 AND m.user_id = $2`
 	if lock {
 		q += ` FOR SHARE OF m`
 	}
-	err = tx.QueryRow(ctx, q, s.id, s.userID).Scan(&role, &plan)
+	err = tx.QueryRow(ctx, q, s.id, s.userID).Scan(&role, &plan, &lens)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", ErrNoAccess
+		return "", "", "", ErrNoAccess
 	}
-	return role, plan, err
+	return role, plan, lens, err
+}
+
+// viewerPolicy is what a viewer's browser may receive (docs/0005 P2.1,
+// zero-trust filtering): verified notes for their lens, with other roles'
+// blocks removed on the server.
+func viewerPolicy(lens string) core.Policy {
+	return core.Policy{Lens: lens, VerifiedOnly: true, StrictRoles: true}
+}
+
+// forViewer filters one note for a viewer. A note they can't see goes out as
+// a tombstone, so a copy synced before (or before a lens change) is removed.
+func forViewer(n Note, lens string) Note {
+	if n.DeletedAt != nil {
+		return n
+	}
+	if !core.Visible(core.ParseMeta(n.ContentMD), viewerPolicy(lens)) {
+		n.DeletedAt = &Time{n.UpdatedAt.Time}
+		n.ContentMD, n.Title, n.Snippet, n.IsPinned = "", "", "", false
+		return n
+	}
+	if filtered := core.FilterLens(n.ContentMD, lens); filtered != n.ContentMD {
+		n.ContentMD = filtered
+		n.Title, n.Snippet = core.DeriveMeta(filtered)
+	}
+	return n
 }
 
 // read runs fn in a read-only transaction after the membership check.
@@ -207,10 +258,15 @@ func scanNote(row pgx.Row, extra ...any) (Note, error) {
 
 // Pull returns the scope's notes changed after cursor, oldest change first,
 // with the cursor for the next call. Tombstones are included so deletes sync.
+// Viewers get notes filtered for their lens (forViewer).
 func (st *Store) Pull(ctx context.Context, s Scope, cursor int64) ([]Note, int64, bool, error) {
 	var notes []Note
 	more := false
-	err := st.read(ctx, s, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, st.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		role, _, lens, err := s.access(ctx, tx, false)
+		if err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, `SELECT `+noteCols+`, seq FROM `+s.notes+`
 			WHERE `+s.key+` = $1 AND seq > $2 ORDER BY seq LIMIT $3`, s.id, cursor, st.pageSize+1)
 		if err != nil {
@@ -227,6 +283,9 @@ func (st *Store) Pull(ctx context.Context, s Scope, cursor int64) ([]Note, int64
 			n, err := scanNote(rows, &seq)
 			if err != nil {
 				return err
+			}
+			if role == RoleViewer {
+				n = forViewer(n, lens)
 			}
 			notes = append(notes, n)
 			size += len(n.ContentMD)
@@ -296,7 +355,7 @@ func (st *Store) Push(ctx context.Context, s Scope, changes []Change, now time.T
 	results := make([]Result, 0, len(changes))
 	err := pgx.BeginFunc(ctx, st.db, func(tx pgx.Tx) error {
 		results = results[:0]
-		role, plan, err := s.access(ctx, tx, true)
+		role, plan, _, err := s.access(ctx, tx, true)
 		if err != nil {
 			return err
 		}
@@ -339,6 +398,21 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 	found := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return res, err
+	}
+
+	if c.RequireBase && (!found || c.BaseVersion != ex.Version || ex.DeletedAt != nil) {
+		res.Status, res.Error = Rejected, ErrStaleBase.Error()
+		return res, nil
+	}
+	if s.workspace && role != RoleOwner && c.DeletedAt == nil {
+		var old *Note
+		if found {
+			old = &ex
+		}
+		if msg := verifyLock(old, c.ContentMD); msg != "" {
+			res.Status, res.Error = Rejected, msg
+			return res, nil
+		}
 	}
 
 	if found {
@@ -442,9 +516,15 @@ func saveHistory(ctx context.Context, tx pgx.Tx, s Scope, n Note) error {
 }
 
 // History returns the saved versions of one of the scope's notes, newest first.
+// Viewers get none: old versions could hold blocks or drafts their lens
+// doesn't show.
 func (st *Store) History(ctx context.Context, s Scope, noteID string) ([]HistoryEntry, error) {
-	var items []HistoryEntry
-	err := st.read(ctx, s, func(tx pgx.Tx) error {
+	items := []HistoryEntry{}
+	err := pgx.BeginTxFunc(ctx, st.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		role, _, _, err := s.access(ctx, tx, false)
+		if err != nil || role == RoleViewer {
+			return err
+		}
 		rows, err := tx.Query(ctx, `SELECT id::text, note_id, title, content_md, version, updated_at, saved_at, reason
 			FROM `+s.history+` WHERE `+s.key+` = $1 AND note_id = $2 ORDER BY saved_at DESC, id`, s.id, noteID)
 		if err != nil {
