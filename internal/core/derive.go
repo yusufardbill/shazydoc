@@ -1,0 +1,82 @@
+package core
+
+import (
+	"regexp"
+	"strings"
+	"unicode/utf16"
+)
+
+// DeriveTitle mirrors deriveMeta in web/js/parser.js: the title is the first
+// heading (or first non-empty line), the snippet the prose after it. The
+// server uses it when it sends a filtered copy of a note, so the title and
+// snippet never come from text the reader may not see.
+var (
+	reImage   = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
+	reLink    = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	reEmph    = regexp.MustCompile("[*_~`]+")
+	reTag     = regexp.MustCompile(`<[^>]*>`)
+	reHeading = regexp.MustCompile(`^#{1,6}\s+`)
+	reQuote   = regexp.MustCompile(`^>\s?`)
+	reBullet  = regexp.MustCompile(`^[-*+]\s+(\[[ xX]\]\s+)?`)
+	reOrdered = regexp.MustCompile(`^\d+\.\s+`)
+)
+
+func stripInline(s string) string {
+	s = reImage.ReplaceAllString(s, "$1")
+	s = reLink.ReplaceAllString(s, "$1")
+	s = reEmph.ReplaceAllString(s, "")
+	s = reTag.ReplaceAllString(s, "")
+	return strings.TrimSpace(s)
+}
+
+// sliceUTF16 cuts s to n UTF-16 code units, like String.prototype.slice.
+func sliceUTF16(s string, n int) string {
+	u := utf16.Encode([]rune(s))
+	if len(u) <= n {
+		return s
+	}
+	return string(utf16.Decode(u[:n]))
+}
+
+func lenUTF16(s string) int { return len(utf16.Encode([]rune(s))) }
+
+// DeriveMeta returns the title and snippet of a note.
+func DeriveMeta(text string) (title, snippet string) {
+	_, body := SplitFrontmatter(text)
+	var rest []string
+	var open *fence
+	for _, line := range splitLines(body) {
+		f := fenceOf(line)
+		if open != nil {
+			if f != nil && f.ch == open.ch && f.n >= open.n {
+				open = nil
+			}
+			continue
+		}
+		if f != nil {
+			open = f
+			continue
+		}
+		t := strings.TrimSpace(line)
+		if t == "" {
+			continue
+		}
+		if title == "" {
+			title = stripInline(reHeading.ReplaceAllString(t, ""))
+			if title != "" {
+				continue
+			}
+		}
+		c := reHeading.ReplaceAllString(t, "")
+		c = reQuote.ReplaceAllString(c, "")
+		c = reBullet.ReplaceAllString(c, "")
+		c = reOrdered.ReplaceAllString(c, "")
+		if clean := stripInline(c); clean != "" {
+			rest = append(rest, clean)
+		}
+		if lenUTF16(strings.Join(rest, " ")) > 200 {
+			break
+		}
+	}
+	return sliceUTF16(title, 200), sliceUTF16(strings.Join(rest, " "), 160)
+}

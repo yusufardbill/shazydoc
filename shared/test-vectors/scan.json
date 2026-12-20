@@ -1,0 +1,246 @@
+{
+  "rules": [
+    "Inputs are given as parts joined with no separator, so real-looking secrets never appear whole in the repo.",
+    "Findings are ordered by line, then by rule order. Lines inside backend role blocks are skipped. A match overlapping an earlier rule's match on the same line is dropped.",
+    "fingerprint is the first 16 bytes of sha256(rule + NUL + matched value), hex."
+  ],
+  "scan_cases": [
+    {
+      "findings": [],
+      "name": "clean text",
+      "parts": [
+        "# Notes\nNothing secret here. See https://example.com/docs."
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "private_key",
+          "line": 1,
+          "excerpt": "----… (31 chars)",
+          "fingerprint": "4c89d2ac46425aaf99e4e867cfa7e4fe"
+        }
+      ],
+      "name": "private key header",
+      "parts": [
+        "-----BEGIN RSA ",
+        "PRIVATE KEY-----\nabc"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "aws_access_key",
+          "line": 1,
+          "excerpt": "AKIA… (20 chars)",
+          "fingerprint": "a649d3394fcedbc85373289b1c8245ab"
+        }
+      ],
+      "name": "aws key",
+      "parts": [
+        "key AKIA",
+        "Z7Q2M4K8P1X9W3VB"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "github_token",
+          "line": 1,
+          "excerpt": "ghp_… (40 chars)",
+          "fingerprint": "0f48b520dd61417661f12822a334e49f"
+        }
+      ],
+      "name": "github token",
+      "parts": [
+        "token ghp",
+        "_",
+        "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "slack_token",
+          "line": 1,
+          "excerpt": "xoxb… (26 chars)",
+          "fingerprint": "f06fe295c9a945fd7c6da918b38cf1ca"
+        }
+      ],
+      "name": "slack token",
+      "parts": [
+        "xox",
+        "b-1234567890-abcdefghij"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "stripe_key",
+          "line": 1,
+          "excerpt": "sk_l… (32 chars)",
+          "fingerprint": "4a2de8f4807a1924db1e0cf2e5b45071"
+        }
+      ],
+      "name": "stripe key",
+      "parts": [
+        "sk",
+        "_live_",
+        "4eC39HqLyjWDarjtT1zdp7dc"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "ai_api_key",
+          "line": 1,
+          "excerpt": "sk-a… (37 chars)",
+          "fingerprint": "7097c4c44f18de8b8142d4d8c061fb6f"
+        }
+      ],
+      "name": "ai key",
+      "parts": [
+        "ANTHROPIC=sk-",
+        "ant-api03-abcdefghijklmnopqrstuvwx"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "jwt",
+          "line": 1,
+          "excerpt": "eyJh… (92 chars)",
+          "fingerprint": "74c3ea7e2cbd29339dbd847b3e9002c6"
+        }
+      ],
+      "name": "jwt",
+      "parts": [
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "connection_string",
+          "line": 1,
+          "excerpt": "post… (50 chars)",
+          "fingerprint": "a21db9dcf93d635ff3521dcf1467b585"
+        }
+      ],
+      "name": "connection string",
+      "parts": [
+        "DATABASE_URL=postgres://app:s3cretPass",
+        "@db.prod.example.com:5432/app"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "internal_url",
+          "line": 1,
+          "excerpt": "http… (15 chars)",
+          "fingerprint": "e08772c5b693c07dbfb371e538f78870"
+        },
+        {
+          "rule": "internal_url",
+          "line": 1,
+          "excerpt": "http… (27 chars)",
+          "fingerprint": "e48f5576146dee84760710d2ffea3d85"
+        },
+        {
+          "rule": "internal_url",
+          "line": 1,
+          "excerpt": "http… (20 chars)",
+          "fingerprint": "d69c4e4b29a242502503fb9474942cf8"
+        }
+      ],
+      "name": "internal urls",
+      "parts": [
+        "see http://10.0.4.2:8080/admin and https://api.staging.acme.io/v1 and https://grafana.corp/x but not https://acme.io"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "generic_secret",
+          "line": 1,
+          "excerpt": "Xk29… (15 chars)",
+          "fingerprint": "48fab02abde58c8ce612281bca8b6a87"
+        }
+      ],
+      "name": "generic secret high entropy",
+      "parts": [
+        "password = \"Xk29_fQ0zL7pW3m\""
+      ]
+    },
+    {
+      "findings": [],
+      "name": "generic secret low entropy ignored",
+      "parts": [
+        "password: aaaaaaaaaaaaaaaa"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "email",
+          "line": 1,
+          "excerpt": "jane… (16 chars)",
+          "fingerprint": "8b3f048b8085e9d9575daed166fdee0f"
+        }
+      ],
+      "name": "email",
+      "parts": [
+        "mail jane.doe@",
+        "acme.co or test@example.com"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "card_number",
+          "line": 1,
+          "excerpt": "4242… (19 chars)",
+          "fingerprint": "a489307900fd9a82f3a1f21cd7ba7184"
+        }
+      ],
+      "name": "card number luhn",
+      "parts": [
+        "card 4242 4242 4242 4242 and 1234 5678 9012 3456"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "email",
+          "line": 5,
+          "excerpt": "ops@… (11 chars)",
+          "fingerprint": "599148f6bca222e3787fe72a90c227e5"
+        }
+      ],
+      "name": "backend block skipped",
+      "parts": [
+        "intro\n<!-- role:backend-only -->\nDB=postgres://u:pw12345",
+        "@db.internal/x\n<!-- /role:backend-only -->\nmail ops@",
+        "acme.co"
+      ]
+    },
+    {
+      "findings": [
+        {
+          "rule": "github_token",
+          "line": 1,
+          "excerpt": "ghp_… (40 chars)",
+          "fingerprint": "0f48b520dd61417661f12822a334e49f"
+        }
+      ],
+      "name": "overlap suppressed",
+      "parts": [
+        "token=ghp",
+        "_",
+        "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
+      ]
+    }
+  ],
+  "version": 1
+}

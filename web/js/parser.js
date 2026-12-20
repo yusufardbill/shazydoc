@@ -42,7 +42,7 @@ export function splitFrontmatter(text) {
   return { lines: null, body: src };
 }
 
-function fenceOf(line) {
+export function fenceOf(line) {
   let i = 0;
   while (i < 3 && line[i] === ' ') i++;
   const ch = line[i];

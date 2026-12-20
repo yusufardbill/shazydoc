@@ -19,3 +19,7 @@ body { font: 400 15px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; }
 .share-foot { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border-hairline); color: var(--text-faint); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; }
 .share-foot a { color: var(--text-muted); }
 @media print { .share-foot { display: none; } }
+
+/* Role Lens block labels (Phase 2) */
+.doc .role-tag { font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sage); border-top: 1px dashed var(--border-hairline); padding-top: 4px; margin: 12px 0 4px; }
+.doc .role-tag-end { padding: 0; margin: 4px 0 12px; }

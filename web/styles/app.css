@@ -353,3 +353,7 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .overlay .acct-row { display: flex; gap: 8px; align-items: center; }
 .overlay .acct-row .field { flex: 1; min-width: 0; }
 .check-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
+
+/* Role Lens block labels (Phase 2) */
+.doc .role-tag { font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sage); border-top: 1px dashed var(--border-hairline); padding-top: 4px; margin: 12px 0 4px; }
+.doc .role-tag-end { padding: 0; margin: 4px 0 12px; }

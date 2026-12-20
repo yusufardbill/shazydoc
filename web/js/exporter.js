@@ -5,6 +5,7 @@
 import MarkdownIt from 'markdown-it';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { splitFrontmatter } from './parser.js';
+import { labelRoleBlocks, roleLabels } from './lens.js';
 import { buildBackup, slugify } from './notes.js';
 
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
@@ -49,7 +50,7 @@ function taskLists(html) {
 
 // Raw markdown -> HTML string. Frontmatter is dropped from rendered output.
 export function renderUnsafe(text, env = {}) {
-  return taskLists(md.render(splitFrontmatter(text).body, env));
+  return roleLabels(taskLists(md.render(labelRoleBlocks(splitFrontmatter(text).body), env)));
 }
 
 export function renderMarkdown(text, env) {
