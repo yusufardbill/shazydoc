@@ -4,12 +4,16 @@
 // User strings only ever reach the DOM through text nodes.
 import { plural, relativeTime } from './notes.js';
 import { syncStatus, syncNow, forgetWorkspaces } from './sync.js';
+import { lineDiff, compact, revealHidden } from './diff.js';
 
 let ctx = null; // { el, toast, api, rerender, openSpace, closeDrawer, email }
 let managing = null; // workspace id whose settings are open
 let manageData = null; // { workspace, members, invites, audit }
 let mcp = null; // { enabled, tokens, endpoint } once loaded
-let secret = null; // { token, value } shown once after create or rotate
+let secret = null; // { token, value, feed } shown once after create or rotate
+let reviewing = null; // workspace id whose AI review queue is open
+let review = null; // { open: [...], done: [...] | null }
+let feedCheck = null; // { token, findings, held } for a feedback token
 
 export function initTeamUI(c) { ctx = c; }
 
@@ -17,6 +21,9 @@ export function initTeamUI(c) { ctx = c; }
 export async function loadTeamData() {
   managing = null;
   manageData = null;
+  reviewing = null;
+  review = null;
+  feedCheck = null;
   try {
     mcp = await ctx.api('GET', '/api/mcp/tokens');
   } catch {
@@ -27,6 +34,9 @@ export async function loadTeamData() {
 export function resetTeamUI() {
   managing = null;
   manageData = null;
+  reviewing = null;
+  review = null;
+  feedCheck = null;
   mcp = null;
   secret = null;
 }
@@ -50,6 +60,7 @@ async function act(btn, fn, done) {
 
 export function workspacesSection() {
   const { el } = ctx;
+  if (reviewing) return reviewView();
   if (managing) return manageView();
   const s = syncStatus();
   const box = el('div', { class: 'acct-section' }, el('p', { class: 'acct-label' }, 'Shared workspaces'));
@@ -126,6 +137,10 @@ function manageView() {
     el('p', { class: 'acct-strong' }, w.name),
     el('p', { class: 'acct-text muted' }, `You're ${roleName(w.role).toLowerCase()} · ${plural(w.members, 'member')}`
       + (owner ? ` of ${w.member_limit}` : '')));
+
+  if (w.role !== 'viewer') {
+    box.append(el('div', { class: 'acct-row' }, el('button', { class: 'btn small', onclick: () => openReview(w.id) }, 'AI review queue')));
+  }
 
   // Members
   box.append(el('p', { class: 'acct-label' }, 'Members'));
@@ -263,6 +278,10 @@ const ACTIONS = {
   'member.remove': 'removed',
   'member.leave': 'left',
   'note.delete_forever': 'deleted a note forever',
+  'member.lens_change': 'changed the lens of',
+  'ai.proposal_create': 'sent an AI proposal or report',
+  'ai.proposal_decide': 'handled an AI proposal',
+  'ai.feed_approve': 'approved held feed items',
 };
 
 function describe(a) {
@@ -270,6 +289,104 @@ function describe(a) {
   const target = a.target && !['invite.accept', 'member.leave', 'invite.decline'].includes(a.action) ? ` ${a.target}` : '';
   const role = a.detail?.to ? ` to ${roleName(a.detail.to).toLowerCase()}` : a.detail?.role ? ` as ${roleName(a.detail.role).toLowerCase()}` : '';
   return `${a.actor || 'Someone'} ${verb}${target}${role}`;
+}
+
+// ---------- AI review queue (Phase 2) ----------
+
+async function openReview(id) {
+  reviewing = id;
+  review = null;
+  ctx.rerender();
+  await loadReview();
+}
+
+async function loadReview(withDone = review?.done != null) {
+  const id = reviewing;
+  try {
+    const base = `/api/review/${encodeURIComponent(id)}`;
+    const open = (await ctx.api('GET', `${base}?status=open`)).proposals || [];
+    const done = withDone ? (await ctx.api('GET', `${base}?status=done`)).proposals || [] : null;
+    if (reviewing === id) review = { open, done };
+  } catch (err) {
+    ctx.toast(err.message, 5000);
+    reviewing = null;
+  }
+  ctx.rerender();
+}
+
+function diffView(before, after) {
+  const { el } = ctx;
+  const lines = compact(lineDiff(before, after));
+  return el('pre', { class: 'diff', 'aria-label': 'Changes' }, lines.map((d) => {
+    if (d.op === '…') return el('div', { class: 'diff-gap' }, `… ${plural(d.count, 'unchanged line')}`);
+    const cls = d.op === '+' ? 'diff-add' : d.op === '-' ? 'diff-del' : 'diff-ctx';
+    return el('div', { class: cls }, el('span', { class: 'diff-op', 'aria-hidden': 'true' }, d.op === ' ' ? ' ' : d.op),
+      revealHidden(d.text).map((p) => (p.hidden ? el('span', { class: 'hidden-char', title: 'Hidden character' }, p.hidden) : p.text)));
+  }));
+}
+
+function proposalCard(p, handled) {
+  const { el } = ctx;
+  const now = new Date();
+  const update = p.kind === 'update';
+  const stale = update && p.note_version !== p.base_version;
+  const base = `/api/review/${encodeURIComponent(reviewing)}/${encodeURIComponent(p.id)}`;
+  const card = el('div', { class: 'acct-card proposal' },
+    el('p', { class: 'acct-strong' }, `${update ? 'Proposed edit' : 'Mismatch report'}: ${p.note_title || p.note_id}`),
+    el('p', { class: 'device-meta' }, `AI agent with ${p.author || 'a removed member'}'s token`
+      + `${p.lens ? ` · ${p.lens} lens` : ''} · ${relativeTime(p.created_at, now)}`
+      + (handled ? ` · ${p.status}${p.decided_by ? ` by ${p.decided_by}` : ''}` : '')));
+  if (p.message) card.append(el('p', { class: 'acct-text proposal-msg' }, p.message));
+  if (stale && !handled) card.append(el('p', { class: 'acct-text acct-warn' }, `The note changed since (v${p.base_version} → v${p.note_version}), so this edit can't be accepted. Reject it and ask for a new one.`));
+  if (p.findings?.length) {
+    card.append(el('p', { class: 'acct-text acct-warn' }, `The scanner flagged ${plural(p.findings.length, 'item')} in this edit. Check them in the changes below.`),
+      el('ul', { class: 'pack-finding-list' }, p.findings.slice(0, 20).map((f) => el('li', {}, `Line ${f.line}: ${f.label} (${f.excerpt})`))));
+  }
+  if (update && !handled) card.append(diffView(p.base_content_md, p.content_md));
+  if (handled) return card;
+
+  const decide = (btn, action, done, body) => act(btn, async () => {
+    await ctx.api('POST', `${base}/${action}`, body);
+    if (action === 'accept') await syncNow();
+    await loadReview();
+  }, done);
+  const reject = el('button', { class: 'text-btn danger', onclick: () => decide(reject, 'reject', update ? 'Proposal rejected.' : 'Report dismissed.') }, update ? 'Reject' : 'Dismiss');
+  if (!update) {
+    const resolve = el('button', { class: 'btn small', onclick: () => decide(resolve, 'resolve', 'Marked resolved.') }, 'Resolved');
+    card.append(el('div', { class: 'acct-row' }, resolve, reject));
+    return card;
+  }
+  if (stale) {
+    card.append(el('div', { class: 'acct-row' }, reject));
+    return card;
+  }
+  const ack = el('input', { type: 'checkbox' });
+  const accept = el('button', { class: 'btn small primary', disabled: p.findings?.length > 0, onclick: () => decide(accept, 'accept', 'Edit accepted and saved.', { acknowledge_findings: ack.checked }) }, 'Accept');
+  ack.addEventListener('change', () => { accept.disabled = !ack.checked; });
+  if (p.findings?.length) card.append(el('label', { class: 'pack-toggle' }, ack, 'I reviewed the flagged items'));
+  card.append(el('div', { class: 'acct-row' }, accept, reject));
+  return card;
+}
+
+function reviewView() {
+  const { el } = ctx;
+  const back = el('button', { class: 'text-btn', onclick: () => { reviewing = null; review = null; ctx.rerender(); } }, '← Workspace');
+  const w = syncStatus().workspaces.find((x) => x.id === reviewing);
+  const box = el('div', { class: 'acct-section ws-review' }, back, el('p', { class: 'acct-strong' }, `AI review queue${w ? ` · ${w.name}` : ''}`),
+    el('p', { class: 'acct-text muted' }, 'AI agents can only suggest. Nothing changes until an owner or editor accepts. Hidden characters show as U+ codes in the changes.'));
+  if (!review) {
+    box.append(el('p', { class: 'acct-text muted' }, 'Loading…'));
+    return box;
+  }
+  if (!review.open.length) box.append(el('p', { class: 'acct-text muted' }, 'Nothing waiting for review.'));
+  for (const p of review.open) box.append(proposalCard(p, false));
+  if (review.done == null) {
+    box.append(el('button', { class: 'text-btn', onclick: () => loadReview(true) }, 'Show recently handled'));
+  } else if (review.done.length) {
+    box.append(el('p', { class: 'acct-label' }, 'Recently handled'));
+    for (const p of review.done) box.append(proposalCard(p, true));
+  }
+  return box;
 }
 
 // Called by account.js on sign-out.
@@ -293,26 +410,90 @@ function copyButton(text, label = 'Copy') {
   return b;
 }
 
+const SCOPES = {
+  read: 'Personal notes · read-only',
+  feedback: 'Read & feedback',
+  developer: 'Developer (proposals)',
+};
+
+// Workspaces a token can be made for: any plan but free.
+const aiWorkspaces = () => syncStatus().workspaces.filter((w) => !w.read_only);
+
+function tokenLabel(t) {
+  if (t.scope === 'read' || !t.workspace_id) return SCOPES.read;
+  const w = syncStatus().workspaces.find((x) => x.id === t.workspace_id);
+  return `${w ? w.name : 'Workspace'} · ${SCOPES[t.scope] || t.scope}${t.lens ? ` · ${t.lens} lens` : ''}`;
+}
+
+function endpointFor(scope) {
+  return (scope === 'read' ? mcp.endpoint : mcp.endpoints?.[scope]) || mcp.endpoint;
+}
+
+async function openFeedCheck(t) {
+  try {
+    const r = await ctx.api('GET', `/api/ai/tokens/${encodeURIComponent(t.id)}/findings`);
+    feedCheck = { token: t, findings: r.findings || [], held: r.held };
+  } catch (err) {
+    ctx.toast(err.message, 5000);
+  }
+  ctx.rerender();
+}
+
+function feedCheckCard() {
+  const { el } = ctx;
+  const { token: t, findings, held } = feedCheck;
+  const card = el('div', { class: 'acct-card' }, el('p', { class: 'acct-strong' }, `Feed check for ${t.name}`));
+  if (!findings.length) {
+    card.append(el('p', { class: 'acct-text' }, 'The scanner found nothing. The feed is live.'));
+  } else {
+    card.append(el('p', { class: 'acct-text' + (held ? ' acct-warn' : '') }, held
+      ? 'The feed is on hold. The scanner found things that may be private. Approve them only if they\'re fine for any AI tool with this link to read.'
+      : 'Everything the scanner found is approved. The feed is live.'),
+    el('ul', { class: 'pack-finding-list' }, findings.map((f) => el('li', {}, `Line ${f.line}: ${f.label} (${f.excerpt})${f.approved ? ' · approved' : ''}`))));
+    if (held) {
+      const approve = el('button', { class: 'btn small', onclick: () => {
+        if (!confirm('Approve these items for the feed? Any AI tool with the feed link can read them.')) return;
+        act(approve, async () => {
+          await ctx.api('POST', `/api/ai/tokens/${encodeURIComponent(t.id)}/approve`, { fingerprints: findings.filter((f) => !f.approved).map((f) => f.fingerprint) });
+          await openFeedCheck(t);
+        }, 'Approved. The feed is live.');
+      } }, 'Approve and publish');
+      card.append(el('div', { class: 'acct-row' }, approve));
+    }
+  }
+  card.append(el('div', { class: 'acct-row' }, el('button', { class: 'text-btn', onclick: () => { feedCheck = null; ctx.rerender(); } }, 'Close')));
+  return card;
+}
+
 export function aiSection() {
   const { el } = ctx;
-  if (!mcp || !mcp.enabled) return null;
+  const workspaces = aiWorkspaces();
+  if (!mcp || (!mcp.enabled && !workspaces.length && !mcp.tokens?.length)) return null;
   const box = el('div', { class: 'acct-section' },
     el('p', { class: 'acct-label' }, 'AI access (MCP)'),
-    el('p', { class: 'acct-text muted' }, 'Let an AI app read your personal cloud notes through MCP. Read-only: it can list, read and search, never change anything. Workspace notes are not included.'));
+    el('p', { class: 'acct-text muted' }, 'Let an AI app read your notes through MCP. Personal tokens are read-only. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
 
   if (secret) {
-    const cmd = `claude mcp add --transport http shazydoc ${mcp.endpoint} --header "Authorization: Bearer ${secret.value}"`;
-    box.append(el('div', { class: 'acct-card secret-box' },
+    const scope = secret.token.scope || 'read';
+    const endpoint = endpointFor(scope);
+    const cmd = `claude mcp add --transport http shazydoc${scope === 'read' ? '' : `-${scope}`} ${endpoint} --header "Authorization: Bearer ${secret.value}"`;
+    const card = el('div', { class: 'acct-card secret-box' },
       el('p', { class: 'acct-strong' }, `Token for ${secret.token.name}`),
       el('p', { class: 'acct-text acct-warn' }, 'Copy it now. It won\'t be shown again.'),
       el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: secret.value, 'aria-label': 'Token', onfocus: (e) => e.target.select() }), copyButton(secret.value)),
       el('p', { class: 'acct-text' }, 'Server URL'),
-      el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: mcp.endpoint, 'aria-label': 'Server URL', onfocus: (e) => e.target.select() }), copyButton(mcp.endpoint)),
+      el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: endpoint, 'aria-label': 'Server URL', onfocus: (e) => e.target.select() }), copyButton(endpoint)),
       el('p', { class: 'acct-text' }, 'Claude Code'),
-      el('pre', { class: 'snippet' }, cmd),
-      el('div', { class: 'acct-row' }, copyButton(cmd, 'Copy command'),
-        el('button', { class: 'text-btn', onclick: () => { secret = null; ctx.rerender(); } }, 'Done'))));
+      el('pre', { class: 'snippet' }, cmd));
+    if (secret.feed) {
+      card.append(el('p', { class: 'acct-text' }, 'Read-Only Feed URL (for AI tools that read a link; anyone with it can read the feed)'),
+        el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: secret.feed, 'aria-label': 'Feed URL', onfocus: (e) => e.target.select() }), copyButton(secret.feed)));
+    }
+    card.append(el('div', { class: 'acct-row' }, copyButton(cmd, 'Copy command'),
+      el('button', { class: 'text-btn', onclick: () => { secret = null; ctx.rerender(); } }, 'Done')));
+    box.append(card);
   }
+  if (feedCheck) box.append(feedCheckCard());
 
   if (mcp.tokens.length) {
     const now = new Date();
@@ -321,7 +502,7 @@ export function aiSection() {
         if (!confirm(`Rotate "${t.name}"? The current token stops working right away.`)) return;
         act(rotate, async () => {
           const r = await ctx.api('POST', `/api/mcp/tokens/${encodeURIComponent(t.id)}/rotate`);
-          secret = { token: r.token, value: r.secret };
+          secret = { token: r.token, value: r.secret, feed: r.token.scope === 'feedback' && mcp.endpoints?.feed ? `${mcp.endpoints.feed}/${r.secret}` : null };
           await loadTokens();
         });
       } }, 'Rotate');
@@ -329,17 +510,27 @@ export function aiSection() {
         if (!confirm(`Revoke "${t.name}"? Apps using it lose access right away.`)) return;
         act(revoke, async () => {
           await ctx.api('POST', `/api/mcp/tokens/${encodeURIComponent(t.id)}/revoke`);
+          if (feedCheck?.token.id === t.id) feedCheck = null;
           await loadTokens();
         }, 'Token revoked.');
       } }, 'Revoke');
+      const actions = el('div', { class: 'acct-row' }, rotate, revoke);
+      if (t.scope === 'feedback') actions.prepend(el('button', { class: 'text-btn', onclick: () => openFeedCheck(t) }, 'Feed check'));
       return el('li', { class: 'device' },
         el('div', { class: 'device-main' },
           el('span', { class: 'device-name' }, `${t.name} · …${t.hint}`),
-          el('span', { class: 'device-meta' }, `Expires ${fmtDate(t.expires_at)} · ${t.last_used_at ? `used ${relativeTime(t.last_used_at, now)}` : 'never used'}`)),
-        el('div', { class: 'acct-row' }, rotate, revoke));
+          el('span', { class: 'device-meta' }, `${tokenLabel(t)} · expires ${fmtDate(t.expires_at)} · ${t.last_used_at ? `used ${relativeTime(t.last_used_at, now)}` : 'never used'}`)),
+        actions);
     })));
   }
 
+  const access = el('select', { class: 'field', 'aria-label': 'Access' });
+  if (mcp.enabled) access.append(el('option', { value: 'read' }, SCOPES.read));
+  for (const w of workspaces) {
+    access.append(el('option', { value: `feedback:${w.id}` }, `${w.name} · ${SCOPES.feedback}`));
+    if (w.role !== 'viewer') access.append(el('option', { value: `developer:${w.id}` }, `${w.name} · ${SCOPES.developer}`));
+  }
+  if (!access.options.length) return box;
   const name = el('input', { class: 'field', maxlength: '60', placeholder: 'Name, e.g. Claude Code on laptop', 'aria-label': 'Token name', required: true });
   const days = el('select', { class: 'field small', 'aria-label': 'Expires after' },
     ...[7, 30, 90, 365].map((d) => el('option', { value: String(d) }, d === 365 ? '1 year' : `${d} days`)));
@@ -349,12 +540,15 @@ export function aiSection() {
     e.preventDefault();
     const n = name.value.trim();
     if (!n) { name.focus(); return; }
+    const [scope, workspaceId] = access.value.split(':');
+    const body = { name: n, days: Number(days.value) };
+    if (workspaceId) Object.assign(body, { scope, workspace_id: workspaceId });
     act(submit, async () => {
-      const r = await ctx.api('POST', '/api/mcp/tokens', { name: n, days: Number(days.value) });
-      secret = { token: r.token, value: r.secret };
+      const r = await ctx.api('POST', '/api/mcp/tokens', body);
+      secret = { token: r.token, value: r.secret, feed: r.feed_url || null };
       await loadTokens();
     });
-  } }, name, el('div', { class: 'acct-row' }, days, submit)));
+  } }, access, name, el('div', { class: 'acct-row' }, days, submit)));
   return box;
 }
 

@@ -86,3 +86,26 @@ func oneLine(s string) string {
 	}
 	return s
 }
+
+// PackNote is a raw note offered to SelectPack.
+type PackNote struct {
+	ID        string    `json:"id"`
+	Content   string    `json:"content"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// SelectPack picks the notes that pass a policy, newest first as given, and
+// prepares them for CompileText. web/js/pack.js does the same.
+func SelectPack(notes []PackNote, p core.Policy, now time.Time) []PackDoc {
+	out := []PackDoc{}
+	for _, n := range notes {
+		m := core.ParseMeta(n.Content)
+		if !core.Visible(m, p) {
+			continue
+		}
+		title, _ := core.DeriveMeta(core.FilterLens(n.Content, p.Lens))
+		_, why := core.Stale(m, n.UpdatedAt, now)
+		out = append(out, PackDoc{ID: n.ID, Title: title, Content: n.Content, Meta: m, Stale: why})
+	}
+	return out
+}

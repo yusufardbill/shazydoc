@@ -360,3 +360,19 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .doc-status { font-size: 12px; color: var(--text-muted); border: 1px solid var(--border-hairline); border-radius: var(--r-xs); padding: 1px 6px; margin-left: 8px; white-space: nowrap; }
 .doc-status[data-status="verified"] { color: var(--sage); }
 .doc-status[data-status="stale"] { color: var(--on-accent-soft); background: var(--accent-soft); border-color: transparent; }
+
+/* Phase 2: context pack, review queue */
+.dialog.pack { max-height: 84vh; overflow-y: auto; }
+.pack-toggles { display: grid; gap: 6px; margin: 12px 0; }
+.pack-toggle { display: flex; gap: 8px; align-items: center; font-size: 13px; line-height: 20px; cursor: pointer; }
+.pack-estimate { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pack-finding-list { margin: 0 0 8px; padding-left: 18px; font: 12px/18px var(--font-mono); color: var(--text-muted); overflow-wrap: anywhere; }
+.proposal { display: grid; gap: 6px; }
+.proposal-msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff { margin: 0; max-height: 320px; overflow: auto; border: 1px solid var(--border-hairline); border-radius: var(--r); font: 12px/18px var(--font-mono); }
+.diff > div { padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-op { display: inline-block; width: 1.5ch; color: var(--text-muted); user-select: none; }
+.diff-add { background: color-mix(in srgb, #2e7d32 14%, transparent); }
+.diff-del { background: color-mix(in srgb, #c62828 14%, transparent); }
+.diff-gap { color: var(--text-muted); font-style: italic; }
+.hidden-char { padding: 0 3px; margin: 0 1px; border-radius: 3px; background: var(--accent); color: #fff; font-size: 10px; }

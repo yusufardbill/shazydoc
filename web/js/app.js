@@ -14,6 +14,7 @@ import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus } from './sync.js';
 import { mergeHistory } from './syncplan.js';
+import { openPackDialog, isPackOpen } from './packui.js';
 
 setPurifier(DOMPurify);
 
@@ -734,11 +735,14 @@ const actionHandlers = {
   'open-export': (e, btn) => {
     const r = btn.getBoundingClientRect();
     const n = current();
-    if (!n) return toast('Select a note first.');
+    const pack = { label: 'AI Context Pack…', run: openPack };
+    if (!n) return openMenu(r.left, r.bottom + 4, [pack]);
     openMenu(r.left, r.bottom + 4, [
       { label: 'Markdown (.md)', run: () => exportNote(n, 'md') },
       { label: 'HTML (.html)', run: () => exportNote(n, 'html') },
       { label: 'PDF (print)', run: () => exportNote(n, 'pdf') },
+      '-',
+      pack,
     ]);
   },
   'note-menu': (e, btn) => {
@@ -748,6 +752,20 @@ const actionHandlers = {
     openMenu(r.right - 200, r.bottom + 4, [...noteMenuItems(n), '-', { label: 'Version history', run: () => showHistory(n, r.right - 220, r.bottom + 4) }]);
   },
 };
+
+// AI Context Pack (Phase 2) from the live notes of the current space. A
+// viewer's copy is already filtered by the server for their lens.
+function openPack() {
+  flushSave();
+  const w = workspaceOf(spaceId());
+  openPackDialog({
+    el, toast,
+    notes: spaceNotes().filter((n) => !n.is_trashed),
+    spaceName: w ? w.name : 'Personal notes',
+    lens: w?.lens || '',
+    inWorkspace: !!w,
+  });
+}
 
 async function openData() {
   const notes = personalNotes().filter(isLive);
@@ -834,7 +852,7 @@ function bindEvents() {
       if (!$('#menu').hidden) return closeMenu();
       if (!$('#switcher').hidden) return closeSwitcher();
       if (!$('#data-dialog').hidden) { $('#data-dialog').hidden = true; return; }
-      if (isPricingOpen()) return;
+      if (isPricingOpen() || isPackOpen()) return;
       if (isAccountOpen()) return closeAccount();
       if (app.classList.contains('focus')) return toggleFocus(false);
     }
