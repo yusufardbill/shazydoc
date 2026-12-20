@@ -1,10 +1,12 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http/httptest"
 	"net/mail"
 	"strings"
@@ -177,5 +179,21 @@ func TestDisabled(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/auth/magic-link", nil))
 	if rec.Code != 404 {
 		t.Fatalf("other routes: %d", rec.Code)
+	}
+}
+
+func TestLogMailerLogsLinksOnTheirOwn(t *testing.T) {
+	var buf bytes.Buffer
+	m := LogMailer{Log: slog.New(slog.NewJSONHandler(&buf, nil))} // same handler as main
+	link := "http://localhost:8080/auth/verify?token=" + strings.Repeat("a", 43)
+	err := m.Send(context.Background(), Message{To: "a@example.com", Subject: "Sign in", Text: "Hi,\n\nUse this link.\n\n" + link + "\n\nIgnore otherwise.\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `"link":"`+link+`"`) {
+		t.Fatalf("no clean link attribute in log:\n%s", buf.String())
+	}
+	if got := links("see https://a.example and\n  https://b.example/x  \nhttp://c.example\n\"https://d.example\""); len(got) != 2 || got[0] != "https://b.example/x" || got[1] != "http://c.example" {
+		t.Fatalf("links = %q", got)
 	}
 }

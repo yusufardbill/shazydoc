@@ -34,7 +34,24 @@ type LogMailer struct{ Log *slog.Logger }
 
 func (l LogMailer) Send(_ context.Context, m Message) error {
 	l.Log.Warn("email not sent (dev mailer)", "to", m.To, "subject", m.Subject, "body", m.Text)
+	// The body attribute is quoted with escaped newlines, so a link copied
+	// from it can pick up a trailing "\n". Log each link on its own.
+	for _, link := range links(m.Text) {
+		l.Log.Warn("dev mailer link: open it in the browser", "to", m.To, "link", link)
+	}
 	return nil
+}
+
+// links returns the lines of text that are bare http(s) URLs.
+func links(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if (strings.HasPrefix(line, "https://") || strings.HasPrefix(line, "http://")) && !strings.ContainsAny(line, " \t\"") {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // SMTPMailer sends through an SMTP server. TLS is "starttls" (port 587) or

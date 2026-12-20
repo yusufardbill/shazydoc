@@ -26,7 +26,7 @@ DATABASE_URL=postgres://shazydoc:shazydoc@localhost:5432/shazydoc?sslmode=disabl
 PUBLIC_URL=http://localhost:8080 go run ./cmd/shazydoc
 ```
 
-Migrations run on startup. With no `SMTP_HOST`, sign-in links are not emailed: the server logs them (`email not sent (dev mailer)`), so you can copy the link from the terminal.
+Migrations run on startup. With no `SMTP_HOST`, sign-in links are not emailed: the server logs them, so you can copy the link from the terminal. Copy it from the `link` field of the `dev mailer link` line, not from `body`: the body's `\n` escapes would end up in the token and the page says the link doesn't work.
 
 ## Tests
 
