@@ -72,7 +72,8 @@ function localCard() {
         : el('button', { class: 'text-btn', onclick: () => { closeAccount(); openPricing(); } }, 'See plans')),
     el('p', { class: 'acct-text' }, me.user
       ? 'Your notes are stored in this browser only. Cloud sync isn\'t available for this account yet.'
-      : 'Your notes are stored in this browser only and never leave this device. Sign in to sync them across your devices.'));
+      : 'Your notes are stored in this browser only and never leave this device. Sign in to sync them across your devices.'),
+    el('p', { class: 'acct-text muted' }, 'Anyone who uses this browser profile can read these notes. Don\'t keep private notes on a shared computer.'));
 }
 
 const MB = 1024 * 1024;

@@ -70,7 +70,7 @@ How it works (code in `internal/notesync` and `web/js/sync.js`, `web/js/syncplan
 - The server is the only conflict judge. A push whose `base_version` matches the server version fast-forwards. Otherwise the newer `updated_at` wins (then the higher version; a full tie keeps the server copy), the loser goes to `note_history`, and the new version is above both.
 - Every write gets a new `seq` from one sequence. Writes per user are serialized with an advisory lock, so a pull with `cursor=N` never misses a change.
 - Limits: 3 MB per note, 200 MiB and 20,000 live notes per account, 100 notes per push. Quotas only block growth, so editing or deleting always works. Pull/status/history 120 requests a minute per user, push 60. History keeps the newest 20 versions per note and doesn't count toward the quota.
-- Entitlement: `notesync.Entitlement` decides who may sync. Until M5 it is `AllowEmails(SYNC_ALLOWED_EMAILS)`: empty means every signed-in account. M5 replaces it with a check of the active subscription; nothing else changes.
+- Entitlement: `notesync.Entitlement` decides who may sync. Since M5 it is the user's plan (`billing.CanSync`), with `SYNC_ALLOWED_EMAILS` as the fallback.
 - In the browser, "Turn on sync" in the Account drawer downloads a ZIP backup first, then links this browser's notes to the account (IndexedDB stores `sync` and `meta`, DB version 2) and uploads them. After that it syncs 2 seconds after an edit, every minute while the tab is visible, and when the browser comes back online.
 
 ## M4 — Workspaces & RBAC (Pro Team)
@@ -98,26 +98,68 @@ How it works (code in `internal/workspace`, `internal/mcp`, `internal/audit`, `w
 - Roles: owners invite, remove, change roles, rename and delete; editors edit notes; viewers read. The UI hides what a role can't do, but the server is the check.
 - Plan limits come from `workspaces.plan`: `pro_individual` rejects invites and role changes, `pro_team` allows 10 members (pending invites count). A user can own up to 3 workspaces and belong to 20. Invites are emailed with the sign-in mailer and expire after 14 days; they are accepted from the Account drawer by the invited email.
 - Removing a member: access is checked live on every request, so a removed member's next sync gets 404 and the browser deletes that workspace's cached notes. Their personal account and devices stay signed in.
-- Who may create a workspace: until M5 it is `TEAM_ALLOWED_EMAILS` (empty means every account that can sync), and new workspaces get plan `pro_team`. M5 sets `plan` from the subscription.
+- Who may create a workspace: since M5 the owner's plan (Pro Team or Enterprise), with `TEAM_ALLOWED_EMAILS` as the fallback; `plan` follows the owner's plan.
 - `audit_log` records invite, accept, remove, leave, role change, rename, workspace delete, permanent note delete, device revoke and MCP token create/rotate/revoke. A trigger blocks `UPDATE` and `DELETE` on it. Owners see the workspace's entries under Activity.
 - MCP: `POST /mcp`, Streamable HTTP without sessions or SSE, JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`). Tokens look like `shz_mcp_…`, only their SHA-256 is stored, up to 5 active per user, expiry 7/30/90/365 days, 60 requests a minute per token. `get_doc` cuts a note at 100 KB, `search` returns up to 20 results. Responses are `Cache-Control: no-store`. Personal notes only, never workspace notes, trash or tombstones. Connecting a client is in the README.
 
 ## M5 — Pricing & Payments
 
-> **Payment integration is on hold.** Don't build it yet. It will connect to an official payment gateway, chosen later. The earlier plan (dynamic QRIS from a static DANA QRIS confirmed by a notification listener) is dropped. Until then, plans are set on the server (`workspaces.plan`, `SYNC_ALLOWED_EMAILS`, `TEAM_ALLOWED_EMAILS`).
+> **Payment integration is on hold.** Don't build it yet. It will connect to an official payment gateway, chosen later. The earlier plan (dynamic QRIS from a static DANA QRIS confirmed by a notification listener) is dropped. Until then, an admin sets plans on the server (`shazydoc plan grant`).
 
-- [ ] Pricing page/modal with the 4 tiers (see `docs/0001_roadmap.md` §4).
-- [ ] Plan & entitlement plumbing: subscriptions per period drive `notesync.Entitlement`, workspace creation and `workspaces.plan` (the hooks exist since M3/M4).
+- [x] Pricing page/modal with the 4 tiers (see `docs/0001_roadmap.md` §4). Pro prices show "Price coming soon" until they are set in `PRICES` in `web/js/planui.js`.
+- [x] Plan & entitlement plumbing: subscriptions per period drive `notesync.Entitlement`, workspace creation and `workspaces.plan` (the hooks exist since M3/M4).
 - [ ] *(On hold)* Checkout and payment confirmation through the chosen official payment gateway, following `docs/0006_security_base_line.md` §1D: verified gateway signature, amount checked against the server price, idempotent callbacks, activation from server state only.
-- [ ] The amount is matched against the plan price in the server database, never from the client. The same callback must not extend a subscription twice.
-- [ ] Per-period subscriptions (monthly/yearly), no auto-debit. When it ends, reading & export keep working (*graceful downgrade*).
-- [ ] Enterprise: a Chat with Admin button, no checkout.
+- [ ] *(On hold)* The amount is matched against the plan price in the server database, never from the client. The same callback must not extend a subscription twice.
+- [x] Per-period subscriptions (monthly/yearly), no auto-debit. When it ends, reading & export keep working (*graceful downgrade*).
+- [x] Enterprise: a Chat with Admin button, no checkout.
+
+How it works (code in `internal/billing`, `cmd/shazydoc/plan.go`, `web/js/planui.js`):
+
+- Migration `0004_plans_shares.sql` adds `subscriptions` (user, plan, period `monthly`/`yearly`/`custom`, `starts_at`, `ends_at`, `source = 'admin'`, note, `canceled_at`) and `share_links`.
+- A user's plan is their active subscription with the highest rank (`pro_individual` < `pro_team` < `enterprise`). Without one, the env allowlists decide as before: `SYNC_ALLOWED_EMAILS` gives Pro Individual, `TEAM_ALLOWED_EMAILS` gives Pro Team, and an empty list means everyone. With `REQUIRE_PLAN=true`, empty lists grant nothing, so only subscriptions count.
+- Admin commands (no payment): `shazydoc plan grant --email … --plan pro_team --period yearly`, `plan end --email …`, `plan list --email …`. A new period of the same plan starts when the current one ends. Both write `plan.grant` / `plan.end` to `audit_log`.
+- `workspaces.plan` follows the owner's plan: on grant/end and hourly, owned workspaces are set to the owner's plan, or `free` when it lapses. Pro Individual owners keep their workspace without invites.
+- Graceful downgrade: when a plan ends, personal pull, status and history still work, push is refused, and the browser keeps new edits locally. A workspace on plan `free` is read-only for everyone. Export always works.
+- `GET /api/billing/plan` returns the plan, its end date and features. Enterprise's "Chat with Admin" opens `ADMIN_CONTACT_URL` (`https://` or `mailto:`); without it the button is disabled.
 
 ## M6 — Share Links & Public Release Gate
 
-- [ ] *Public share link* `/p/<slug>` for Pro (sanitized render, no scripts, optional `noindex`, rate limited).
-- [ ] Every point of the **Phase 1 Security Gate** in `docs/0006_security_base_line.md` passes.
-- [ ] Encrypted PostgreSQL backups + restore test.
+- [x] *Public share link* `/p/<slug>` for Pro (sanitized render, no scripts, optional `noindex`, rate limited).
+- [x] Every point of the **Phase 1 Security Gate** in `docs/0006_security_base_line.md` passes (table below; payment callbacks wait for the gateway).
+- [x] Encrypted PostgreSQL backups + restore test (`scripts/backup.sh`, `scripts/restore.sh`, README "Backups").
+
+How it works (code in `internal/share`, `internal/account`, `web/share.html`, `web/js/share.js`):
+
+- Share links are for synced personal notes on a plan with Share (any Pro). Slugs are 22 random URL-safe characters. One active link per note, up to 100 per user. `noindex` is on by default (`X-Robots-Tag: noindex, nofollow`). Stop sharing revokes the link for good; sharing again makes a new slug.
+- `/p/<slug>` is a static page under the app's normal CSP (`script-src 'self'`). It fetches `/api/p/<slug>` without cookies and renders with markdown-it (`html: false`) plus DOMPurify, like exports. Mermaid stays as a code block. Trashed or deleted notes and owners whose plan ended get the same 404 as a wrong slug. 120 requests a minute per IP.
+- Account data: `GET /api/account/export` downloads everything the server holds for the account as JSON. `DELETE /api/account` (type your email to confirm) deletes the account and its notes, devices, tokens, share links and owned workspaces; it refuses while you own a workspace that has other members. Both are in the Account drawer with the "not end-to-end encrypted" note.
+
+Phase 1 Security Gate (`docs/0006_security_base_line.md` §1), checked Dec 2026:
+
+| Point | Status |
+| :--- | :--- |
+| A. Sanitized Markdown, previews, `/p/<slug>`, `.html` exports | Pass (markdown-it `html: false` + DOMPurify, tests in `exporter.test.js`) |
+| A. Safe parsers, long input | Pass (frontmatter is split, not YAML-parsed, so no anchors; size and line caps, long-input tests in JS and Go) |
+| A. CSP, nosniff, HSTS, Referrer-Policy | Pass (`internal/server`) |
+| A. `/p/<slug>` can't run user content | Pass (no scripts in content, fetched without cookies, same CSP) |
+| A. Supply chain | Fixed: `govulncheck` added to CI next to `npm audit`; lockfiles pinned, no CDNs |
+| B. Magic link: 256-bit, single-use, 15 min, hashed, rate limited per IP and email | Pass |
+| B. Google OAuth state, PKCE S256, `iss`/`aud`/`exp`/nonce | Pass |
+| B. Cookies, session rotation, CSRF | Pass (new session on sign-in; roles are checked live on every request, so a role change needs no new session; Origin check + CSRF token on mutations) |
+| B. Device revoke, member removal, role change take effect on the server | Pass |
+| C. Drafts and role blocks stripped on the server | Not applicable in Phase 1 (no draft status or role blocks yet; Phase 2) |
+| C. Anti-IDOR, workspace isolation | Pass |
+| C. Pro Individual rejects invites, Pro Team max. 10 | Pass |
+| C. Append-only audit log | Pass, now also enforced by permissions with `scripts/db-roles.sql` |
+| D. Payment callback signature, amount, idempotency, server-state activation | Not applicable (payments on hold); plans come only from server-side records |
+| D. Graceful downgrade | Fixed (M5) |
+| D. Rate limits: sign-in, sync, export, `/p/<slug>`; note and workspace quotas | Pass/fixed (export and share limits added in M6). "Report abuse" is a link to the admin contact, not an endpoint |
+| E. HTTPS | Pass (Traefik in front; HSTS) |
+| E. Encrypted backups + restore test | Fixed (`scripts/backup.sh`, `scripts/restore.sh`) |
+| E. Separate runtime and migration DB roles | Fixed (`MIGRATE_DATABASE_URL` + `scripts/db-roles.sql`) |
+| E. No secrets in repo, secret scanning | Fixed: `.env` ignored, history checked; turn on GitHub secret scanning in the repo settings |
+| E. CORS allowlist, no stack traces or SQL errors | Pass (no CORS headers, so cross-origin reads are blocked; errors are generic) |
+| E. Non-E2E disclosure, shared-device warning, export, deletion | Fixed (M6) |
 
 ---
 **Gate to Phase 2:** Once M1–M6 are stable on desktop/mobile, move on to the *Role Lens Filter*, *AI Context Pack Compiler*, *AI Review Queue*, and *Dual MCP Server*. The personal read-only MCP server already ships in M4.

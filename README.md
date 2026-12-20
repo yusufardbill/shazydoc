@@ -74,14 +74,89 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | usually | SMTP credentials. |
 | `SMTP_FROM` | with `SMTP_HOST` | Sender, e.g. `Shazydoc <no-reply@shaziadev.id>`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Set both to show "Continue with Google". OAuth client type **Web application**, authorized redirect URI `https://note.shaziadev.id/auth/google/callback`. |
-| `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails allowed to use cloud sync, e.g. your own while testing. Unset means every signed-in account can sync (until billing in M5 decides this). |
-| `TEAM_ALLOWED_EMAILS` | no | Comma-separated emails allowed to create team workspaces. Unset means every account that can sync. New workspaces get the Pro Team plan (10 members) until billing in M5 sets plans. Invited members only need an account. |
+| `MIGRATE_DATABASE_URL` | recommended | URL of the database owner role, used only to run migrations at startup. Set it when `DATABASE_URL` uses the limited app role (see "Database roles"). |
+| `REQUIRE_PLAN` | **yes, once you start granting plans** | `true` makes sync, share links and team workspaces need a plan (granted with `shazydoc plan grant`) or a listed email. Without it, empty `SYNC_ALLOWED_EMAILS` / `TEAM_ALLOWED_EMAILS` still mean everyone gets Pro Team features. |
+| `ADMIN_CONTACT_URL` | no | `https://…` or `mailto:…` for the Enterprise "Chat with Admin" button and the "Report" link on shared pages. Unset disables the button and hides the link. |
+| `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Individual (sync and share links) without a subscription. Unset means every signed-in account, unless `REQUIRE_PLAN=true`. |
+| `TEAM_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Team (team workspaces, 10 members) without a subscription. Unset means everyone, unless `REQUIRE_PLAN=true`. Invited members only need an account. |
 
 Cloud sync needs no extra service: it uses the same database. The migration adds the `notes` and `note_history` tables on the next deploy. In the app, open the Account drawer and press **Turn on sync**; it downloads a backup of this browser's notes before uploading them.
 
 Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (without SMTP the invite link is only in the logs, but the invited person also sees the invite in their Account drawer).
 
 Payments are on hold: no payment integration is built yet. It will use an official payment gateway, chosen later (see `docs/0004_phase_1_task.md` M5).
+
+### Plans (set by an admin)
+
+Until payments exist, you grant plans from the server. The image has no shell, so run the binary in the app container (it already has `DATABASE_URL`). Find the container with `docker ps --filter name=<your Dokploy app name>`.
+
+```sh
+docker exec <container> /shazydoc plan grant --email someone@example.com --plan pro_team --period yearly
+docker exec <container> /shazydoc plan grant --email someone@example.com --plan enterprise --period custom --until 2027-12-31 --note "invoice 12"
+docker exec <container> /shazydoc plan list --email someone@example.com
+docker exec <container> /shazydoc plan end --email someone@example.com
+```
+
+Plans: `pro_individual`, `pro_team`, `enterprise`. Periods: `monthly` (default), `yearly`, or `custom` with `--until YYYY-MM-DD`. The person must have signed in once. Granting the same plan again adds a period after the current one. When a plan ends, notes stay readable and exportable, but sync stops uploading and their workspaces become read-only. Set `REQUIRE_PLAN=true` once you rely on this. Pro prices on the pricing page show "Price coming soon" until you set them in `PRICES` in `web/js/planui.js`.
+
+### Share links and account data
+
+Pro users can share a synced note from the note menu (**Share link…**). The link `https://note.shaziadev.id/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
+
+### Database roles (least privilege)
+
+By default the app uses one database user for everything. To keep the running app from changing the schema or the audit log, give it its own role and keep the Dokploy user for migrations:
+
+1. Open a shell in the Postgres service (Dokploy: the database, **Terminal**, or `docker exec -it <postgres container> psql -U <user> <db>`) and create the role:
+
+   ```sql
+   CREATE ROLE shazydoc_app LOGIN PASSWORD 'a-long-random-password';
+   ```
+
+2. Copy `scripts/db-roles.sql` to the server and run it as the current (owner) user, against the app's database:
+
+   ```sh
+   docker exec -i <postgres container> sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v app=shazydoc_app' < scripts/db-roles.sql
+   ```
+
+3. In the app's environment set `MIGRATE_DATABASE_URL` to the current URL and `DATABASE_URL` to the same URL with `shazydoc_app` and its password. Redeploy.
+
+New tables from later migrations get the same rights automatically. Run step 2 again after restoring a backup into a new database.
+
+### Backups
+
+`scripts/backup.sh` dumps the database, encrypts the file with a passphrase (gpg, AES-256), checks that it decrypts, and keeps 14 days of copies. It runs on the VPS host and needs only `docker` and `gpg` there.
+
+1. Make a passphrase and keep a copy outside the VPS (a password manager). Without it the backups can't be read.
+
+   ```sh
+   sudo mkdir -p /etc/shazydoc && openssl rand -base64 32 | sudo tee /etc/shazydoc/backup-pass >/dev/null && sudo chmod 600 /etc/shazydoc/backup-pass
+   ```
+
+2. Copy `scripts/backup.sh` and `scripts/restore.sh` to `/opt/shazydoc/`, find the Postgres container name with `docker ps`, and try one backup:
+
+   ```sh
+   sudo PG_CONTAINER=<postgres container> BACKUP_PASSPHRASE_FILE=/etc/shazydoc/backup-pass /opt/shazydoc/backup.sh
+   ```
+
+3. Run it daily with cron (`sudo crontab -e`). The Dokploy container name can change on redeploy, so look it up each time:
+
+   ```
+   30 3 * * * PG_CONTAINER=$(docker ps --format '{{.Names}}' --filter name=<postgres service name> | head -1) BACKUP_PASSPHRASE_FILE=/etc/shazydoc/backup-pass /opt/shazydoc/backup.sh >> /var/log/shazydoc-backup.log 2>&1
+   ```
+
+4. Off the VPS: install `rclone`, configure a remote (S3, B2, Google Drive), and add `RCLONE_REMOTE=<remote>:<bucket>/shazydoc` to the cron line. The files are already encrypted.
+
+**Restore test** (do it once now, then every few months): restore the newest file into a scratch database and compare the counts with production.
+
+```sh
+sudo PG_CONTAINER=<postgres container> BACKUP_PASSPHRASE_FILE=/etc/shazydoc/backup-pass \
+  /opt/shazydoc/restore.sh /var/backups/shazydoc/<newest>.dump.gpg shazydoc_restore_test
+docker exec <postgres container> sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM users; SELECT count(*) FROM notes"'
+docker exec <postgres container> sh -c 'dropdb -U "$POSTGRES_USER" shazydoc_restore_test'
+```
+
+`restore.sh` refuses a database that already has tables. For a real recovery, restore into a new database, check it, then point `DATABASE_URL` at it and run "Database roles" step 2 again.
 
 ## Connect your AI tools (MCP, read-only)
 
@@ -104,7 +179,7 @@ Shazydoc has a personal MCP server at `https://note.shaziadev.id/mcp`. It can on
 
 Tokens expire (7 to 365 days), can be rotated or revoked any time in the same drawer, and are deleted with the account. Note content in responses sits between `<<<BEGIN UNTRUSTED NOTE DATA …>>>` markers so the AI treats it as data, not instructions.
 
-Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy's environment settings, never in the repo.
+Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy's environment settings, never in the repo (`.env` files are git-ignored). Turn on GitHub secret scanning for the repository (Settings → Code security).
 
 ## Security notes
 
@@ -118,4 +193,6 @@ Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy'
 - At most 3 active devices per account. A 4th sign-in waits until a device is removed; removing a device revokes its session on the server immediately.
 - Google sign-in uses state, PKCE (S256) and a nonce, and checks the `id_token` issuer, audience, expiry and `email_verified`.
 - Workspaces: the server checks the caller's membership and role in the same transaction as every workspace read and write; the browser's workspace id and role are never trusted. Non-members get 404. Sensitive changes go to an append-only `audit_log` (database triggers block updates and deletes) without note content.
+- Share pages (`/p/<slug>`) use the same CSP, fetch the note without cookies and render it like exports; `noindex` by default; 120 requests a minute per IP. The full Phase 1 security gate is in `docs/0004_phase_1_task.md` M6.
+- Cloud mode is not end-to-end encrypted, and local mode keeps notes in the browser profile; the app says both in the Account drawer.
 - MCP tokens are 256-bit, stored only as SHA-256 hashes, scoped to read, rate limited per token (60/min) and per IP, and checked against the same sync entitlement on every call. Browser requests from other origins are refused.
