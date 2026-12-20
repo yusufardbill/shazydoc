@@ -318,6 +318,31 @@ func TestCSRF(t *testing.T) {
 	}
 }
 
+// A real browser posts the confirm form with "Origin: null" because every
+// response sets Referrer-Policy: no-referrer.
+func TestConfirmWithNullOrigin(t *testing.T) {
+	e := setup(t)
+	b := e.browser(uaMac)
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": "null"}
+
+	if resp := b.requestLink("n@example.com"); resp.StatusCode != http.StatusAccepted {
+		t.Fatal(resp.StatusCode)
+	}
+	tok := e.nextLink()
+	form["Sec-Fetch-Site"] = "cross-site"
+	if resp := b.do(http.MethodPost, "/auth/verify", strings.NewReader("token="+tok), form); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("null origin, cross-site: %d", resp.StatusCode)
+	}
+	form["Sec-Fetch-Site"] = "same-origin"
+	resp := b.do(http.MethodPost, "/auth/verify", strings.NewReader("token="+tok), form)
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?account=signed-in" {
+		t.Fatalf("null origin, same-origin: %d %s", resp.StatusCode, readBody(resp))
+	}
+	if m := b.me(); m.User == nil {
+		t.Fatal("not signed in")
+	}
+}
+
 func (b *browser) signInWith(token string) {
 	b.e.t.Helper()
 	if resp := b.confirm(token); resp.StatusCode != http.StatusSeeOther {

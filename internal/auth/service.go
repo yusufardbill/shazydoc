@@ -150,7 +150,10 @@ func (s *Service) clientIP(r *http.Request) string {
 // sameOrigin is the first CSRF layer for every mutation: the browser's
 // Origin header (or Sec-Fetch-Site) must say the request came from this site.
 func (s *Service) sameOrigin(r *http.Request) bool {
-	if o := r.Header.Get("Origin"); o != "" {
+	// Browsers send "Origin: null" instead of the real origin when the
+	// referrer policy is no-referrer, which every response here sets. Treat
+	// it like a missing Origin and fall back to Sec-Fetch-Site.
+	if o := r.Header.Get("Origin"); o != "" && o != "null" {
 		return o == s.cfg.origin()
 	}
 	return r.Header.Get("Sec-Fetch-Site") == "same-origin"

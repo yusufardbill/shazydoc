@@ -155,6 +155,18 @@ func TestOriginAndIP(t *testing.T) {
 	if !s.sameOrigin(r) {
 		t.Error("own Origin should pass")
 	}
+	// Referrer-Policy: no-referrer makes browsers send "Origin: null" on
+	// same-origin form posts; Sec-Fetch-Site decides then.
+	r.Header.Set("Origin", "null")
+	if !s.sameOrigin(r) {
+		t.Error("Origin null with Sec-Fetch-Site same-origin should pass")
+	}
+	for _, site := range []string{"cross-site", "same-site", "none", ""} {
+		r.Header.Set("Sec-Fetch-Site", site)
+		if s.sameOrigin(r) {
+			t.Errorf("Origin null with Sec-Fetch-Site %q should be refused", site)
+		}
+	}
 
 	r.RemoteAddr = "10.0.0.2:5555"
 	r.Header.Set("X-Forwarded-For", "1.1.1.1, 203.0.113.7")
