@@ -31,6 +31,8 @@
 * [ ] **Anti Indirect Prompt Injection in Diffs:** Show hidden Unicode characters (*zero-width* / *bidi override*) in the *diff* view so the human *reviewer* isn't fooled when pressing *Verify*.
 
 ### P2.5 — Dual MCP Server (Read & Feedback vs Two-Way Developer)
+> A **personal, read-only** MCP server (`list_docs`, `get_doc`, `search` over the user's own cloud notes) already ships early, in Phase 1 M4 (`docs/0004_phase_1_task.md`). P2.5 extends it to workspaces and roles: the role-filtered Read & Feedback MCP, the Developer Two-Way MCP with `propose_update`, `flag_mismatch`, and role-scoped tokens. Everything that writes stays in Phase 2.
+
 * [ ] Strictly separate two MCP endpoints/servers:
   * **Read & Feedback MCP** (Marketing / Observer): exposes only `list_docs`, `get_doc`, `search_context`, and `flag_mismatch`. Automatically locked to `verified_only + ai_safe`.
   * **Developer Two-Way MCP** (Backend / Frontend): exposes `get_doc`, `propose_update` (requires `base_version`), and `flag_mismatch`.

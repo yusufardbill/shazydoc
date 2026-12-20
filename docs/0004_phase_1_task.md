@@ -73,6 +73,16 @@ No sync yet. The goal is that users can sign in and manage their devices.
 - [ ] Tier limits on the server: Pro Individual rejects member invites, Pro Team allows max. 10 active members.
 - [ ] Invite/remove members, change roles, revoke sessions of removed members.
 
+**Personal MCP server (read-only, pulled forward from Phase 2)**
+
+Lets a user's own AI tools read their own cloud notes early. Strictly read-only: the Dual MCP, `propose_update` and the rest stay in Phase 2 (`docs/0005_phase_2_task.md`).
+
+- [ ] Read-only tools only: `list_docs`, `get_doc`, `search` over the signed-in user's own cloud notes (never other users' or workspaces' notes, never tombstones). No tool writes, deletes or changes anything.
+- [ ] Personal tokens: scoped to `(user_id, scope=read)`, stored as a **hash**, shown once at creation, with an expiry and instant **Rotate / Revoke** in the Account drawer. Revoking a device or signing out everywhere doesn't need to revoke tokens, but deleting the account does.
+- [ ] Rate limited per token, with size limits on responses.
+- [ ] Output wraps note content in clear delimiters that separate tool instructions from document content (indirect prompt injection, `docs/0006_security_base_line.md` §2).
+- [ ] Only for plans with cloud sync (same server-side entitlement check as M3).
+
 ## M5 — Pricing & QRIS Payments
 
 The payment flow is **the same as `shaziadev-toolbox`**. SPayLater comes later, outside Phase 1.
@@ -91,4 +101,4 @@ The payment flow is **the same as `shaziadev-toolbox`**. SPayLater comes later, 
 - [ ] Encrypted PostgreSQL backups + restore test.
 
 ---
-**Gate to Phase 2:** Once M1–M6 are stable on desktop/mobile, move on to the *Role Lens Filter*, *AI Context Pack Compiler*, *AI Review Queue*, and *Dual MCP Server*.
+**Gate to Phase 2:** Once M1–M6 are stable on desktop/mobile, move on to the *Role Lens Filter*, *AI Context Pack Compiler*, *AI Review Queue*, and *Dual MCP Server*. The personal read-only MCP server already ships in M4.

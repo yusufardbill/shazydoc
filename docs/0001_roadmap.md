@@ -24,6 +24,7 @@ Delivered in milestones M1–M6, each deployable on its own (details in `docs/00
 * **Local-first storage:** IndexedDB with a sync-ready schema + periodic backup reminders. Sync conflicts use *last-write-wins*; the losing version goes to history.
 * **User & workspace RBAC:** Lightweight auth (Magic Link / Google OAuth), workspace member management, and roles (`Owner/Admin`, `Editor`, `Viewer`) for the **Pro Team** and **Enterprise** plans.
 * **Pricing & billing:** 4 plans (Free, Pro Individual Contributor, Pro Team up to 10 users, Enterprise), paid per period with **QRIS** (same flow as `shaziadev-toolbox`), no sneaky auto-debit. SPayLater will be considered after Phase 1.
+* **Personal MCP server (read-only, in M4):** A user's own AI tools can read (never write) their own cloud notes through `list_docs`, `get_doc` and `search`, with hashed, expiring personal tokens. Pulled forward from Phase 2 so the AI angle can be tried early; the Dual MCP and `propose_update` stay in Phase 2.
 * **Phase 1 security gate:** Must pass XSS sanitization, strict CSP, server-side RBAC filtering, anti-IDOR, payment webhook verification, *rate limiting*, and audit logging as per `docs/0006_security_base_line.md`.
 
 ### Phase 2 — AI Context Integration & Dual MCP
