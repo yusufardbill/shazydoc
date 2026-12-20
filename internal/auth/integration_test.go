@@ -486,3 +486,53 @@ func TestGoogleSignIn(t *testing.T) {
 		t.Fatalf("conflict: %s", resp.Header.Get("Location"))
 	}
 }
+
+func TestIdentify(t *testing.T) {
+	e := setup(t)
+	const email = "sync@example.com"
+	identify := func(b *browser, mutation bool, origin, csrf string) (User, int) {
+		req := httptest.NewRequest(http.MethodPost, e.srv.URL+"/api/sync/push", nil)
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		for k, v := range b.cookies {
+			req.AddCookie(&http.Cookie{Name: k, Value: v})
+		}
+		rec := httptest.NewRecorder()
+		u, ok := e.svc.Identify(rec, req, mutation)
+		if ok {
+			return u, 0
+		}
+		return u, rec.Code
+	}
+	stranger := e.browser(uaMac)
+	if _, code := identify(stranger, false, "", ""); code != http.StatusUnauthorized {
+		t.Fatalf("signed out: %d", code)
+	}
+	mac := e.browser(uaMac)
+	mac.signInDirect(email)
+	if u, code := identify(mac, false, "", ""); code != 0 || u.Email != email || u.ID == "" {
+		t.Fatalf("read with a session: %d %+v", code, u)
+	}
+	if _, code := identify(mac, true, e.srv.URL, ""); code != http.StatusForbidden {
+		t.Fatalf("mutation without CSRF token: %d", code)
+	}
+	if _, code := identify(mac, true, "https://evil.example", mac.csrf); code != http.StatusForbidden {
+		t.Fatalf("cross-site mutation: %d", code)
+	}
+	if _, code := identify(mac, true, e.srv.URL, mac.csrf); code != 0 {
+		t.Fatalf("valid mutation: %d", code)
+	}
+	// A browser waiting for a device slot can't sync.
+	for _, ua := range []string{uaIPhone, uaWindows} {
+		e.browser(ua).signInDirect(email)
+	}
+	linux := e.browser(uaLinux)
+	linux.signInDirect(email)
+	if _, code := identify(linux, false, "", ""); code != http.StatusForbidden {
+		t.Fatalf("pending session: %d", code)
+	}
+}

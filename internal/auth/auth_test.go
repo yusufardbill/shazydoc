@@ -58,22 +58,6 @@ func TestDeviceName(t *testing.T) {
 	}
 }
 
-func TestLimiter(t *testing.T) {
-	l := newLimiter(2, time.Minute)
-	now := time.Unix(1000, 0)
-	l.now = func() time.Time { return now }
-	if !l.allow("a") || !l.allow("a") || l.allow("a") {
-		t.Fatal("third hit in the window should be refused")
-	}
-	if !l.allow("b") {
-		t.Fatal("keys are independent")
-	}
-	now = now.Add(61 * time.Second)
-	if !l.allow("a") {
-		t.Fatal("window should reset")
-	}
-}
-
 func TestFromEnv(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	c, err := FromEnv(env(map[string]string{}), "8080")

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
 
 const (
@@ -32,8 +33,8 @@ type Service struct {
 	log    *slog.Logger
 	mux    *http.ServeMux
 
-	linkIP   *limiter // magic link requests per IP
-	verifyIP *limiter // link confirmations and Google callbacks per IP
+	linkIP   *ratelimit.Limiter // magic link requests per IP
+	verifyIP *ratelimit.Limiter // link confirmations and Google callbacks per IP
 	now      func() time.Time
 }
 
@@ -53,8 +54,8 @@ func New(cfg Config, pool *pgxpool.Pool, mailer Mailer, log *slog.Logger) *Servi
 		mailer:   mailer,
 		log:      log,
 		mux:      http.NewServeMux(),
-		linkIP:   newLimiter(10, 15*time.Minute),
-		verifyIP: newLimiter(30, 15*time.Minute),
+		linkIP:   ratelimit.New(10, 15*time.Minute),
+		verifyIP: ratelimit.New(30, 15*time.Minute),
 		now:      time.Now,
 	}
 	if cfg.GoogleEnabled() {
@@ -215,6 +216,27 @@ func (s *Service) withSession(csrf bool, next sessionHandler) http.HandlerFunc {
 	}
 }
 
+// Identify lets other API packages (cloud sync) use the session. It answers
+// the request itself and returns false when the caller isn't signed in, is
+// waiting for a device slot, or (for a mutation) fails the Origin or CSRF
+// check.
+func (s *Service) Identify(w http.ResponseWriter, r *http.Request, mutation bool) (User, bool) {
+	if mutation && !s.sameOrigin(r) {
+		jsonError(w, http.StatusForbidden, "cross-site request blocked")
+		return User{}, false
+	}
+	var u User
+	ok := false
+	s.withSession(mutation, func(w http.ResponseWriter, r *http.Request, sess Session, _ []byte) {
+		if sess.Pending() {
+			jsonError(w, http.StatusForbidden, "You're at the device limit. Remove a device first.")
+			return
+		}
+		u, ok = sess.User, true
+	})(w, r)
+	return u, ok
+}
+
 // signIn starts a new session for user. Any session this browser already
 // had is revoked first (session rotation on sign-in).
 func (s *Service) signIn(w http.ResponseWriter, r *http.Request, u User) (pending bool, err error) {
@@ -259,7 +281,7 @@ func (s *Service) handleMagicLink(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "Enter a valid email address.")
 		return
 	}
-	if !s.linkIP.allow(s.clientIP(r)) {
+	if !s.linkIP.Allow(s.clientIP(r)) {
 		jsonError(w, http.StatusTooManyRequests, "Too many sign-in requests. Try again in a few minutes.")
 		return
 	}
@@ -325,7 +347,7 @@ func (s *Service) handleVerifyPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleVerify(w http.ResponseWriter, r *http.Request) {
-	if !s.verifyIP.allow(s.clientIP(r)) {
+	if !s.verifyIP.Allow(s.clientIP(r)) {
 		renderPage(w, http.StatusTooManyRequests, page{Title: "Too many attempts", Text: "Wait a few minutes and try the link again."})
 		return
 	}
@@ -378,7 +400,7 @@ func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/?account="+reason, http.StatusSeeOther)
 	}
-	if !s.verifyIP.allow(s.clientIP(r)) {
+	if !s.verifyIP.Allow(s.clientIP(r)) {
 		fail("error", errors.New("rate limited"))
 		return
 	}

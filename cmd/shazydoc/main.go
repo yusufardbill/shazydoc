@@ -3,8 +3,9 @@
 //	shazydoc               start the server (PORT env, default 8080)
 //	shazydoc healthcheck   exit 0 when /healthz answers (for Docker HEALTHCHECK)
 //
-// Accounts (M2) turn on when DATABASE_URL is set; see README for all env vars.
-// Without it the server serves the local-first app only.
+// Accounts (M2) and cloud sync (M3) turn on when DATABASE_URL is set; see
+// README for all env vars. Without it the server serves the local-first app
+// only.
 package main
 
 import (
@@ -22,6 +23,7 @@ import (
 
 	"github.com/yusufardbill/shazydoc/internal/auth"
 	"github.com/yusufardbill/shazydoc/internal/db"
+	"github.com/yusufardbill/shazydoc/internal/notesync"
 	"github.com/yusufardbill/shazydoc/internal/server"
 	"github.com/yusufardbill/shazydoc/web"
 )
@@ -85,7 +87,7 @@ func main() {
 		Addr:              ":" + port(),
 		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
+		ReadTimeout:       60 * time.Second, // sync pushes can carry a few MB from a phone
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 << 10,
@@ -115,7 +117,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 					log.Info("migrations applied", "names", applied)
 				}
 				svc := auth.New(cfg, pool, nil, log)
-				api.set(svc)
+				api.set(apiMux(svc, notesync.New(pool, identify(svc), syncEntitlement(), log)))
 				go svc.RunCleanup(ctx)
 				logAccountMode(log, cfg)
 				return
@@ -131,8 +133,34 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 	}
 }
 
+// apiMux sends /api/sync/ to cloud sync and everything else to accounts.
+func apiMux(accounts, notes http.Handler) http.Handler {
+	m := http.NewServeMux()
+	m.Handle("/api/sync/", notes)
+	m.Handle("/", accounts)
+	return m
+}
+
+func identify(svc *auth.Service) notesync.Authenticator {
+	return func(w http.ResponseWriter, r *http.Request, mutation bool) (notesync.Identity, bool) {
+		u, ok := svc.Identify(w, r, mutation)
+		return notesync.Identity{UserID: u.ID, Email: u.Email}, ok
+	}
+}
+
+// syncEntitlement decides who gets cloud sync until billing (M5) exists:
+// every signed-in account, or only the emails in SYNC_ALLOWED_EMAILS.
+func syncEntitlement() notesync.Entitlement {
+	var emails []string
+	if v := os.Getenv("SYNC_ALLOWED_EMAILS"); v != "" {
+		emails = strings.Split(v, ",")
+	}
+	return notesync.AllowEmails(emails)
+}
+
 func logAccountMode(log *slog.Logger, cfg auth.Config) {
-	log.Info("accounts on", "public_url", cfg.PublicURL, "google", cfg.GoogleEnabled(), "smtp", cfg.SMTP.Host != "")
+	log.Info("accounts on", "public_url", cfg.PublicURL, "google", cfg.GoogleEnabled(), "smtp", cfg.SMTP.Host != "",
+		"sync", map[bool]string{true: "every signed-in account", false: "SYNC_ALLOWED_EMAILS only"}[os.Getenv("SYNC_ALLOWED_EMAILS") == ""])
 	if cfg.SMTP.Host == "" {
 		log.Warn("SMTP_HOST is not set: sign-in links are written to this log instead of emailed (dev only)")
 	}

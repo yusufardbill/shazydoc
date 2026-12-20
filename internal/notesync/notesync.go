@@ -1,0 +1,270 @@
+// Package notesync is cloud sync for notes (M3): a pull endpoint that returns
+// changes after a cursor, and a push endpoint that applies the client's
+// changes with the last-write-wins rule from docs/0002 §3D. A version that
+// loses a conflict is saved to note_history, never silently dropped.
+package notesync
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/ratelimit"
+)
+
+// Limits. MaxNoteBytes matches the editor's 1M-character cap at its worst
+// case in UTF-8, so any note the app accepts can sync.
+const (
+	MaxNoteBytes  = 3_000_000
+	MaxTotalBytes = 200 << 20 // content of live notes per user
+	MaxNotes      = 20_000    // live notes per user
+	MaxPushNotes  = 100
+	maxPushBody   = 8 << 20
+	pullPageNotes = 500
+	pullPageBytes = 4 << 20
+	historyKeep   = 20 // newest conflict versions kept per note
+	maxTitleBytes = 1000
+	maxSnipBytes  = 2000
+)
+
+// Identity is the signed-in caller.
+type Identity struct {
+	UserID string
+	Email  string
+}
+
+// Authenticator checks the caller's session, and for a mutation the Origin
+// and CSRF token. When it returns false it has already answered the request.
+type Authenticator func(w http.ResponseWriter, r *http.Request, mutation bool) (Identity, bool)
+
+// Entitlement reports whether the caller's plan includes cloud sync. Billing
+// (M5) replaces the default with a subscription lookup.
+type Entitlement func(ctx context.Context, id Identity) (bool, error)
+
+// AllowEmails grants sync to the listed emails only, or to every signed-in
+// user when the list is empty. It is the entitlement until billing exists.
+func AllowEmails(emails []string) Entitlement {
+	allowed := map[string]bool{}
+	for _, e := range emails {
+		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+			allowed[e] = true
+		}
+	}
+	return func(_ context.Context, id Identity) (bool, error) {
+		return len(allowed) == 0 || allowed[strings.ToLower(id.Email)], nil
+	}
+}
+
+// Handler serves /api/sync/...
+type Handler struct {
+	store   *Store
+	auth    Authenticator
+	entitle Entitlement
+	log     *slog.Logger
+	mux     *http.ServeMux
+	pullRL  *ratelimit.Limiter
+	pushRL  *ratelimit.Limiter
+	now     func() time.Time
+}
+
+// New builds the handler. entitle may be nil (every signed-in user).
+func New(pool *pgxpool.Pool, auth Authenticator, entitle Entitlement, log *slog.Logger) *Handler {
+	if entitle == nil {
+		entitle = AllowEmails(nil)
+	}
+	h := &Handler{
+		store:   &Store{db: pool, maxBytes: MaxTotalBytes, maxNotes: MaxNotes, pageSize: pullPageNotes},
+		auth:    auth,
+		entitle: entitle,
+		log:     log,
+		mux:     http.NewServeMux(),
+		pullRL:  ratelimit.New(120, time.Minute),
+		pushRL:  ratelimit.New(60, time.Minute),
+		now:     time.Now,
+	}
+	h.mux.HandleFunc("GET /api/sync/status", h.handleStatus)
+	h.mux.HandleFunc("GET /api/sync/pull", h.handlePull)
+	h.mux.HandleFunc("POST /api/sync/push", h.handlePush)
+	h.mux.HandleFunc("GET /api/sync/history", h.handleHistory)
+	h.mux.HandleFunc("/api/sync/", func(w http.ResponseWriter, r *http.Request) { jsonError(w, http.StatusNotFound, "not found") })
+	return h
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.mux.ServeHTTP(w, r) }
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func jsonError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func (h *Handler) fail(w http.ResponseWriter, what string, err error) {
+	h.log.Error(what, "err", err)
+	jsonError(w, http.StatusInternalServerError, "something went wrong")
+}
+
+// caller authenticates, rate limits and checks the entitlement.
+func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool, rl *ratelimit.Limiter) (Identity, bool) {
+	id, ok := h.auth(w, r, mutation)
+	if !ok {
+		return id, false
+	}
+	if !rl.Allow(id.UserID) {
+		w.Header().Set("Retry-After", "60")
+		jsonError(w, http.StatusTooManyRequests, "Syncing too often. Try again in a minute.")
+		return id, false
+	}
+	allowed, err := h.entitle(r.Context(), id)
+	if err != nil {
+		h.fail(w, "sync entitlement", err)
+		return id, false
+	}
+	if !allowed {
+		jsonError(w, http.StatusForbidden, "Cloud sync isn't included in your plan.")
+		return id, false
+	}
+	return id, true
+}
+
+type limits struct {
+	NoteBytes  int `json:"note_bytes"`
+	TotalBytes int `json:"total_bytes"`
+	Notes      int `json:"notes"`
+	PushNotes  int `json:"push_notes"`
+}
+
+var currentLimits = limits{NoteBytes: MaxNoteBytes, TotalBytes: MaxTotalBytes, Notes: MaxNotes, PushNotes: MaxPushNotes}
+
+// handleStatus tells the app whether sync is on for this account, with the
+// account's usage and limits.
+func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.auth(w, r, false)
+	if !ok {
+		return
+	}
+	if !h.pullRL.Allow(id.UserID) {
+		w.Header().Set("Retry-After", "60")
+		jsonError(w, http.StatusTooManyRequests, "Syncing too often. Try again in a minute.")
+		return
+	}
+	allowed, err := h.entitle(r.Context(), id)
+	if err != nil {
+		h.fail(w, "sync entitlement", err)
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
+		return
+	}
+	u, err := h.store.Usage(r.Context(), id.UserID)
+	if err != nil {
+		h.fail(w, "sync usage", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "usage": u, "limits": currentLimits})
+}
+
+type pullResponse struct {
+	Notes  []Note `json:"notes"`
+	Cursor int64  `json:"cursor"`
+	More   bool   `json:"more"`
+}
+
+func (h *Handler) handlePull(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.caller(w, r, false, h.pullRL)
+	if !ok {
+		return
+	}
+	var cursor int64
+	if c := r.URL.Query().Get("cursor"); c != "" {
+		n, err := strconv.ParseInt(c, 10, 64)
+		if err != nil || n < 0 {
+			jsonError(w, http.StatusBadRequest, "invalid cursor")
+			return
+		}
+		cursor = n
+	}
+	notes, next, more, err := h.store.Pull(r.Context(), id.UserID, cursor)
+	if err != nil {
+		h.fail(w, "sync pull", err)
+		return
+	}
+	if notes == nil {
+		notes = []Note{}
+	}
+	writeJSON(w, http.StatusOK, pullResponse{Notes: notes, Cursor: next, More: more})
+}
+
+type pushRequest struct {
+	Notes []Change `json:"notes"`
+}
+
+type pushResponse struct {
+	Results []Result `json:"results"`
+}
+
+func (h *Handler) handlePush(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.caller(w, r, true, h.pushRL)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxPushBody)
+	var in pushRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		jsonError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if len(in.Notes) == 0 || len(in.Notes) > MaxPushNotes {
+		jsonError(w, http.StatusBadRequest, "send between 1 and "+strconv.Itoa(MaxPushNotes)+" notes")
+		return
+	}
+	seen := map[string]bool{}
+	for _, c := range in.Notes {
+		if seen[c.ID] {
+			jsonError(w, http.StatusBadRequest, "duplicate note id")
+			return
+		}
+		seen[c.ID] = true
+	}
+	results, err := h.store.Push(r.Context(), id.UserID, in.Notes, h.now())
+	if err != nil {
+		h.fail(w, "sync push", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pushResponse{Results: results})
+}
+
+// handleHistory returns the versions of a note that lost a conflict on the
+// server, so the app can show them next to its own history.
+func (h *Handler) handleHistory(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.caller(w, r, false, h.pullRL)
+	if !ok {
+		return
+	}
+	noteID := r.URL.Query().Get("note")
+	if !idRe.MatchString(noteID) {
+		jsonError(w, http.StatusBadRequest, "invalid note id")
+		return
+	}
+	items, err := h.store.History(r.Context(), id.UserID, noteID)
+	if err != nil {
+		h.fail(w, "sync history", err)
+		return
+	}
+	if items == nil {
+		items = []HistoryEntry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"history": items})
+}
