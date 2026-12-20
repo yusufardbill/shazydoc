@@ -70,6 +70,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}
+	if len(os.Args) > 1 && (os.Args[1] == "pull" || os.Args[1] == "propose" || os.Args[1] == "pack") {
+		os.Exit(cliCommand(os.Args[1], os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "plan" {
 		os.Exit(planCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
