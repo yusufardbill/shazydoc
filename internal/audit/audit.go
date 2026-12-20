@@ -26,6 +26,12 @@ const (
 	MCPTokenCreate    = "mcp_token.create"
 	MCPTokenRotate    = "mcp_token.rotate"
 	MCPTokenRevoke    = "mcp_token.revoke"
+	PlanGrant         = "plan.grant"
+	PlanEnd           = "plan.end"
+	ShareCreate       = "share.create"
+	ShareUpdate       = "share.update"
+	ShareRevoke       = "share.revoke"
+	AccountDelete     = "account.delete"
 )
 
 // Entry is one row. Empty strings are stored as NULL.

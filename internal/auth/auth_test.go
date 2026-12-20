@@ -180,11 +180,11 @@ func TestOriginAndIP(t *testing.T) {
 }
 
 func TestDisabled(t *testing.T) {
-	h := Disabled()
+	h := Disabled("mailto:admin@example.com")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/config", nil))
 	body, _ := io.ReadAll(rec.Body)
-	if rec.Code != 200 || !strings.Contains(string(body), `"accounts":false`) {
+	if rec.Code != 200 || !strings.Contains(string(body), `"accounts":false`) || !strings.Contains(string(body), `"admin_contact":"mailto:admin@example.com"`) {
 		t.Fatalf("config: %d %s", rec.Code, body)
 	}
 	rec = httptest.NewRecorder()
@@ -207,5 +207,16 @@ func TestLogMailerLogsLinksOnTheirOwn(t *testing.T) {
 	}
 	if got := links("see https://a.example and\n  https://b.example/x  \nhttp://c.example\n\"https://d.example\""); len(got) != 2 || got[0] != "https://b.example/x" || got[1] != "http://c.example" {
 		t.Fatalf("links = %q", got)
+	}
+}
+
+func TestContactURL(t *testing.T) {
+	for v, ok := range map[string]bool{
+		"": true, "https://wa.me/628123": true, "mailto:admin@example.com": true,
+		"http://example.com": false, "javascript:alert(1)": false, "mailto:": false, "https://": false,
+	} {
+		if _, err := ContactURL(v); (err == nil) != ok {
+			t.Errorf("ContactURL(%q) err=%v", v, err)
+		}
 	}
 }

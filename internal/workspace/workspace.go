@@ -73,8 +73,13 @@ type Config struct {
 	// CanSync reports whether the caller's plan includes cloud sync
 	// (workspace notes live in the cloud, so creating one needs it).
 	CanSync func(ctx context.Context, id identity.Identity) (bool, error)
+	// TeamPlan returns the plan a new workspace of the caller gets
+	// (pro_team or enterprise), or "" when the caller's plan has no shared
+	// workspaces. Set by billing (M5). When nil, TeamAllowed and CanSync
+	// decide and new workspaces get pro_team.
+	TeamPlan func(ctx context.Context, id identity.Identity) (string, error)
 	// TeamAllowed reports whether the caller may create a Pro Team
-	// workspace. Billing (M5) replaces it with a subscription check.
+	// workspace (only used when TeamPlan is nil).
 	TeamAllowed func(id identity.Identity) bool
 	// Mail sends a plain-text email (invites). It may be nil.
 	Mail      func(ctx context.Context, to, subject, text string) error
@@ -243,15 +248,29 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 		h.answer(w, "list workspaces", err)
 		return
 	}
-	canCreate := false
-	if h.cfg.TeamAllowed(id) {
-		if canCreate, err = h.canSync(r.Context(), id); err != nil {
-			h.answer(w, "sync entitlement", err)
-			return
-		}
+	plan, err := h.teamPlan(r.Context(), id)
+	if err != nil {
+		h.answer(w, "team plan", err)
+		return
 	}
-	list.CanCreate = canCreate && list.Owned < MaxOwned
+	list.CanCreate = plan != "" && list.Owned < MaxOwned
 	writeJSON(w, http.StatusOK, list)
+}
+
+// teamPlan is the plan a new workspace of id gets, or "" if id can't
+// create one.
+func (h *Handler) teamPlan(ctx context.Context, id identity.Identity) (string, error) {
+	if h.cfg.TeamPlan != nil {
+		return h.cfg.TeamPlan(ctx, id)
+	}
+	if !h.cfg.TeamAllowed(id) {
+		return "", nil
+	}
+	ok, err := h.canSync(ctx, id)
+	if err != nil || !ok {
+		return "", err
+	}
+	return PlanProTeam, nil
 }
 
 func (h *Handler) canSync(ctx context.Context, id identity.Identity) (bool, error) {
@@ -277,19 +296,16 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "Give the workspace a name (up to 80 characters).")
 		return
 	}
-	allowed := h.cfg.TeamAllowed(id)
-	if allowed {
-		var err error
-		if allowed, err = h.canSync(r.Context(), id); err != nil {
-			h.answer(w, "sync entitlement", err)
-			return
-		}
+	plan, err := h.teamPlan(r.Context(), id)
+	if err != nil {
+		h.answer(w, "team plan", err)
+		return
 	}
-	if !allowed {
+	if plan == "" {
 		jsonError(w, http.StatusForbidden, "Shared workspaces are part of the Pro Team plan.")
 		return
 	}
-	ws, err := h.store.Create(r.Context(), id, name, PlanProTeam)
+	ws, err := h.store.Create(r.Context(), id, name, plan)
 	if err != nil {
 		h.answer(w, "create workspace", err)
 		return

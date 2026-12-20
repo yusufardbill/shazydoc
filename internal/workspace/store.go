@@ -27,6 +27,9 @@ type Workspace struct {
 	// MemberLimit and CanInvite follow from Plan (MemberLimit).
 	MemberLimit int  `json:"member_limit"`
 	CanInvite   bool `json:"can_invite"`
+	// ReadOnly: the owner's team plan ended (plan "free"), so nobody can
+	// change notes until it is renewed. Reading and export still work.
+	ReadOnly bool `json:"read_only"`
 }
 
 // Invite is a pending invite. Email is set for the owner's view; Workspace
@@ -76,6 +79,7 @@ type AuditEntry struct {
 
 func withLimits(ws Workspace) Workspace {
 	ws.MemberLimit, ws.CanInvite = MemberLimit(ws.Plan)
+	ws.ReadOnly = ws.Plan == PlanFree
 	return ws
 }
 

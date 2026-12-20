@@ -4,5 +4,5 @@ package web
 
 import "embed"
 
-//go:embed index.html mermaid-frame.html favicon.svg robots.txt theme-init.js styles all:dist
+//go:embed index.html share.html mermaid-frame.html favicon.svg robots.txt theme-init.js styles all:dist
 var FS embed.FS

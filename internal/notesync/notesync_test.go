@@ -412,10 +412,15 @@ func TestAccessChecks(t *testing.T) {
 	if code, b := e.do(alice, http.MethodGet, "/api/sync/status", nil); code != 200 || !strings.Contains(string(b), `"enabled":false`) {
 		t.Fatalf("status without entitlement: %d %s", code, b)
 	}
-	if code, _ := e.do(alice, http.MethodGet, "/api/sync/pull", nil); code != http.StatusForbidden {
+	// Graceful downgrade: reading stays allowed, pushing doesn't.
+	if code, _ := e.do(alice, http.MethodGet, "/api/sync/pull", nil); code != http.StatusOK {
 		t.Fatalf("pull without entitlement: %d", code)
 	}
+	if code, _ := e.do(alice, http.MethodPost, "/api/sync/push", pushRequest{Notes: []Change{change("note-0001", "x", e.now, 1, 0)}}); code != http.StatusForbidden {
+		t.Fatalf("push without entitlement: %d", code)
+	}
 	e.h.entitle = AllowEmails(nil)
+	e.h.pullRL.Allow(alice)
 
 	e.h.pullRL.Allow(alice) // status above counted one
 	for i := 0; i < 200; i++ {
@@ -425,4 +430,30 @@ func TestAccessChecks(t *testing.T) {
 		}
 	}
 	t.Fatal("pull should be rate limited")
+}
+
+// When a plan ends, synced notes stay readable: status says read_only and
+// pull still returns them, but pushes are refused until the plan is back.
+func TestPlanEndedReadOnly(t *testing.T) {
+	e := setup(t)
+	bob := e.user("bob@example.com")
+	if r := e.push(bob, change("note-bob1", "# Kept", e.now, 1, 0)); r[0].Status != Applied {
+		t.Fatalf("push: %+v", r)
+	}
+	e.h.entitle = AllowEmails([]string{"someone-else@example.com"})
+	code, b := e.do(bob, http.MethodGet, "/api/sync/status", nil)
+	if code != 200 || !strings.Contains(string(b), `"read_only":true`) || !strings.Contains(string(b), `"enabled":false`) {
+		t.Fatalf("status: %d %s", code, b)
+	}
+	if p := e.pull(bob, 0); len(p.Notes) != 1 || p.Notes[0].ContentMD != "# Kept" {
+		t.Fatalf("pull after plan ended: %+v", p)
+	}
+	if code, _ := e.do(bob, http.MethodPost, "/api/sync/push", pushRequest{Notes: []Change{change("note-bob1", "# Edit", e.now, 2, 1)}}); code != http.StatusForbidden {
+		t.Fatalf("push after plan ended: %d", code)
+	}
+	// An account that never synced isn't read-only, just off.
+	carol := e.user("carol@example.com")
+	if _, b := e.do(carol, http.MethodGet, "/api/sync/status", nil); !strings.Contains(string(b), `"read_only":false`) {
+		t.Fatalf("status for an account without notes: %s", b)
+	}
 }

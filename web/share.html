@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shared note · Shazydoc</title>
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#FAF9F6">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/share.css">
+  <script src="/theme-init.js"></script>
+  <script type="module" src="/dist/share.js"></script>
+</head>
+<body>
+  <main class="share">
+    <p class="share-status" id="share-status" role="status">Loading…</p>
+    <article class="doc" id="share-doc" hidden></article>
+    <footer class="share-foot" id="share-foot" hidden>
+      <span id="share-updated"></span>
+      <span class="sep">·</span>
+      <a href="/" rel="noopener">Made with Shazydoc</a>
+      <span class="sep" id="share-report-sep" hidden>·</span>
+      <a id="share-report" rel="noopener noreferrer" hidden>Report this page</a>
+    </footer>
+  </main>
+</body>
+</html>

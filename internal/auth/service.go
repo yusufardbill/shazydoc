@@ -109,10 +109,10 @@ func jsonError(w http.ResponseWriter, status int, msg string) {
 
 // Disabled answers when no database is configured: the app runs in local
 // mode only.
-func Disabled() http.Handler {
+func Disabled(adminContact string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/config" && r.Method == http.MethodGet {
-			writeJSON(w, http.StatusOK, map[string]bool{"accounts": false, "google": false})
+			writeJSON(w, http.StatusOK, map[string]any{"accounts": false, "google": false, "admin_contact": adminContact})
 			return
 		}
 		jsonError(w, http.StatusNotFound, "accounts are not enabled on this server")
@@ -169,6 +169,9 @@ func (s *Service) mutation(next http.HandlerFunc) http.HandlerFunc {
 		next(w, r)
 	}
 }
+
+// ClearSession removes the session cookie (after the account is deleted).
+func ClearSession(w http.ResponseWriter) { setCookie(w, sessionCookie, "", -1) }
 
 func setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
 	c := &http.Cookie{
@@ -276,7 +279,7 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request, u User) (pendin
 // ---------- handlers ----------
 
 func (s *Service) handleConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{"accounts": true, "google": s.google != nil})
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": true, "google": s.google != nil, "admin_contact": s.cfg.AdminContact})
 }
 
 // handleMagicLink always answers the same way for valid input, whether or not

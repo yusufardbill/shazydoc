@@ -442,3 +442,34 @@ func TestAuditLogIsAppendOnly(t *testing.T) {
 		t.Fatal("audit_log has note content columns")
 	}
 }
+
+// When the owner's plan ends, billing sets the workspace to "free": every
+// member can still read and pull it, nobody can write.
+func TestPlanEndedWorkspaceIsReadOnly(t *testing.T) {
+	e := setup(t)
+	owner := e.user("owner@example.com")
+	ws := e.create(owner, "Team notes")
+	editor := e.join(owner, ws.ID, "editor@example.com", workspace.RoleEditor)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	if code, _ := e.push(editor, ws.ID, change(noteA, "before", now, 1, 0)); code != http.StatusOK {
+		t.Fatalf("push: %d", code)
+	}
+	if _, err := e.pool.Exec(context.Background(), `UPDATE workspaces SET plan = 'free' WHERE id = $1`, ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{owner, editor} {
+		if code, _ := e.push(u, ws.ID, change(noteA, "after", now.Add(time.Second), 2, 1)); code != http.StatusForbidden {
+			t.Fatalf("push on ended plan: %d", code)
+		}
+		if code, p := e.pull(u, ws.ID); code != http.StatusOK || len(p.Notes) != 1 || p.Notes[0].ContentMD != "before" {
+			t.Fatalf("pull on ended plan: %d %+v", code, p)
+		}
+	}
+	var list struct {
+		Workspaces []workspace.Workspace `json:"workspaces"`
+	}
+	e.must(http.StatusOK, editor, http.MethodGet, "/api/workspaces", nil, &list)
+	if len(list.Workspaces) != 1 || !list.Workspaces[0].ReadOnly {
+		t.Fatalf("list: %+v", list)
+	}
+}

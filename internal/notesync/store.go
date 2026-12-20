@@ -104,8 +104,9 @@ const (
 // Errors for workspace scopes. ErrNoAccess covers "no such workspace" too,
 // so a caller can't probe which workspaces exist.
 var (
-	ErrNoAccess = errors.New("workspace not found")
-	ErrReadOnly = errors.New("view-only access")
+	ErrNoAccess  = errors.New("workspace not found")
+	ErrReadOnly  = errors.New("view-only access")
+	ErrPlanEnded = errors.New("workspace plan ended")
 )
 
 // Scope is whose notes a request reads or writes: one user's personal notes,
@@ -133,19 +134,26 @@ func Workspace(workspaceID, userID string) Scope {
 // scope). lock holds the membership row until the transaction ends, so a
 // member removed meanwhile can't finish a write.
 func (s Scope) role(ctx context.Context, tx pgx.Tx, lock bool) (string, error) {
-	if !s.workspace {
-		return "", nil
-	}
-	q := `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`
-	if lock {
-		q += ` FOR SHARE`
-	}
-	var role string
-	err := tx.QueryRow(ctx, q, s.id, s.userID).Scan(&role)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNoAccess
-	}
+	role, _, err := s.access(ctx, tx, lock)
 	return role, err
+}
+
+// access is role plus the workspace's plan. A workspace whose plan ended
+// ("free") is read-only for every member.
+func (s Scope) access(ctx context.Context, tx pgx.Tx, lock bool) (role, plan string, err error) {
+	if !s.workspace {
+		return "", "", nil
+	}
+	q := `SELECT m.role, w.plan FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.workspace_id = $1 AND m.user_id = $2`
+	if lock {
+		q += ` FOR SHARE OF m`
+	}
+	err = tx.QueryRow(ctx, q, s.id, s.userID).Scan(&role, &plan)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrNoAccess
+	}
+	return role, plan, err
 }
 
 // read runs fn in a read-only transaction after the membership check.
@@ -288,12 +296,15 @@ func (st *Store) Push(ctx context.Context, s Scope, changes []Change, now time.T
 	results := make([]Result, 0, len(changes))
 	err := pgx.BeginFunc(ctx, st.db, func(tx pgx.Tx) error {
 		results = results[:0]
-		role, err := s.role(ctx, tx, true)
+		role, plan, err := s.access(ctx, tx, true)
 		if err != nil {
 			return err
 		}
 		if s.workspace && role == RoleViewer {
 			return ErrReadOnly
+		}
+		if s.workspace && plan == "free" {
+			return ErrPlanEnded
 		}
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`, s.notes, s.id); err != nil {
 			return err

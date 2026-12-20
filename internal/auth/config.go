@@ -4,6 +4,7 @@ package auth
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 )
@@ -15,6 +16,22 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 	SMTP               SMTPMailer
+	// AdminContact is where the pricing page's "Chat with Admin" button
+	// goes (ADMIN_CONTACT_URL); "" hides the button.
+	AdminContact string
+}
+
+// ContactURL checks ADMIN_CONTACT_URL: an https:// or mailto: address.
+func ContactURL(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || !(u.Scheme == "https" && u.Host != "" || u.Scheme == "mailto" && u.Opaque != "") {
+		return "", fmt.Errorf("ADMIN_CONTACT_URL must be an https:// or mailto: address")
+	}
+	return v, nil
 }
 
 // FromEnv builds a Config. port is used for the default PublicURL.

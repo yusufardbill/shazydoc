@@ -113,9 +113,11 @@ func (h *Handler) fail(w http.ResponseWriter, what string, err error) {
 }
 
 // caller authenticates, rate limits and picks the scope: the caller's own
-// notes, or with ?workspace=<id> that workspace's notes. Personal sync needs
-// the caller's plan to include it; a workspace's notes need membership,
-// which the store checks in each transaction.
+// notes, or with ?workspace=<id> that workspace's notes. Pushing personal
+// notes needs the caller's plan to include sync; reading them doesn't, so
+// an account whose plan ended can still download and export its notes
+// (graceful downgrade). A workspace's notes need membership, which the
+// store checks in each transaction.
 func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool, rl *ratelimit.Limiter) (Scope, bool) {
 	id, ok := h.auth(w, r, mutation)
 	if !ok {
@@ -133,13 +135,16 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool, 
 		}
 		return Workspace(ws, id.UserID), true
 	}
+	if !mutation {
+		return Personal(id.UserID), true
+	}
 	allowed, err := h.entitle(r.Context(), id)
 	if err != nil {
 		h.fail(w, "sync entitlement", err)
 		return Scope{}, false
 	}
 	if !allowed {
-		jsonError(w, http.StatusForbidden, "Cloud sync isn't included in your plan.")
+		jsonError(w, http.StatusForbidden, "Cloud sync isn't included in your plan. Your synced notes stay readable here.")
 		return Scope{}, false
 	}
 	return Personal(id.UserID), true
@@ -154,6 +159,8 @@ func (h *Handler) storeError(w http.ResponseWriter, what string, err error) {
 		jsonError(w, http.StatusNotFound, "This workspace doesn't exist or you're no longer a member.")
 	case errors.Is(err, ErrReadOnly):
 		jsonError(w, http.StatusForbidden, "You have view-only access to this workspace.")
+	case errors.Is(err, ErrPlanEnded):
+		jsonError(w, http.StatusForbidden, "This workspace's plan has ended, so its notes are read-only. Reading and export still work.")
 	default:
 		h.fail(w, what, err)
 	}
@@ -185,13 +192,15 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "sync entitlement", err)
 		return
 	}
-	if !allowed {
-		writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
-		return
-	}
 	u, err := h.store.Usage(r.Context(), Personal(id.UserID))
 	if err != nil {
 		h.fail(w, "sync usage", err)
+		return
+	}
+	if !allowed {
+		// read_only: the plan ended but the account has synced notes, which
+		// it can still pull (graceful downgrade).
+		writeJSON(w, http.StatusOK, map[string]any{"enabled": false, "read_only": u.Notes > 0, "usage": u})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "usage": u, "limits": currentLimits})

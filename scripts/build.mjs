@@ -19,7 +19,7 @@ for (const [pkg, files] of Object.entries(fonts)) {
 }
 
 const opts = {
-  entryPoints: ['web/js/app.js', 'web/js/mermaid-frame.js'],
+  entryPoints: ['web/js/app.js', 'web/js/mermaid-frame.js', 'web/js/share.js'],
   bundle: true,
   format: 'esm',
   target: ['es2020'],
