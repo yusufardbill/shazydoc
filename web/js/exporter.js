@@ -7,6 +7,7 @@ import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { splitFrontmatter } from './parser.js';
 import { labelRoleBlocks, roleLabels } from './lens.js';
 import { buildBackup, slugify } from './notes.js';
+import { noteLinkId } from './links.js';
 
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
@@ -22,6 +23,20 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   }
   return defaultFence(tokens, idx, options, env, self);
 };
+
+// Links to other notes ([text](note:id)) only work inside the app, so
+// exports and share pages show their text without a link.
+md.core.ruler.push('note_links', (state) => {
+  for (const t of state.tokens) {
+    if (t.type !== 'inline' || !t.children) continue;
+    let drop = false;
+    t.children = t.children.filter((c) => {
+      if (c.type === 'link_open' && noteLinkId(c.attrGet('href') || '')) { drop = true; return false; }
+      if (c.type === 'link_close' && drop) { drop = false; return false; }
+      return true;
+    });
+  }
+});
 
 const ALLOWED_TAGS = ['p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 's', 'del', 'code', 'pre',
   'blockquote', 'ul', 'ol', 'li', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input'];

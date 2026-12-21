@@ -33,6 +33,7 @@ Type plain Markdown. Marks like \`#\`, \`**\` and \`*\` hide when the cursor mov
 - **Bold and italic:** \`**bold**\`, \`*italic*\`
 - **Tasks:** \`- [ ] todo\` and \`- [x] done\`; click the box to tick it
 - **Links:** \`[text](https://example.com)\`
+- **Links to other notes:** type \`[[\` and pick a note from the list; see the note links guide
 - **Code:** \`\`inline\`\` or a fenced block with three backticks
 - **Tables:** Markdown pipe tables show as a table
 - **Diagrams:** a \`\`\`mermaid block is drawn under its source
@@ -46,6 +47,17 @@ Select text to bring up a small toolbar for bold, italic, code, link, tag, headi
 - **Save now:** Ctrl/⌘ S (notes also save by themselves)
 - **Hide the sidebar:** Ctrl/⌘ \\
 - **Focus mode:** Ctrl/⌘ Shift Enter, Esc to leave
+`],
+  ['links', `# Guide: Links between notes
+
+Type \`[[\` in a note, then a few letters of another note's title, and pick it from the list with the arrow keys and Enter (or a click). It becomes a link that opens that note when you click it.
+
+- The link points at the note itself, so it keeps working when you rename the note.
+- Under a note, **Linked from** lists the notes that link to it.
+- Links stay inside a space: personal notes link to personal notes, and a workspace's notes to notes in the same workspace.
+- A link to a deleted note shows dashed and opens nothing.
+- In the Markdown it looks like \`[Release plan](note:…)\`. On the line you're editing, Ctrl/⌘ click opens it.
+- Exports and share links show the link's text without the link, since the other note isn't part of the page.
 `],
   ['tags', `# Guide: Tags and search
 

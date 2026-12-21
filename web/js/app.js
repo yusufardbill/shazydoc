@@ -16,6 +16,7 @@ import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './pla
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus } from './sync.js';
 import { mergeHistory } from './syncplan.js';
 import { openPackDialog, isPackOpen } from './packui.js';
+import { linkTargets, linkedFrom } from './links.js';
 
 setPurifier(DOMPurify);
 
@@ -215,6 +216,29 @@ function renderList() {
   }
 }
 
+// A click on a note link opens the note it points to, in the same space.
+function openLinkedNote(id) {
+  const n = current();
+  const t = state.notes.get(id);
+  if (!t || !isLive(t) || !n || (t.workspace_id || null) !== (n.workspace_id || null)) {
+    toast('That note was deleted or is in another space.');
+    return;
+  }
+  if (t.is_trashed && state.view !== 'trash') toast('That note is in Trash.');
+  openNote(id);
+}
+
+// "Linked from": the notes in this space that link to the open one.
+function renderBacklinks() {
+  const box = $('#backlinks');
+  const n = current();
+  const from = n && !n.builtin ? linkedFrom(n.id, live().filter(inSpace)) : [];
+  box.hidden = !from.length;
+  if (!from.length) { box.replaceChildren(); return; }
+  box.replaceChildren(el('p', { class: 'backlinks-label' }, 'Linked from'),
+    ...from.map((x) => el('button', { class: 'backlink', onclick: () => openNote(x.id) }, x.title || 'Untitled')));
+}
+
 function renderPane() {
   const n = current();
   $('#empty').hidden = !!n;
@@ -228,6 +252,7 @@ function renderPane() {
     $('[data-action="delete-current"]').hidden = !canDeleteForever(n);
   }
   updateMeta();
+  renderBacklinks();
 }
 
 function updateMeta() {
@@ -1027,7 +1052,16 @@ async function boot() {
   if (LS.get('sidebarHidden')) app.classList.add('sidebar-hidden');
   initSidebarResize();
 
-  editor = createEditor({ parent: $('#editor'), bubble: $('#bubble'), onChange: onEditorChange });
+  editor = createEditor({
+    parent: $('#editor'), bubble: $('#bubble'), picker: $('#link-picker'), onChange: onEditorChange,
+    links: {
+      // Links stay inside a space: personal notes link to personal notes,
+      // a workspace's notes to that workspace's notes.
+      resolve: (id) => { const t = state.notes.get(id); const n = current(); return t && isLive(t) && n && (t.workspace_id || null) === (n.workspace_id || null) ? t : null; },
+      targets: (q) => { const n = current(); return n ? linkTargets(q, live().filter((x) => (x.workspace_id || null) === (n.workspace_id || null)), n.id) : []; },
+      open: openLinkedNote,
+    },
+  });
   bindEvents();
 
   try {

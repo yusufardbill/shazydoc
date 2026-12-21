@@ -83,6 +83,7 @@
           <button class="text-btn" data-action="dismiss-intro">Close</button>
         </div>
         <div class="editor-host" id="editor"></div>
+        <nav class="backlinks" id="backlinks" aria-label="Linked from" hidden></nav>
         <div class="empty" id="empty" hidden>
           <p class="empty-title">No notes yet.</p>
           <button class="empty-cta" data-action="new-note">Start writing...</button>
@@ -100,6 +101,7 @@
     </main>
   </div>
 
+  <div class="picker" id="link-picker" role="listbox" aria-label="Link to a note" hidden></div>
   <div class="bubble" id="bubble" role="toolbar" aria-label="Text format" hidden>
     <button data-format="bold" aria-label="Bold" title="Bold (Ctrl/⌘ B)"><b>B</b></button>
     <button data-format="italic" aria-label="Italic" title="Italic (Ctrl/⌘ I)"><i class="it">I</i></button>

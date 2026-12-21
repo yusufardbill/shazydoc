@@ -1,6 +1,6 @@
 // CodeMirror 6 editor: live decoration (markers hidden off the cursor line),
 // tag pills, clickable task boxes, floating bubble toolbar. No fixed toolbar.
-import { EditorState, EditorSelection, StateField, StateEffect, Transaction } from '@codemirror/state';
+import { EditorState, EditorSelection, StateField, StateEffect, Transaction, Prec } from '@codemirror/state';
 import { EditorView, ViewPlugin, Decoration, WidgetType, keymap, placeholder, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { syntaxTree, LanguageSupport } from '@codemirror/language';
@@ -9,6 +9,7 @@ import { syntaxTree, LanguageSupport } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { splitFrontmatter, tagRangesInLine, parseTable } from './parser.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
+import { noteLinkId, noteLink } from './links.js';
 
 const HIDE = Decoration.replace({});
 const mark = (cls) => Decoration.mark({ class: cls });
@@ -45,6 +46,107 @@ function activeLines(state) {
   }
   return set;
 }
+
+// The callbacks the app gives createEditor, read by the decorations and the
+// [[ picker (one editor per page).
+let linkHooks = { resolve: () => null, targets: () => [], open: () => {} };
+
+function noteLinkMark(id, view, rendered) {
+  const ok = !!linkHooks.resolve(id);
+  return Decoration.mark({
+    class: `md-link md-notelink${ok ? '' : ' md-notelink-missing'}`,
+    attributes: { 'data-note': id, ...(rendered ? { 'data-open': '' } : {}), title: ok ? (rendered ? 'Open note' : 'Ctrl/⌘ click to open') : 'This note was deleted or is in another space' },
+  });
+}
+
+// ---------- [[ note picker ----------
+// Typing [[ opens a list of the notes in the same space; picking one
+// replaces "[[query" with a link. Arrow keys move, Enter or Tab picks, Escape
+// closes.
+const PICK_MAX = 8;
+
+function pickerQuery(state) {
+  const sel = state.selection.main;
+  if (!sel.empty) return null;
+  const line = state.doc.lineAt(sel.head);
+  const before = line.text.slice(0, sel.head - line.from);
+  const i = before.lastIndexOf('[[');
+  if (i < 0) return null;
+  const q = before.slice(i + 2);
+  if (q.length > 60 || /[\[\]\n]/.test(q)) return null;
+  return { from: line.from + i, to: sel.head, q };
+}
+
+function pickerPlugin(box) {
+  let open = null; // { from, to, items, index }
+  let viewRef = null;
+  const close = () => { open = null; box.hidden = true; box.replaceChildren(); };
+  const choose = (view, item) => {
+    const insert = noteLink(item.title, item.id);
+    view.dispatch({ changes: { from: open.from, to: open.to, insert }, selection: { anchor: open.from + insert.length }, userEvent: 'input.complete' });
+    close();
+    view.focus();
+  };
+  const draw = (view) => {
+    box.replaceChildren();
+    if (!open.items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'picker-empty';
+      empty.textContent = 'No matching notes';
+      box.append(empty);
+    }
+    open.items.forEach((item, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `picker-item${i === open.index ? ' active' : ''}`;
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', String(i === open.index));
+      b.textContent = item.title || 'Untitled';
+      b.addEventListener('mousedown', (e) => { e.preventDefault(); choose(view, item); });
+      box.append(b);
+    });
+    const c = view.coordsAtPos(open.to);
+    if (!c) return close();
+    box.hidden = false;
+    const w = box.offsetWidth;
+    const below = c.bottom + 6;
+    box.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, c.left))}px`;
+    box.style.top = `${below + box.offsetHeight > window.innerHeight - 8 ? Math.max(8, c.top - box.offsetHeight - 6) : below}px`;
+  };
+  const keys = keymap.of([
+    { key: 'ArrowDown', run: (v) => { if (!open) return false; if (open.items.length) open.index = (open.index + 1) % open.items.length; draw(v); return true; } },
+    { key: 'ArrowUp', run: (v) => { if (!open) return false; if (open.items.length) open.index = (open.index - 1 + open.items.length) % open.items.length; draw(v); return true; } },
+    { key: 'Enter', run: (v) => { if (!open || !open.items.length) return false; choose(v, open.items[open.index]); return true; } },
+    { key: 'Tab', run: (v) => { if (!open || !open.items.length) return false; choose(v, open.items[open.index]); return true; } },
+    { key: 'Escape', run: () => { if (!open) return false; close(); return true; } },
+  ]);
+  const listener = EditorView.updateListener.of((u) => {
+    viewRef = u.view;
+    if (!u.docChanged && !u.selectionSet && !u.focusChanged) return;
+    const q = u.view.hasFocus && u.view.state.facet(EditorView.editable) ? pickerQuery(u.view.state) : null;
+    if (!q) { if (open) close(); return; }
+    // Only open on typing; moving the cursor into old text keeps it shut.
+    if (!open && !u.transactions.some((t) => t.isUserEvent('input.type'))) return;
+    const items = linkHooks.targets(q.q).slice(0, PICK_MAX);
+    open = { ...q, items, index: open && open.q === q.q ? Math.min(open.index, Math.max(items.length - 1, 0)) : 0 };
+    requestAnimationFrame(() => { if (open && viewRef) draw(viewRef); });
+  });
+  box.addEventListener('mousedown', (e) => e.preventDefault());
+  return [Prec.highest(keys), listener];
+}
+
+// A click on a shown note link opens it; on the line being edited, where the
+// Markdown is visible, Ctrl/⌘ click does.
+const noteLinkClicks = EditorView.domEventHandlers({
+  mousedown(e) {
+    const el = e.target.closest?.('[data-note]');
+    if (!el || e.button !== 0) return false;
+    if (!el.hasAttribute('data-open') && !(e.ctrlKey || e.metaKey)) return false;
+    e.preventDefault();
+    linkHooks.open(el.dataset.note);
+    return true;
+  },
+});
 
 function buildDecorations(view) {
   const { state } = view;
@@ -100,12 +202,13 @@ function buildDecorations(view) {
             // have no reference definitions, and the exports render it as text.
             if (!url && !linkNode.getChild('LinkLabel')) return undefined;
             const marks = linkNode.getChildren('LinkMark');
+            const target = url ? noteLinkId(doc.sliceString(url.from, url.to)) : null;
             if (!act && marks.length >= 2) {
               decos.push([marks[0].from, marks[0].to, HIDE]);
-              decos.push([marks[0].to, marks[1].from, mark('md-link')]);
+              decos.push([marks[0].to, marks[1].from, target ? noteLinkMark(target, view, true) : mark('md-link')]);
               decos.push([marks[1].from, node.to, HIDE]);
             } else {
-              decos.push([node.from, node.to, mark('md-link')]);
+              decos.push([node.from, node.to, target ? noteLinkMark(target, view, false) : mark('md-link')]);
               if (url) decos.push([url.from, url.to, mark('md-url')]);
             }
             return false;
@@ -441,8 +544,9 @@ function bubblePlugin(bubble) {
 const nonceMeta = document.querySelector('meta[name="csp-nonce"]');
 const CSP_NONCE = nonceMeta && /^[A-Za-z0-9+/=]{16,}$/.test(nonceMeta.content) ? nonceMeta.content : '';
 
-export function createEditor({ parent, bubble, onChange }) {
+export function createEditor({ parent, bubble, picker, links, onChange }) {
   let suppress = false;
+  if (links) linkHooks = { ...linkHooks, ...links };
   let view;
   const extensions = () => [
     EditorView.cspNonce.of(CSP_NONCE),
@@ -467,6 +571,8 @@ export function createEditor({ parent, bubble, onChange }) {
     EditorView.contentAttributes.of({ 'aria-label': 'Note content', spellcheck: 'true', autocapitalize: 'sentences' }),
     EditorView.updateListener.of((u) => { if (u.docChanged && !suppress) onChange(u.state.doc.toString()); }),
     bubblePlugin(bubble),
+    noteLinkClicks,
+    ...(picker ? pickerPlugin(picker) : []),
   ];
   view = new EditorView({ parent, state: EditorState.create({ doc: '', extensions: extensions() }) });
 

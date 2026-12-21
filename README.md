@@ -84,6 +84,8 @@ Cloud sync needs no extra service: it uses the same database. The migration adds
 
 Built-in guide notes (`web/js/guide.js`) show under the `#guide` tag and in Ctrl/⌘ K search. They are read-only, live only in memory and are never saved, synced or included in backups. Update them when a feature changes.
 
+Links between notes: type `[[` to pick a note in the same space (personal or one workspace). The link is stored as `[Title](note:<id>)`, so renaming a note keeps it working; **Linked from** under a note lists notes that link to it. Exports and share pages show only the link text. Code: `web/js/links.js`.
+
 Version history (note menu → Version history) keeps an older version while you edit, at most one every 10 minutes per note and the newest 20 in this browser, plus versions that lost a sync conflict and ones replaced by an AI edit.
 
 Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (without SMTP the invite link is only in the logs, but the invited person also sees the invite in their Account drawer).
