@@ -54,6 +54,7 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --bg-sidebar: #121211;
   --bg-list: #191917;
   --bg-canvas: #1E1E1C;

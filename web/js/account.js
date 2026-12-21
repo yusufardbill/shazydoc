@@ -38,11 +38,15 @@ async function refresh() {
 }
 
 function renderButton() {
-  const btn = $('#account-btn');
-  btn.hidden = !config.accounts;
-  btn.classList.toggle('signed-in', !!me.user);
-  btn.classList.toggle('sync-problem', syncStatus().on && ['error', 'offline'].includes(syncStatus().state));
-  btn.title = me.user ? `Account: ${me.user.email}` : 'Account';
+  // One button top right of the editor on desktop, one in the list header on
+  // phones (the editor header is hidden there until a note is open).
+  const problem = syncStatus().on && ['error', 'offline'].includes(syncStatus().state);
+  for (const btn of document.querySelectorAll('.account-btn')) {
+    btn.hidden = !config.accounts;
+    btn.classList.toggle('signed-in', !!me.user);
+    btn.classList.toggle('sync-problem', problem);
+    btn.title = me.user ? `Account: ${me.user.email}` : 'Account';
+  }
 }
 
 export function isAccountOpen() { return !$('#account-drawer').hidden; }
@@ -93,13 +97,25 @@ function syncCard() {
   if (!s.available) return localCard();
   if (!s.on) {
     const n = localCount();
-    const turnOn = el('button', { class: 'btn primary wide', onclick: () => startSync(turnOn) }, 'Turn on sync');
+    // With notes in this browser, ask about the backup before anything
+    // downloads; the download then rides on that second click.
+    const turnOn = el('button', { class: 'btn primary wide', onclick: () => {
+      if (!n) { startSync(turnOn, false); return; }
+      const withBackup = el('button', { class: 'btn primary wide', onclick: () => startSync(withBackup, true) }, 'Download backup, then turn on');
+      const without = el('button', { class: 'btn wide', onclick: () => startSync(without, false) }, 'Turn on without a backup');
+      const ask = el('div', { class: 'acct-form' },
+        el('p', { class: 'acct-text' }, `Download a backup (.zip) of the ${plural(n, 'note')} in this browser first? It's a copy for safekeeping; sync works either way.`),
+        withBackup, without,
+        el('button', { class: 'text-btn', onclick: () => render() }, 'Cancel'));
+      turnOn.replaceWith(ask);
+      withBackup.focus();
+    } }, 'Turn on sync');
     const card = el('div', { class: 'acct-card acct-sync' },
       el('div', { class: 'acct-card-head' },
         el('span', { class: 'acct-card-title' }, el('span', { class: 'dot' }), 'Cloud sync'),
         el('span', { class: 'badge muted' }, 'Off')),
       el('p', { class: 'acct-text' }, n
-        ? `Keep your notes in sync across your devices. A backup of the ${plural(n, 'note')} in this browser downloads first, then they're copied to your account.`
+        ? `Keep your notes in sync across your devices. The ${plural(n, 'note')} in this browser ${n === 1 ? 'is' : 'are'} copied to your account.`
         : 'Keep your notes in sync across your devices. Notes already in your account will download here.'));
     if (s.linkedTo && s.linkedTo !== me.user.email) {
       card.append(el('p', { class: 'acct-text' }, 'This browser was synced with ', el('b', {}, s.linkedTo),
@@ -127,11 +143,11 @@ function syncCard() {
   return card;
 }
 
-async function startSync(btn) {
+async function startSync(btn, backup) {
   btn.disabled = true;
   // Download the backup right away, while the click still counts as the
   // user's action (browsers may block a later download).
-  const backedUp = localCount() > 0;
+  const backedUp = backup && localCount() > 0;
   if (backedUp) backupNow();
   try {
     await turnOnSync();

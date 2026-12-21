@@ -145,7 +145,7 @@ function manageView() {
   // Members
   box.append(el('p', { class: 'acct-label' }, 'Members'));
   box.append(el('ul', { class: 'devices' }, members.map((m) => {
-    const row = el('li', { class: 'device' },
+    const row = el('li', { class: 'device member' },
       el('div', { class: 'device-main' },
         el('span', { class: 'device-name' }, m.name || m.email),
         el('span', { class: 'device-meta' }, m.name ? m.email : `Joined ${fmtDate(m.since)}`)));
@@ -177,9 +177,9 @@ function manageView() {
         await ctx.api('PATCH', `${base}/members/${encodeURIComponent(m.user_id)}`, { lens: lens.value.trim().toLowerCase() });
         await reloadManage();
       }, lens.value.trim() ? `${m.email} now reads the ${lens.value.trim().toLowerCase()} lens.` : `${m.email} has no lens.`));
-      row.append(el('div', { class: 'acct-row' }, el('span', { class: 'device-meta' }, 'Lens'), lens));
+      row.append(el('label', { class: 'member-lens' }, el('span', { class: 'device-meta' }, 'Lens'), lens));
     } else if (m.lens) {
-      row.append(el('span', { class: 'badge muted' }, `Lens: ${m.lens}`));
+      row.append(el('div', { class: 'member-lens' }, el('span', { class: 'badge muted' }, `Lens: ${m.lens}`)));
     }
     return row;
   })));

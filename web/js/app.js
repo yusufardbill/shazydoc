@@ -905,6 +905,49 @@ function bindEvents() {
   $('#space-select').addEventListener('change', (e) => setSpace(e.target.value));
 }
 
+// ---------- sidebar width ----------
+// Desktop only: drag the sidebar's right edge (or use the arrow keys on it);
+// the width is kept per browser. Double-click puts it back to the default.
+const SIDEBAR_MIN = 180;
+const SIDEBAR_MAX = 420;
+
+function setSidebarWidth(px, save) {
+  if (px == null) { app.style.removeProperty('--w-sidebar'); if (save) LS.set('sidebarWidth', ''); return; }
+  const w = Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, px)));
+  app.style.setProperty('--w-sidebar', `${w}px`);
+  if (save) LS.set('sidebarWidth', String(w));
+}
+
+function initSidebarResize() {
+  const saved = Number(LS.get('sidebarWidth'));
+  if (saved) setSidebarWidth(saved, false);
+  const handle = $('#sidebar-resize');
+  const sidebar = $('.sidebar');
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    app.classList.add('resizing');
+    const left = sidebar.getBoundingClientRect().left;
+    const move = (ev) => setSidebarWidth(ev.clientX - left, false);
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      app.classList.remove('resizing');
+      setSidebarWidth(sidebar.getBoundingClientRect().width, true);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up, { once: true });
+    handle.addEventListener('pointercancel', up, { once: true });
+  });
+  handle.addEventListener('dblclick', () => setSidebarWidth(null, true));
+  handle.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setSidebarWidth(sidebar.getBoundingClientRect().width + step, true);
+  });
+}
+
 // ---------- boot ----------
 async function boot() {
   hydrateIcons();
@@ -912,6 +955,7 @@ async function boot() {
   for (const k of document.querySelectorAll('.kbd-mod-n')) k.textContent = IS_MAC ? '⌥⌘N' : 'Ctrl Alt N';
   if (document.documentElement.dataset.theme === 'dark') $('[data-action="toggle-theme"]').replaceChildren(icon('sun'));
   if (LS.get('sidebarHidden')) app.classList.add('sidebar-hidden');
+  initSidebarResize();
 
   editor = createEditor({ parent: $('#editor'), bubble: $('#bubble'), onChange: onEditorChange });
   bindEvents();

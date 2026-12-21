@@ -37,11 +37,11 @@
         <div class="foot-row">
           <button class="storage-status" data-action="open-data" title="Data & backup"><span class="dot" id="storage-dot"></span><span id="storage-label">Local-first • Sync Off</span></button>
           <div class="foot-actions">
-            <button class="icon-btn account-btn" id="account-btn" data-action="open-account" aria-label="Account" title="Account" aria-controls="account-drawer" hidden><i data-icon="user"></i></button>
             <button class="icon-btn" data-action="toggle-theme" aria-label="Toggle theme" title="Toggle theme"><i data-icon="moon"></i></button>
           </div>
         </div>
       </footer>
+      <div class="sidebar-resize" id="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize, double-click to reset" tabindex="0"></div>
     </aside>
 
     <section class="list" aria-label="Note list">
@@ -49,6 +49,7 @@
         <button class="icon-btn show-when-sidebar-hidden" data-action="toggle-sidebar" aria-label="Show sidebar"><i data-icon="sidebar"></i></button>
         <button class="search-pill" data-action="open-switcher"><i data-icon="search"></i><span>Search...</span><kbd class="kbd-mod">⌘K</kbd></button>
         <button class="icon-btn" data-action="new-note" aria-label="New note" title="New note (Ctrl/⌘ Alt N)"><i data-icon="plus"></i></button>
+        <button class="icon-btn account-btn mobile-only" data-action="open-account" aria-label="Account" title="Account" aria-controls="account-drawer" hidden><i data-icon="user"></i></button>
       </div>
       <div class="list-title" id="list-title"></div>
       <div class="notes" id="note-list" role="listbox" aria-label="Notes"></div>
@@ -67,6 +68,7 @@
           <span class="save-state" id="save-state"></span>
           <button class="text-btn" data-action="open-export" aria-haspopup="menu" aria-label="Export" title="Export"><i data-icon="download"></i><span class="desktop-only">Export</span></button>
           <button class="icon-btn" data-action="note-menu" aria-label="Note menu" aria-haspopup="menu"><i data-icon="more"></i></button>
+          <button class="icon-btn account-btn desktop-only" id="account-btn" data-action="open-account" aria-label="Account" title="Account" aria-controls="account-drawer" hidden><i data-icon="user"></i></button>
         </div>
       </header>
       <div class="trash-banner" id="trash-banner" hidden>
