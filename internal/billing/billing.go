@@ -3,7 +3,7 @@
 // yearly or custom dates), or from the env allowlists that decided access
 // before M5. There is no auto-debit: when a subscription ends the account is
 // Free again, and its notes stay readable and exportable (graceful
-// downgrade, docs/0006 §1D).
+// downgrade, docs/architecture/security-baseline.md §1D).
 package billing
 
 import (
@@ -20,7 +20,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/identity"
 )
 
-// Plans (docs/0001 §4).
+// Plans (docs/product/roadmap.md §4).
 const (
 	Free          = "free"
 	ProIndividual = "pro_individual"

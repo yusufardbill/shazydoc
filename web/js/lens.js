@@ -1,4 +1,4 @@
-// Role Lens (Phase 2, docs/0005 P2.1). Mirrors internal/core/lens.go; both
+// Role Lens (Phase 2, docs/planning/phase-2.md P2.1). Mirrors internal/core/lens.go; both
 // run against shared/test-vectors/lens.json. The frontmatter reader is a
 // small, safe subset of YAML: `key: value`, inline [a, b] lists and `- item`
 // block lists. No anchors, aliases, tags or nesting.

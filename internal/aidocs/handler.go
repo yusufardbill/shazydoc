@@ -355,7 +355,7 @@ func (h *Handler) handleFeed(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	if held := unapproved(found, c.approved); len(held) > 0 {
-		// Held until the token's owner reviews the findings (docs/0005 P2.3).
+		// Held until the token's owner reviews the findings (docs/planning/phase-2.md P2.3).
 		w.WriteHeader(http.StatusLocked)
 		_, _ = w.Write([]byte("This feed is on hold: the secret scanner found something that may be private. " +
 			"The token's owner can review it in Shazydoc under Account, AI access.\n"))

@@ -11,11 +11,11 @@ Shazydoc: local-first Markdown notes. Go (stdlib `net/http`; only dependency is 
 
 ## Rules
 - **English only, always.** Shazydoc is a global product: all UI text (buttons, labels, placeholders, toasts, errors, empty states, landing copy), export output, config keys, file and identifier names, code comments, tests, commit messages and docs are in English. Dates and numbers follow the browser locale. This holds for all future work. (Chatting with the owner can stay in Indonesian.)
-- The work plan is in `docs/0004_phase_1_task.md` (milestones M1–M6). Security: `docs/0006_security_base_line.md`.
+- The work plan is in `docs/planning/phase-1.md` (milestones M1–M6). Security: `docs/architecture/security-baseline.md`.
 - Keep the CSP: no inline scripts, CDNs, or `unsafe-*` on the main page. Styles injected at runtime use the nonce (`CSP_NONCE` in `editor.js`). Mermaid runs only inside the `/mermaid-frame.html` iframe.
 - Never use `innerHTML` for user text. Render Markdown through `exporter.js` (markdown-it `html:false` + DOMPurify).
 - Change tag rules in `shared/test-vectors/tags.json` first; the JS parser (`web/js/parser.js`) and Go parser (`internal/core/tags.go`) must pass the same vectors.
-- The 10-field note schema and the last-write-wins rule are in `docs/0002_stack_decision.md` §3. Losing versions go to the `history` store.
+- The 10-field note schema and the last-write-wins rule are in `docs/architecture/stack.md` §3. Losing versions go to the `history` store.
 - Cloud sync (M3): the server decides every conflict (`internal/notesync`). Browser-side decisions are pure functions in `web/js/syncplan.js` (tested); `web/js/sync.js` only moves data. Every sync query is scoped to the signed-in user. Versions of a note never go down on any device.
 - Workspaces (M4): every workspace query loads the caller's role from `workspace_members` in the same transaction (`internal/workspace`, `notesync.Scope`). Never trust a `workspace_id` or role from the client; non-members get 404. Sensitive changes call `audit.Log`; `audit_log` is append-only and never holds note content.
 - The personal MCP (`/mcp`) reaches only the token owner's live personal notes. A `read` token only reads; a `write` token may also create notes and replace a note's content (`create_doc`, `update_doc`), and every such edit saves the replaced version to note history. No AI path may delete, trash or pin a note, change settings or verify a note. Workspace MCP (`/mcp/feedback`, `/mcp/developer`) and the CLI may only create review-queue items (`propose_update`, `flag_mismatch`); in workspaces only a human accepting in the review queue writes. All MCP output wraps note text in nonce delimiters; tokens are stored as hashes and bound to workspace, user, lens and scope.

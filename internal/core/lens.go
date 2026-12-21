@@ -1,7 +1,7 @@
 package core
 
-// Role Lens (Phase 2, docs/0005 P2.1): the YAML frontmatter contract from
-// docs/0002 §3B and `<!-- role:NAME-only -->` blocks. The same rules live in
+// Role Lens (Phase 2, docs/planning/phase-2.md P2.1): the YAML frontmatter contract from
+// docs/architecture/stack.md §3B and `<!-- role:NAME-only -->` blocks. The same rules live in
 // web/js/lens.js; both run against shared/test-vectors/lens.json.
 //
 // The frontmatter reader is a deliberately small, safe subset of YAML:
@@ -479,7 +479,7 @@ func Body(text string) string {
 
 // StripForeignComments removes HTML comments outside fenced code, except
 // whole-line role block markers, so hidden instructions can't ride along
-// into an AI context (docs/0006 §2). A line left empty by the removal is
+// into an AI context (docs/architecture/security-baseline.md §2). A line left empty by the removal is
 // dropped. An unclosed `<!--` is left as text.
 func StripForeignComments(text string) string {
 	lines := strings.Split(text, "\n")

@@ -1,4 +1,4 @@
-// Line diff for the AI review queue (docs/0005 P2.4), with hidden Unicode
+// Line diff for the AI review queue (docs/planning/phase-2.md P2.4), with hidden Unicode
 // made visible so a reviewer can't be fooled by zero-width or bidi
 // characters in a proposal.
 import { isHiddenCodePoint } from './lens.js';

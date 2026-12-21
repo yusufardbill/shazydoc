@@ -5,7 +5,7 @@ Phase 1 stays big (local app + accounts + sync + RBAC + pricing), but it's split
 General rules for every milestone:
 - `npm test` and `go test ./...` are green, `npm audit` is clean.
 - The Docker image builds from `Dockerfile` and its healthcheck is healthy.
-- The security gates in `docs/0006_security_base_line.md` that apply to the milestone pass.
+- The security gates in `docs/architecture/security-baseline.md` that apply to the milestone pass.
 - All product text, buttons, config and naming are in English (the product is global).
 
 ---
@@ -26,7 +26,7 @@ Free, no account, all data in the browser. This is what goes to production first
 - [x] **Lazy-loaded Mermaid**: ```` ```mermaid ```` blocks render as diagrams in the editor, `.html` export and PDF. The Mermaid library (~5 MB) is **downloaded only when a note has a mermaid block**, self-hosted, `securityLevel: 'strict'`, rendered in a same-origin iframe with its own CSP, SVG sanitized with DOMPurify and shown as an `<img>` (scripts in the SVG can't run).
 
 **Storage & data**
-- [x] IndexedDB with the 10-field sync-ready schema (see `docs/0002_stack_decision.md` §3A) + a `history` store.
+- [x] IndexedDB with the 10-field sync-ready schema (see `docs/architecture/stack.md` §3A) + a `history` store.
 - [x] All Notes, Pinned, Trash, search, tag filter.
 - [x] `#nested/tag` parser (ignores `#heading`, code blocks/inline code, hex colors, URL fragments). JS and Go are tested with the same vectors in `shared/test-vectors/tags.json`.
 - [x] *Persistent storage* request, Export `.md`/`.html`/PDF (print), Import `.md`, Backup/Restore JSON & ZIP.
@@ -60,7 +60,7 @@ No sync yet. The goal is that users can sign in and manage their devices.
 
 - [x] `notes` and `note_history` tables in PostgreSQL (same columns as IndexedDB).
 - [x] Pull endpoint (changes since a server-assigned cursor, `seq`) and push endpoint (with `base_version`).
-- [x] Conflicts: **last-write-wins** (see `docs/0002_stack_decision.md` §3D). The losing version is saved to `note_history`, never silently dropped.
+- [x] Conflicts: **last-write-wins** (see `docs/architecture/stack.md` §3D). The losing version is saved to `note_history`, never silently dropped.
 - [x] Delete = tombstone (`deleted_at`) so deletions sync too.
 - [x] One-way migration from local IndexedDB to the cloud account on upgrade, with an automatic backup first.
 - [x] Size quotas per note and in total, rate limits on sync endpoints.
@@ -83,14 +83,14 @@ How it works (code in `internal/notesync` and `web/js/sync.js`, `web/js/syncplan
 
 **Personal MCP server (read-only, pulled forward from Phase 2)**
 
-Lets a user's own AI tools read their own cloud notes early. Strictly read-only: the Dual MCP, `propose_update` and the rest stay in Phase 2 (`docs/0005_phase_2_task.md`).
+Lets a user's own AI tools read their own cloud notes early. Strictly read-only: the Dual MCP, `propose_update` and the rest stay in Phase 2 (`docs/planning/phase-2.md`).
 
 > Update (Dec 2026, product decision for Pro Individual): a personal token can now be **read-only** or **read & write**, chosen when it is created; existing tokens stay read-only. A read & write token adds `create_doc` and `update_doc` for the owner's own live personal notes. Every edit saves the replaced version to `note_history` (reason `ai_edit`). No tool deletes, trashes or pins a note or changes settings. Migration `0006_mcp_write.sql`. Workspace MCP and the review queue are unchanged.
 
 - [x] Read-only tools only: `list_docs`, `get_doc`, `search` over the signed-in user's own cloud notes (never other users' or workspaces' notes, never tombstones). No tool writes, deletes or changes anything.
 - [x] Personal tokens: scoped to `(user_id, scope=read)`, stored as a **hash**, shown once at creation, with an expiry and instant **Rotate / Revoke** in the Account drawer. Revoking a device or signing out everywhere doesn't need to revoke tokens, but deleting the account does.
 - [x] Rate limited per token, with size limits on responses.
-- [x] Output wraps note content in clear delimiters that separate tool instructions from document content (indirect prompt injection, `docs/0006_security_base_line.md` §2).
+- [x] Output wraps note content in clear delimiters that separate tool instructions from document content (indirect prompt injection, `docs/architecture/security-baseline.md` §2).
 - [x] Only for plans with cloud sync (same server-side entitlement check as M3).
 
 How it works (code in `internal/workspace`, `internal/mcp`, `internal/audit`, `web/js/teamui.js`):
@@ -104,15 +104,15 @@ How it works (code in `internal/workspace`, `internal/mcp`, `internal/audit`, `w
 - Removing a member: access is checked live on every request, so a removed member's next sync gets 404 and the browser deletes that workspace's cached notes. Their personal account and devices stay signed in.
 - Who may create a workspace: since M5 the owner's plan (Pro Team or Enterprise), with `TEAM_ALLOWED_EMAILS` as the fallback; `plan` follows the owner's plan.
 - `audit_log` records invite, accept, remove, leave, role change, rename, workspace delete, permanent note delete, device revoke and MCP token create/rotate/revoke. A trigger blocks `UPDATE` and `DELETE` on it. Owners see the workspace's entries under Activity.
-- MCP: `POST /mcp`, Streamable HTTP without sessions or SSE, JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`). Tokens look like `shz_mcp_…`, only their SHA-256 is stored, up to 5 active per user, expiry 7/30/90/365 days, 60 requests a minute per token. Plans with a daily cap (Free: 100 `tools/call` a day) count in `mcp_daily_calls` per UTC day; the token list returns `calls_today` and `calls_reset_at`. `get_doc` cuts a note at 100 KB, `search` returns up to 20 results. Responses are `Cache-Control: no-store`. Personal notes only, never workspace notes, trash or tombstones. Connecting a client is in the README.
+- MCP: `POST /mcp`, Streamable HTTP without sessions or SSE, JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`). Tokens look like `shz_mcp_…`, only their SHA-256 is stored, up to 5 active per user, expiry 7/30/90/365 days, 60 requests a minute per token. Plans with a daily cap (Free: 100 `tools/call` a day) count in `mcp_daily_calls` per UTC day; the token list returns `calls_today` and `calls_reset_at`. `get_doc` cuts a note at 100 KB, `search` returns up to 20 results. Responses are `Cache-Control: no-store`. Personal notes only, never workspace notes, trash or tombstones. Connecting a client is in `docs/mcp.md`.
 
 ## M5 — Pricing & Payments
 
 > **Payment integration is on hold.** Don't build it yet. It will connect to an official payment gateway, chosen later. The earlier plan (dynamic QRIS from a static DANA QRIS confirmed by a notification listener) is dropped. Until then, an admin sets plans on the server (`shazydoc plan grant`).
 
-- [x] Pricing page/modal with the 4 tiers (see `docs/0001_roadmap.md` §4). Pro prices show "Price coming soon" until they are set in `PRICES` in `web/js/planui.js`.
+- [x] Pricing page/modal with the 4 tiers (see `docs/product/roadmap.md` §4). Pro prices show "Price coming soon" until they are set in `PRICES` in `web/js/planui.js`.
 - [x] Plan & entitlement plumbing: subscriptions per period drive `notesync.Entitlement`, workspace creation and `workspaces.plan` (the hooks exist since M3/M4).
-- [ ] *(On hold)* Checkout and payment confirmation through the chosen official payment gateway, following `docs/0006_security_base_line.md` §1D: verified gateway signature, amount checked against the server price, idempotent callbacks, activation from server state only.
+- [ ] *(On hold)* Checkout and payment confirmation through the chosen official payment gateway, following `docs/architecture/security-baseline.md` §1D: verified gateway signature, amount checked against the server price, idempotent callbacks, activation from server state only.
 - [ ] *(On hold)* The amount is matched against the plan price in the server database, never from the client. The same callback must not extend a subscription twice.
 - [x] Per-period subscriptions (monthly/yearly), no auto-debit. When it ends, reading & export keep working (*graceful downgrade*).
 - [x] Enterprise: a Chat with Admin button, no checkout.
@@ -129,8 +129,8 @@ How it works (code in `internal/billing`, `cmd/shazydoc/plan.go`, `web/js/planui
 ## M6 — Share Links & Public Release Gate
 
 - [x] *Public share link* `/p/<slug>` for Pro (sanitized render, no scripts, optional `noindex`, rate limited).
-- [x] Every point of the **Phase 1 Security Gate** in `docs/0006_security_base_line.md` passes (table below; payment callbacks wait for the gateway).
-- [x] Encrypted PostgreSQL backups + restore test (`scripts/backup.sh`, `scripts/restore.sh`, README "Backups").
+- [x] Every point of the **Phase 1 Security Gate** in `docs/architecture/security-baseline.md` passes (table below; payment callbacks wait for the gateway).
+- [x] Encrypted PostgreSQL backups + restore test (`scripts/backup.sh`, `scripts/restore.sh`, `docs/self-hosting.md` "Backups").
 
 How it works (code in `internal/share`, `internal/account`, `web/share.html`, `web/js/share.js`):
 
@@ -139,7 +139,7 @@ How it works (code in `internal/share`, `internal/account`, `web/share.html`, `w
 - `/p/<slug>` is a static page under the app's normal CSP (`script-src 'self'`). It fetches `/api/p/<slug>` without cookies and renders with markdown-it (`html: false`) plus DOMPurify, like exports. Mermaid stays as a code block. Trashed or deleted notes and owners whose plan ended get the same 404 as a wrong slug. 120 requests a minute per IP.
 - Account data: `GET /api/account/export` downloads everything the server holds for the account as JSON. `DELETE /api/account` (type your email to confirm) deletes the account and its notes, devices, tokens, share links and owned workspaces; it refuses while you own a workspace that has other members. Both are in the Account drawer with the "not end-to-end encrypted" note.
 
-Phase 1 Security Gate (`docs/0006_security_base_line.md` §1), checked Dec 2026:
+Phase 1 Security Gate (`docs/architecture/security-baseline.md` §1), checked Dec 2026:
 
 | Point | Status |
 | :--- | :--- |

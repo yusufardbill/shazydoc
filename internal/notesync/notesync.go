@@ -1,6 +1,6 @@
 // Package notesync is cloud sync for notes (M3): a pull endpoint that returns
 // changes after a cursor, and a push endpoint that applies the client's
-// changes with the last-write-wins rule from docs/0002 §3D. A version that
+// changes with the last-write-wins rule from docs/architecture/stack.md §3D. A version that
 // loses a conflict is saved to note_history, never silently dropped.
 package notesync
 

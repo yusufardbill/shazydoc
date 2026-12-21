@@ -1,6 +1,6 @@
 package core
 
-// Secret and PII scanner (docs/0005 P2.3, docs/0006 §2). Pattern and entropy
+// Secret and PII scanner (docs/planning/phase-2.md P2.3, docs/architecture/security-baseline.md §2). Pattern and entropy
 // rules for API keys, tokens, private keys, connection strings with a
 // password, internal or staging URLs, emails and card numbers. Text inside
 // `backend-only` role blocks is skipped: those blocks are where internal

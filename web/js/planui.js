@@ -9,7 +9,7 @@ let ctx = null; // { el, toast, api, rerender, config, email, signedOut, closeDr
 let plan = null; // /api/billing/plan, once loaded
 let shares = null; // { links, can_share, max_links }
 
-// Prices are placeholders until they're set (docs/0001_roadmap.md §4).
+// Prices are placeholders until they're set (docs/product/roadmap.md §4).
 // null shows "Price coming soon".
 export const PRICES = {
   free: 'Rp0 forever',

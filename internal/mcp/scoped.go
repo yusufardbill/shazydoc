@@ -13,7 +13,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/core"
 )
 
-// The workspace MCP endpoints (docs/0005 P2.5). The token decides the
+// The workspace MCP endpoints (docs/planning/phase-2.md P2.5). The token decides the
 // workspace, the lens and the scope: arguments never do. A "role" or "lens"
 // argument an AI sends is ignored, not obeyed.
 //

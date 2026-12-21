@@ -1,4 +1,4 @@
-// AI Context Pack compiler (docs/0005 P2.2), the same format as
+// AI Context Pack compiler (docs/planning/phase-2.md P2.2), the same format as
 // internal/aidocs/pack.go (shared/test-vectors/pack.json keeps them equal).
 // Pure functions: the modal lives in packui.js.
 import { parseMeta, visible, filterLens, body, stripForeignComments, stale } from './lens.js';

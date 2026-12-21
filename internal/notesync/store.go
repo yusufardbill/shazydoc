@@ -42,7 +42,7 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Note has the 10 fields of docs/0002 §3A.
+// Note has the 10 fields of docs/architecture/stack.md §3A.
 type Note struct {
 	ID          string  `json:"id"`
 	WorkspaceID *string `json:"workspace_id"`
@@ -126,7 +126,7 @@ var (
 	ErrStaleBase = errors.New("The note changed since this version was made. Read it again.")
 )
 
-// verifyLock is Human-Only Verify for non-owners (docs/0005 P2.4): only the
+// verifyLock is Human-Only Verify for non-owners (docs/planning/phase-2.md P2.4): only the
 // workspace owner may mark a note verified, turn ai_safe on, or change the
 // last_verified date of a verified note. AI proposals go through the same
 // check on accept, and are refused earlier too (aidocs).
@@ -203,7 +203,7 @@ func (s Scope) access(ctx context.Context, tx pgx.Tx, lock bool) (role, plan, le
 	return role, plan, lens, err
 }
 
-// viewerPolicy is what a viewer's browser may receive (docs/0005 P2.1,
+// viewerPolicy is what a viewer's browser may receive (docs/planning/phase-2.md P2.1,
 // zero-trust filtering): verified notes for their lens, with other roles'
 // blocks removed on the server.
 func viewerPolicy(lens string) core.Policy {
@@ -360,7 +360,7 @@ func validate(c *Change, s Scope, now time.Time) string {
 	return ""
 }
 
-// incomingWins is last-write-wins (docs/0002 §3D): newer updated_at, then
+// incomingWins is last-write-wins (docs/architecture/stack.md §3D): newer updated_at, then
 // higher version; on a full tie the existing copy is kept.
 func incomingWins(in, ex Note) bool {
 	if !in.UpdatedAt.Equal(ex.UpdatedAt.Time) {

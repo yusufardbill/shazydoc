@@ -18,7 +18,7 @@ export function uuid() {
 
 const iso = (d) => (d instanceof Date ? d : new Date(d)).toISOString();
 
-// The 10 schema fields from docs/0002 §3A. Tags are derived, never stored.
+// The 10 schema fields from docs/architecture/stack.md §3A. Tags are derived, never stored.
 export function makeNote(content = '', now = new Date(), id = uuid()) {
   const { title, snippet } = deriveMeta(content);
   return {

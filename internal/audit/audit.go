@@ -1,4 +1,4 @@
-// Package audit writes the append-only audit log (docs/0006 §1C): who made a
+// Package audit writes the append-only audit log (docs/architecture/security-baseline.md §1C): who made a
 // sensitive change, to what, and when. It never stores note content.
 package audit
 

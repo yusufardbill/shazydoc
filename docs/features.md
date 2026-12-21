@@ -1,0 +1,28 @@
+# Features
+
+How the main features work, with pointers to the code.
+
+## Guide notes
+
+Built-in guide notes (`web/js/guide.js`) show under the `#guide` tag and in Ctrl/⌘ K search. They are read-only, live only in memory and are never saved, synced or included in backups. Update them when a feature changes.
+
+## Links between notes
+
+Type `[[` to pick a note in the same space (personal or one workspace). The link is stored as `[Title](note:<id>)`, so renaming a note keeps it working; **Linked from** under a note lists notes that link to it. Exports and share pages show only the link text. Code: `web/js/links.js`.
+
+## Templates
+
+The template button next to **+** (or Ctrl/⌘ K, "Template") starts a note from one of 8 built-in templates (ADR, PRD, Gherkin feature, HLA, RFC, bug report, meeting notes, API contract), free on every plan. They live in `shared/templates/` (`index.json` plus one `.md` each); the web bundle and the Go MCP servers read the same files, and a note made from one starts with `template: <id>` frontmatter.
+
+## Images
+
+Paste a screenshot or drop a picture into a note. The browser resizes it (longest side 1600 px, WebP), keeps it in IndexedDB and writes `![alt](img:<sha256>)` in the note. With sync on, the app uploads the pictures the server doesn't have after it pushes notes (`/api/sync/images/...`, migration `0010_images.sql`, Postgres `bytea`, 2 MB per image), and another device downloads one when it shows it. A picture no live note uses is deleted from the server an hour after its upload. Share pages show a note's pictures; HTML and PDF exports embed them; the ZIP backup has them under `images/`, the JSON backup and `.md` export don't. Code: `web/js/images.js`, `internal/notesync/images.go`.
+
+## Version history
+
+Version history (note menu → Version history) keeps an older version while you edit, at most one every 10 minutes per note and the newest 20 in this browser, plus versions that lost a sync conflict and ones replaced by an AI edit.
+
+## Share links and account data
+
+Pro users can share a synced note from the note menu (**Share link…**). The link `https://shazydoc.cloud/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). A workspace link leaves out role-only blocks, stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
+

@@ -18,14 +18,14 @@
 
 ### Phase 1 — Core App, UI, Pricing, RBAC & Security Baseline (no AI collaboration)
 **Goal:** Build a calm, lightweight local-first Markdown note app, with account foundations, RBAC, a 4-tier pricing system, and a **Security Baseline** before release.
-Delivered in milestones M1–M6, each deployable on its own (details in `docs/0004_phase_1_task.md`). **M1 = local-first MVP**, which ships to production first.
+Delivered in milestones M1–M6, each deployable on its own (details in `docs/planning/phase-1.md`). **M1 = local-first MVP**, which ships to production first.
 * **UI & Editor:** Collapsible 3-column layout, light/dark mode, Focus Mode, *App-as-a-Landing-Page*, **CodeMirror 6** editor (*live decoration* + *floating bubble toolbar*), and a **Mermaid** renderer that loads only when needed.
 * **Base functionality:** Note CRUD, *Pinned*, *Trash*, automatic `#nested/tag` parser, Quick Switcher (`⌘K`), Export (`.md`, `.html`, PDF), Import `.md`, and Backup/Restore JSON/ZIP.
 * **Local-first storage:** IndexedDB with a sync-ready schema + periodic backup reminders. Sync conflicts use *last-write-wins*; the losing version goes to history.
 * **User & workspace RBAC:** Lightweight auth (Magic Link / Google OAuth), workspace member management, and roles (`Owner/Admin`, `Editor`, `Viewer`) for the **Pro Team** and **Enterprise** plans.
 * **Pricing & billing:** 4 plans (Free, Pro Individual Contributor, Pro Team up to 10 users, Enterprise), paid per period through an official payment gateway (integration on hold, gateway chosen later), no sneaky auto-debit.
 * **Personal MCP server (in M4):** A user's own AI tools can read their own cloud notes through `list_docs`, `get_doc` and `search`, with hashed, expiring personal tokens. Pulled forward from Phase 2 so the AI angle can be tried early; the Dual MCP and `propose_update` stay in Phase 2. Since Dec 2026 a personal token can also be read & write (`create_doc`, `update_doc`; the replaced version goes to note history, no deletes).
-* **Phase 1 security gate:** Must pass XSS sanitization, strict CSP, server-side RBAC filtering, anti-IDOR, payment webhook verification, *rate limiting*, and audit logging as per `docs/0006_security_base_line.md`.
+* **Phase 1 security gate:** Must pass XSS sanitization, strict CSP, server-side RBAC filtering, anti-IDOR, payment webhook verification, *rate limiting*, and audit logging as per `docs/architecture/security-baseline.md`.
 
 ### Phase 2 — AI Context Integration & Dual MCP
 **Goal:** Turn on a cross-role context intelligence layer on top of the Phase 1 foundation.

@@ -9,7 +9,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/core"
 )
 
-// PackOptions are the Compile AI Context Pack toggles (docs/0005 P2.2). The
+// PackOptions are the Compile AI Context Pack toggles (docs/planning/phase-2.md P2.2). The
 // same format is built in the browser by web/js/pack.js.
 type PackOptions struct {
 	Title     string

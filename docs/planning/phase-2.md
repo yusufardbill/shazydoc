@@ -39,7 +39,7 @@
 > Build note (P2.4): `base_version` is required on every AI write (stale proposals are refused or marked out of date on Accept). Human edits keep the Phase 1 rule, last-write-wins with the losing version in history, as decided for M3. Human-only verify is stricter than planned: AI can't write notes at all, and among humans only the workspace owner can verify, turn on `ai_safe` or change `last_verified`. An edit by anyone but the owner to a verified note (including an AI proposal an editor accepts) sets it back to `needs_review`, with the verified version kept in history, until the owner verifies it again.
 
 ### P2.5 — Dual MCP Server (Read & Feedback vs Two-Way Developer)
-> A **personal, read-only** MCP server (`list_docs`, `get_doc`, `search` over the user's own cloud notes) already ships early, in Phase 1 M4 (`docs/0004_phase_1_task.md`). P2.5 extends it to workspaces and roles: the role-filtered Read & Feedback MCP, the Developer Two-Way MCP with `propose_update`, `flag_mismatch`, and role-scoped tokens. Everything that writes to workspaces stays in Phase 2 and goes through the review queue. (A personal token can since be read & write for the owner's own notes; see the update note in `docs/0004_phase_1_task.md`.)
+> A **personal, read-only** MCP server (`list_docs`, `get_doc`, `search` over the user's own cloud notes) already ships early, in Phase 1 M4 (`docs/planning/phase-1.md`). P2.5 extends it to workspaces and roles: the role-filtered Read & Feedback MCP, the Developer Two-Way MCP with `propose_update`, `flag_mismatch`, and role-scoped tokens. Everything that writes to workspaces stays in Phase 2 and goes through the review queue. (A personal token can since be read & write for the owner's own notes; see the update note in `docs/planning/phase-1.md`.)
 
 * [x] Strictly separate two MCP endpoints/servers:
   * **Read & Feedback MCP** (Marketing / Observer): exposes only `list_docs`, `get_doc`, `search_context`, and `flag_mismatch`. Automatically locked to `verified_only + ai_safe`.
@@ -55,7 +55,7 @@
 * [x] **Anti Path Traversal:** Lock local CLI & MCP reads/writes to the allowed workspace directory only (reject `../` and *symlinks* outside the project folder).
 * [ ] Implement **GitHub One-Way Sync** (repo/OpenAPI → Markdown folder) using a least-privilege GitHub App (`Contents: Read-only`), `X-Hub-Signature-256` signature verification, and anti-SSRF protection.
 
-> Build note (P2.6): the CLI is the same binary (`shazydoc pull|propose|pack`, see README). MCP never touches the file system, so the path guard applies to the CLI only. GitHub One-Way Sync is deferred.
+> Build note (P2.6): the CLI is the same binary (`shazydoc pull|propose|pack`, see `docs/mcp.md`). MCP never touches the file system, so the path guard applies to the CLI only. GitHub One-Way Sync is deferred.
 
 ---
 
@@ -63,5 +63,5 @@
 * [x] One canonical `.md` file (`Contract API Checkout`) can be compiled into different context slices for **Rozak (Backend)**, **Kifli (Frontend)**, and **Andi (Marketing)** with no internal block leaks.
 * [x] **Andi** can copy an *AI Context Pack* or use the *Read & Feedback MCP* with a guarantee that only `verified` + `ai_safe` content gets in.
 * [x] **Rozak/Kifli**'s coding agents can send `propose_update` through MCP/CLI with `base_version`, but **fail** when they try to *self-verify*.
-* [ ] Every point of the **Phase 2 Security Gate** in `docs/0006_security_base_line.md` passes.
+* [ ] Every point of the **Phase 2 Security Gate** in `docs/architecture/security-baseline.md` passes.
   * Everything except the GitHub parts (webhook signatures, read-only GitHub App, anti-SSRF), which wait for the GitHub sync.

@@ -4,9 +4,9 @@
 //	shazydoc healthcheck   exit 0 when /healthz answers (for Docker HEALTHCHECK)
 //	shazydoc plan ...      grant, end or list an account's plan (needs DATABASE_URL)
 //
-// Accounts (M2), cloud sync (M3), workspaces and the read-only MCP server
+// Accounts (M2), cloud sync (M3), workspaces and the personal MCP server
 // (M4), plans and share links (M5, M6) turn on when DATABASE_URL is set; see
-// README for all env vars. Without it the server serves the local-first app
+// docs/self-hosting.md for all env vars. Without it the server serves the local-first app
 // only.
 package main
 

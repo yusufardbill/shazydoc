@@ -1,4 +1,4 @@
-// Package aidocs is the Phase 2 AI layer over workspace notes (docs/0005):
+// Package aidocs is the Phase 2 AI layer over workspace notes (docs/planning/phase-2.md):
 // scoped role tokens, lens-filtered documents, the AI Context Pack, the
 // review queue for propose_update and flag_mismatch, and the Read-Only Feed.
 //

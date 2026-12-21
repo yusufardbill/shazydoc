@@ -1,5 +1,5 @@
 # Local development database for accounts (M2). Not used in production;
-# on Dokploy create a PostgreSQL service instead (see README).
+# on Dokploy create a PostgreSQL service instead (see docs/self-hosting.md).
 services:
   postgres:
     image: postgres:17-alpine

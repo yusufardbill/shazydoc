@@ -57,7 +57,7 @@ const checkout = "---\nstatus: verified\nai_safe: true\nroles: [backend, fronten
 	"<!-- role:frontend-only -->\nShow the spinner for 2s.\n<!-- /role:frontend-only -->\n" +
 	"Marketing: one-click checkout.\n"
 
-// Phase 2 (docs/0005 P2.3-P2.5): scoped tokens, the two workspace MCP
+// Phase 2 (docs/planning/phase-2.md P2.3-P2.5): scoped tokens, the two workspace MCP
 // endpoints, the review queue and the Read-Only Feed.
 func TestWorkspaceAI(t *testing.T) {
 	e := setup(t)

@@ -4,7 +4,7 @@
 //
 // Roles are owner, editor and viewer. Every handler loads the caller's role
 // from the database in the transaction that does the work, and never trusts
-// a workspace id or role sent by the client (docs/0006 §1C). Plan limits
+// a workspace id or role sent by the client (docs/architecture/security-baseline.md §1C). Plan limits
 // are enforced here too: only Pro Team (max. 10 members) and Enterprise can
 // invite or change roles. Billing (M5) will set the plan; until then it is
 // set when the workspace is created.
@@ -27,7 +27,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
 
-// Plans (docs/0002 §3C).
+// Plans (docs/architecture/stack.md §3C).
 const (
 	PlanFree          = "free"
 	PlanProIndividual = "pro_individual"

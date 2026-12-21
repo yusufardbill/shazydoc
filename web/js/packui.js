@@ -1,4 +1,4 @@
-// Compile AI Context Pack modal (docs/0005 P2.2). Built in the browser from
+// Compile AI Context Pack modal (docs/planning/phase-2.md P2.2). Built in the browser from
 // the notes of the current space; the secret scanner (P2.3) holds Copy and
 // Download until the person confirms they reviewed what it found.
 // User strings only reach the DOM through text nodes.

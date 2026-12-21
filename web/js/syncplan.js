@@ -1,5 +1,5 @@
 // Cloud sync decisions (pure, no DOM or network), tested in syncplan.test.js.
-// The server decides conflicts with last-write-wins (docs/0002 §3D); the
+// The server decides conflicts with last-write-wins (docs/architecture/stack.md §3D); the
 // client only pushes its changes and adopts what the server returns.
 //
 // Each note has a sync record { id, base, synced }:
