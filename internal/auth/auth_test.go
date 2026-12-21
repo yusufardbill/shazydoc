@@ -66,12 +66,12 @@ func TestFromEnv(t *testing.T) {
 	if err != nil || c.PublicURL != "http://localhost:8080" || c.GoogleEnabled() {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
-	c, err = FromEnv(env(map[string]string{"PUBLIC_URL": "https://note.shaziadev.id/", "SMTP_HOST": "smtp.example.com", "SMTP_FROM": "Shazydoc <no-reply@example.com>", "SMTP_TLS": "tls"}), "8080")
-	if err != nil || c.PublicURL != "https://note.shaziadev.id" || c.SMTP.Port != "465" || c.origin() != "https://note.shaziadev.id" {
+	c, err = FromEnv(env(map[string]string{"PUBLIC_URL": "https://shazydoc.cloud/", "SMTP_HOST": "smtp.example.com", "SMTP_FROM": "Shazydoc <no-reply@example.com>", "SMTP_TLS": "tls"}), "8080")
+	if err != nil || c.PublicURL != "https://shazydoc.cloud" || c.SMTP.Port != "465" || c.origin() != "https://shazydoc.cloud" {
 		t.Fatalf("smtp: %+v %v", c, err)
 	}
 	bad := []map[string]string{
-		{"PUBLIC_URL": "note.shaziadev.id"},
+		{"PUBLIC_URL": "shazydoc.cloud"},
 		{"PUBLIC_URL": "https://x.com/app"},
 		{"GOOGLE_CLIENT_ID": "id"},
 		{"SMTP_HOST": "smtp.example.com"},

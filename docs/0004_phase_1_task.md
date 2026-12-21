@@ -10,7 +10,7 @@ General rules for every milestone:
 
 ---
 
-## M1 — Local-First MVP (first deploy to `note.shaziadev.id`)
+## M1 — Local-First MVP (first deploy to `shazydoc.cloud`)
 
 Free, no account, all data in the browser. This is what goes to production first.
 
@@ -41,7 +41,7 @@ Free, no account, all data in the browser. This is what goes to production first
 **Deploy**
 - [x] Multi-stage Dockerfile (Node build → Go build → distroless nonroot), `HEALTHCHECK`, port `8080`. JS and Go tests run inside the build.
 - [x] CI on GitHub Actions: install, test, build and audit from a clean checkout.
-- [ ] Deploy on Dokploy to `note.shaziadev.id` (HTTPS via Dokploy's Traefik).
+- [ ] Deploy on Dokploy to `shazydoc.cloud` (HTTPS via Dokploy's Traefik).
 
 ---
 

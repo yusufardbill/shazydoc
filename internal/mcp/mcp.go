@@ -57,7 +57,7 @@ type Config struct {
 	Quota func(ctx context.Context, id identity.Identity) (billing.Quota, error)
 	// ClientIP returns the caller's address (proxy aware).
 	ClientIP func(r *http.Request) string
-	// PublicURL is this server's origin, e.g. https://note.shaziadev.id.
+	// PublicURL is this server's origin, e.g. https://shazydoc.cloud.
 	PublicURL string
 	Log       *slog.Logger
 	// AI serves the workspace endpoints (/mcp/feedback, /mcp/developer)

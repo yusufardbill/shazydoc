@@ -55,6 +55,7 @@ export function closeAccount() { $('#account-drawer').hidden = true; }
 
 export function openAccount() {
   render();
+  $('#account-drawer .drawer-sub').textContent = location.host;
   $('#account-drawer').hidden = false;
   $('#account-drawer').querySelector('input, button.primary, .account-close')?.focus();
   refresh().then(async () => {

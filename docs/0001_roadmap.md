@@ -1,7 +1,7 @@
 # Shazydoc — Product Requirements & Roadmap
 
 **Document status:** Active (Phase 1 in progress)
-**Domain:** `note.shaziadev.id`
+**Domain:** `shazydoc.cloud`
 **Infrastructure:** Self-managed VPS via Dokploy (single Docker image)
 **Product model:** Open-core (free local-first + paid cloud workspace)
 

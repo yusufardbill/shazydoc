@@ -47,7 +47,7 @@ The JS and Go tag parsers are tested against the same file: `shared/test-vectors
 
 1. In Dokploy, create an Application with this repo as the source and build type **Dockerfile** (path `Dockerfile`).
 2. Container port `8080`. Optional env: `PORT`.
-3. Domain `note.shaziadev.id`, with HTTPS enabled (Let's Encrypt via Dokploy's Traefik).
+3. Domain `shazydoc.cloud`, with HTTPS enabled (Let's Encrypt via Dokploy's Traefik).
 4. Deploy. The image has a `HEALTHCHECK` (`/shazydoc healthcheck` → `GET /healthz`).
 
 The image build runs `npm test` and `go test` itself, so the build fails if tests are red.
@@ -66,14 +66,14 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | Variable | Required | Value |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Internal Connection URL from step 2. Setting it turns accounts on. |
-| `PUBLIC_URL` | yes | `https://note.shaziadev.id` (no trailing path). Used for links in emails, the OAuth redirect and the CSRF origin check. |
+| `PUBLIC_URL` | yes | `https://shazydoc.cloud` (no trailing path). Used for links in emails, the OAuth redirect and the CSRF origin check. |
 | `TRUST_PROXY` | yes behind Traefik | `true`, so rate limits use the client IP from `X-Forwarded-For`. Leave unset if the app is reachable without the proxy. |
 | `SMTP_HOST` | for real emails | Your SMTP server. Without it, sign-in links only appear in the logs (fine for testing, nobody else can sign in). |
 | `SMTP_PORT` | no | Default `587` (STARTTLS) or `465` when `SMTP_TLS=tls`. |
 | `SMTP_TLS` | no | `starttls` (default) or `tls` (implicit TLS). |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | usually | SMTP credentials. |
-| `SMTP_FROM` | with `SMTP_HOST` | Sender, e.g. `Shazydoc <no-reply@shaziadev.id>`. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Set both to show "Continue with Google". OAuth client type **Web application**, authorized redirect URI `https://note.shaziadev.id/auth/google/callback`. |
+| `SMTP_FROM` | with `SMTP_HOST` | Sender, e.g. `Shazydoc <no-reply@shazydoc.cloud>`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Set both to show "Continue with Google". OAuth client type **Web application**, authorized redirect URI `https://shazydoc.cloud/auth/google/callback`. |
 | `MIGRATE_DATABASE_URL` | recommended | URL of the database owner role, used only to run migrations at startup. Set it when `DATABASE_URL` uses the limited app role (see "Database roles"). |
 | `REQUIRE_PLAN` | **yes, once you start granting plans** | `true` makes the big sync quota, share links and team workspaces need a plan (granted with `shazydoc plan grant`) or a listed email; everyone else gets the Free quota. Without it, empty `SYNC_ALLOWED_EMAILS` / `TEAM_ALLOWED_EMAILS` still mean everyone gets Pro Team features. |
 | `ADMIN_CONTACT_URL` | no | `https://…` or `mailto:…` for the Enterprise "Chat with Admin" button and the "Report" link on shared pages. Unset disables the button and hides the link. |
@@ -111,7 +111,7 @@ The Free plan includes cloud sync for up to 50 notes or 1 MB on 1 device (3 devi
 
 ### Share links and account data
 
-Pro users can share a synced note from the note menu (**Share link…**). The link `https://note.shaziadev.id/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). A workspace link leaves out role-only blocks, stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
+Pro users can share a synced note from the note menu (**Share link…**). The link `https://shazydoc.cloud/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). A workspace link leaves out role-only blocks, stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
 
 ### Database roles (least privilege)
 
@@ -170,7 +170,7 @@ docker exec <postgres container> sh -c 'dropdb -U "$POSTGRES_USER" shazydoc_rest
 
 ## Connect your AI tools (MCP)
 
-Shazydoc has a personal MCP server at `https://note.shaziadev.id/mcp` for your own synced personal notes (not workspace notes, not trash). You pick the access when you create a token:
+Shazydoc has a personal MCP server at `https://shazydoc.cloud/mcp` for your own synced personal notes (not workspace notes, not trash). You pick the access when you create a token:
 
 - **Read-only:** `list_docs`, `get_doc` and `search`. It can't change anything. Tokens made before read & write existed stay read-only.
 - **Read & write:** the same, plus `create_doc` (a new note from Markdown) and `update_doc` (replace a note's whole content). The version an edit replaces is saved to the note's history (shown as "before AI edit"), so you can restore it from the note's menu. No tool deletes, trashes or pins a note or changes a setting. Notes over 100 KB can't be edited this way.
@@ -183,13 +183,13 @@ This works on every plan; Free includes 1 personal token and 100 tool calls a da
 2. Add the server to your client. Claude Code:
 
    ```sh
-   claude mcp add --transport http shazydoc https://note.shaziadev.id/mcp --header "Authorization: Bearer shz_mcp_..."
+   claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp --header "Authorization: Bearer shz_mcp_..."
    ```
 
    Other clients that support remote Streamable HTTP servers with custom headers usually take JSON like:
 
    ```json
-   { "mcpServers": { "shazydoc": { "url": "https://note.shaziadev.id/mcp", "headers": { "Authorization": "Bearer shz_mcp_..." } } } }
+   { "mcpServers": { "shazydoc": { "url": "https://shazydoc.cloud/mcp", "headers": { "Authorization": "Bearer shz_mcp_..." } } } }
    ```
 
 3. Custom connectors in claude.ai and the Claude apps sign in with OAuth, which Shazydoc doesn't offer yet, so use a client that accepts a header.
@@ -217,7 +217,7 @@ Migration `0005_phase2.sql` runs on the next deploy; there are no new server env
 A token is bound to the workspace, you, your lens and its scope; a `role` or `lens` argument from the AI is ignored. Changing your role or lens, or leaving the workspace, revokes your workspace tokens. Up to 10 active tokens per account. Proposals are limited to 20 an hour per token, reports to 30, and a workspace queue holds at most 200 open items.
 
 ```sh
-claude mcp add --transport http shazydoc-developer https://note.shaziadev.id/mcp/developer --header "Authorization: Bearer shz_mcp_..."
+claude mcp add --transport http shazydoc-developer https://shazydoc.cloud/mcp/developer --header "Authorization: Bearer shz_mcp_..."
 ```
 
 **Review queue.** Manage workspace → *AI review queue* shows each proposal as a diff (hidden Unicode such as zero-width and bidi characters is shown as `U+XXXX`) and each mismatch report. Accepting writes the new version as you; if the note changed since the AI read it, the proposal is marked out of date instead. The AI never writes a note directly and can't verify one.
@@ -227,7 +227,7 @@ claude mcp add --transport http shazydoc-developer https://note.shaziadev.id/mcp
 **CLI.** The same binary is the CLI:
 
 ```sh
-export SHAZYDOC_URL=https://note.shaziadev.id SHAZYDOC_TOKEN=shz_mcp_...   # a Developer token
+export SHAZYDOC_URL=https://shazydoc.cloud SHAZYDOC_TOKEN=shz_mcp_...   # a Developer token
 shazydoc pull --role backend          # writes ./shazydoc-docs/*.md; --role only checks the token's lens
 shazydoc propose shazydoc-docs/checkout-api-01abcdef.md --message "New /v2 path"
 shazydoc pack --out context.md        # verified + ai_safe only; --include-drafts, --no-header, --reviewed

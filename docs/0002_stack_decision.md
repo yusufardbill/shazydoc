@@ -6,7 +6,7 @@
 * **Render & export:** `markdown-it` (`html: false`) + DOMPurify, Mermaid loaded only when a note has a ```` ```mermaid ```` block, ZIP via `fflate`. All versions are pinned in `package-lock.json`; fonts are self-hosted.
 * **Local storage (Phase 1):** IndexedDB (with a *persistent storage* API request).
 * **Backend & CLI (single binary):** **Go** + **PostgreSQL** (for cloud sync, auth, RBAC, billing, and later MCP/CLI). The API uses stdlib `net/http` (Go 1.22+ patterns); the only Go dependency is `pgx` for PostgreSQL. Chi will be reconsidered only if the middleware gets messy.
-* **Deployment:** One Docker image (distroless, nonroot) on a VPS via **Dokploy**, domain `note.shaziadev.id`.
+* **Deployment:** One Docker image (distroless, nonroot) on a VPS via **Dokploy**, domain `shazydoc.cloud`.
 
 ## 2. Project Folder Structure
 Items marked *(M3+)* don't exist yet.

@@ -22,7 +22,7 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 </head>
 <body>
 <main class="auth-card">
-  <div class="brand"><span class="brand-name">note<span class="brand-dot">.</span></span></div>
+  <div class="brand"><span class="brand-name">shazydoc<span class="brand-dot">.</span></span></div>
   <h1>{{.Title}}</h1>
   <p>{{.Text}}</p>
   {{if .Token}}

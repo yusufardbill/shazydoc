@@ -11,7 +11,7 @@ import (
 
 // Config is read from the environment by FromEnv.
 type Config struct {
-	PublicURL          string // e.g. https://note.shaziadev.id (no trailing slash)
+	PublicURL          string // e.g. https://shazydoc.cloud (no trailing slash)
 	TrustProxy         bool   // read the client IP from X-Forwarded-For (behind Traefik)
 	GoogleClientID     string
 	GoogleClientSecret string

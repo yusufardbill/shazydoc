@@ -163,7 +163,7 @@ Let your own AI tools read and write your notes through the personal MCP server.
 3. Add the server to a client that supports remote MCP with a header, for example Claude Code:
 
 \`\`\`
-claude mcp add --transport http shazydoc https://note.shaziadev.id/mcp --header "Authorization: Bearer <your token>"
+claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp --header "Authorization: Bearer <your token>"
 \`\`\`
 
 - **Read-only** tools list, read and search your synced personal notes.
