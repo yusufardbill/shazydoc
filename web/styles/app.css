@@ -367,6 +367,10 @@ select.field:hover, .space-select:hover { border-color: var(--text-faint); }
 select.field:disabled { opacity: 0.6; cursor: default; }
 .space-select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 select option, select optgroup { background-color: var(--bg-canvas); color: var(--text-primary); }
+/* Set on the select itself so the native option menu (macOS draws it outside
+   the page) follows the app theme, not the OS appearance. */
+select, select option, select optgroup { color-scheme: light; }
+:root[data-theme='dark'] select, :root[data-theme='dark'] select option, :root[data-theme='dark'] select optgroup { color-scheme: dark; }
 .field.mono { font-family: var(--font-mono); font-size: 12px; flex: 1; min-width: 0; }
 .btn.small { padding: 4px 10px; font-size: 12px; flex: 0 0 auto; }
 .acct-form .acct-row .btn { width: auto; flex: 1; }

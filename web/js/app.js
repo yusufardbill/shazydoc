@@ -708,6 +708,7 @@ function toggleTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   LS.set('theme', dark ? 'dark' : 'light');
   document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#121211' : '#FAF9F6');
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
   const btn = $('[data-action="toggle-theme"]');
   btn.replaceChildren(icon(dark ? 'sun' : 'moon'));
   editor.refreshDiagrams();
