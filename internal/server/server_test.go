@@ -160,3 +160,39 @@ func TestAPIRoutesGoToAPIHandler(t *testing.T) {
 		}
 	}
 }
+
+// /privacy and /terms are public pages at clean URLs, with the contact line
+// filled in by SetContact (escaped), and they work without the API.
+func TestLegalPages(t *testing.T) {
+	page := []byte("<!doctype html><title>p</title><p>Contact: <!--contact--></p>")
+	h, err := New(fstest.MapFS{
+		"index.html":   {Data: []byte("<title>x</title>")},
+		"privacy.html": {Data: page},
+		"terms.html":   {Data: page},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/privacy", "/terms"} {
+		rec := get(h, "GET", p, nil)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "haven't been published yet") {
+			t.Fatalf("%s without contact: %d %q", p, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "script-src 'self'") {
+			t.Fatalf("%s: missing CSP", p)
+		}
+	}
+	h.SetContact("mailto:hello@example.com?subject=a&b=<x>")
+	body := get(h, "GET", "/privacy", nil).Body.String()
+	if !strings.Contains(body, `<a href="mailto:hello@example.com?subject=a&amp;b=&lt;x&gt;" rel="noopener noreferrer">hello@example.com</a>`) {
+		t.Fatalf("contact link: %q", body)
+	}
+	h.SetContact("https://example.com/help")
+	body = get(h, "GET", "/terms", nil).Body.String()
+	if !strings.Contains(body, `>example.com/help</a>`) || strings.Contains(body, "hello@example.com") {
+		t.Fatalf("second SetContact: %q", body)
+	}
+	if rec := get(h, "GET", "/privacy/x", nil); rec.Code != 404 {
+		t.Fatalf("/privacy/x: %d", rec.Code)
+	}
+}

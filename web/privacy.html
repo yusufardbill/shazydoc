@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy Policy · Shazydoc</title>
+  <meta name="description" content="What Shazydoc stores, where, and how to export or delete it.">
+  <meta name="theme-color" content="#FAF9F6">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/share.css">
+  <script src="/theme-init.js"></script>
+</head>
+<body>
+  <main class="share legal">
+    <p class="legal-brand"><a href="/">shazydoc<span class="brand-dot">.</span></a></p>
+    <article class="doc">
+      <h1>Privacy Policy</h1>
+      <p class="legal-date">Last updated: December 21, 2026</p>
+
+      <p>Shazydoc is a Markdown notes app. This page explains what it stores about you, where, and what you can do about it. It covers the hosted service at shazydoc.cloud. If someone else runs a copy of Shazydoc, they are responsible for their own copy.</p>
+
+      <h2>Without an account</h2>
+      <p>You can use Shazydoc without signing in. Your notes, pictures and settings stay in your browser (IndexedDB and local storage) and are not sent to our server. Clearing your browser data deletes them, so make backups from the Local-first menu.</p>
+
+      <h2>What we store when you sign in</h2>
+      <ul>
+        <li><strong>Account:</strong> your email address. If you sign in with Google, also your name and your Google account ID.</li>
+        <li><strong>Devices and sessions:</strong> a device name made from your browser and operating system (for example "Chrome on macOS"), when it was last active, and a sign-in cookie. Sign-in tokens are stored only as hashes.</li>
+        <li><strong>Synced notes:</strong> if you turn on sync, your notes, their version history and the pictures in them are stored on our server. Notes in team workspaces are stored the same way and are visible to the workspace's members, according to their roles.</li>
+        <li><strong>Share links:</strong> a note you share is shown to anyone with its link until you stop sharing it.</li>
+        <li><strong>AI access:</strong> AI access tokens (stored as hashes), a daily count of AI tool calls, and proposals and reports that AI tools send to a workspace review queue.</li>
+        <li><strong>Plans:</strong> the plan on your account and its dates.</li>
+        <li><strong>Workspace audit log:</strong> a record of changes such as invites, role changes and share links, with the email addresses involved. It never holds note content.</li>
+      </ul>
+      <p>Your IP address is used to limit how many requests one address can make. It is kept in memory and not stored in our database.</p>
+
+      <h2>What we don't do</h2>
+      <ul>
+        <li>We don't sell your data or show ads.</li>
+        <li>We don't use analytics or tracking scripts, and the app loads nothing from other sites.</li>
+        <li>We don't read your notes, except when you ask us for help with a problem or the law requires it.</li>
+      </ul>
+      <p>Synced notes are not end-to-end encrypted. They are encrypted in transit (HTTPS), and the people who run the server can technically access them.</p>
+
+      <h2>Google sign-in</h2>
+      <p>If you choose "Continue with Google", we ask Google only for your email address, name and account ID (the <code>openid email profile</code> scopes), and use them only to sign you in and show who you are. We don't access your Gmail, Drive, contacts or any other Google data. Shazydoc's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+      <h2>Services we use</h2>
+      <ul>
+        <li><strong>Email:</strong> sign-in links and workspace invites are sent through an email provider, which sees the address and the message.</li>
+        <li><strong>Google:</strong> only if you use Google sign-in.</li>
+        <li><strong>Your AI tools:</strong> when you connect an AI tool with an access token, the notes it reads go to that tool and its provider, under their terms.</li>
+      </ul>
+
+      <h2>Export and deletion</h2>
+      <p>In the Account drawer, <strong>Export account data</strong> downloads everything the server stores for your account, and <strong>Delete account</strong> removes it for good: your synced notes and history, devices, sessions, share links, AI tokens and the workspaces you own alone. If you own a workspace that other people use, hand it over or remove them first. Workspace audit logs keep their records after an account is deleted.</p>
+      <p>When you delete a note forever, its text and history are removed from the server; a small record with the note's ID stays so your other devices remove their copy too. A picture that no note uses any more is deleted about an hour after it was uploaded.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, we'll update this page and the date at the top.</p>
+
+      <h2>Contact</h2>
+      <p>Questions about your data: <!--contact--></p>
+    </article>
+    <footer class="share-foot">
+      <a href="/">Shazydoc</a><span class="sep">·</span><a href="/privacy">Privacy</a><span class="sep">·</span><a href="/terms">Terms</a>
+    </footer>
+  </main>
+</body>
+</html>

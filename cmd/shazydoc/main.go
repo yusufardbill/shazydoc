@@ -105,6 +105,16 @@ func main() {
 		log.Error("load assets", "err", err)
 		os.Exit(1)
 	}
+	// The Privacy and Terms pages name LEGAL_CONTACT_URL, or the admin contact.
+	legal, err := auth.ContactURL(os.Getenv("LEGAL_CONTACT_URL"))
+	if err != nil {
+		log.Error("config", "err", "LEGAL_CONTACT_URL must be an https:// or mailto: address")
+		os.Exit(1)
+	}
+	if legal == "" {
+		legal = contact
+	}
+	h.SetContact(legal)
 	srv := &http.Server{
 		Addr:              ":" + port(),
 		Handler:           h,

@@ -24,3 +24,10 @@ body { font: 400 15px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; }
 /* Role Lens block labels (Phase 2) */
 .doc .role-tag { font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sage); border-top: 1px dashed var(--border-hairline); padding-top: 4px; margin: 12px 0 4px; }
 .doc .role-tag-end { padding: 0; margin: 4px 0 12px; }
+
+/* Privacy and Terms pages */
+.legal-brand { margin: 0 0 32px; font: 600 17px var(--font-ui); letter-spacing: -0.3px; }
+.legal-brand a { color: var(--text-primary); text-decoration: none; }
+.legal-brand .brand-dot { color: var(--on-accent-soft); }
+.legal-date { color: var(--text-muted); font: 400 13px var(--font-ui); }
+.legal .doc h2 { font-size: 1.25em; margin-top: 2em; }

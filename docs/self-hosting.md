@@ -36,6 +36,7 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `MIGRATE_DATABASE_URL` | recommended | URL of the database owner role, used only to run migrations at startup. Set it when `DATABASE_URL` uses the limited app role (see "Database roles"). |
 | `REQUIRE_PLAN` | **yes, once you start granting plans** | `true` makes the big sync quota, share links and team workspaces need a plan (granted with `shazydoc plan grant`) or a listed email; everyone else gets the Free quota. Without it, empty `SYNC_ALLOWED_EMAILS` / `TEAM_ALLOWED_EMAILS` still mean everyone gets Pro Team features. |
 | `ADMIN_CONTACT_URL` | no | `https://…` or `mailto:…` for the Enterprise "Chat with Admin" button and the "Report" link on shared pages. Unset disables the button and hides the link. |
+| `LEGAL_CONTACT_URL` | before Google verification | `mailto:…` or `https://…` shown as the contact on `/privacy` and `/terms`. Falls back to `ADMIN_CONTACT_URL`; with neither, the pages say no contact is published yet. |
 | `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Individual (sync and share links) without a subscription. Unset means every signed-in account, unless `REQUIRE_PLAN=true`. |
 | `TEAM_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Team (team workspaces, 10 members) without a subscription. Unset means everyone, unless `REQUIRE_PLAN=true`. Invited members only need an account. |
 

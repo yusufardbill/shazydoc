@@ -218,6 +218,9 @@ function signedOutView() {
     section.append(el('div', { class: 'acct-or' }, 'or'),
       el('a', { class: 'btn wide', href: '/auth/google/start' }, 'Continue with Google'));
   }
+  section.append(el('p', { class: 'acct-text acct-legal' }, 'By signing in, you agree to the ',
+    el('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' and ',
+    el('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy Policy'), '.'));
   return [localCard(), section];
 }
 

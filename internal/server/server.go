@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"html"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -53,6 +54,7 @@ type asset struct {
 	gz    []byte // nil when compression doesn't help
 	etag  string
 	ctype string
+	raw   []byte // the file as embedded, before SetContact
 }
 
 func compress(b []byte, ctype string) []byte {
@@ -76,6 +78,38 @@ type Handler struct {
 	api    http.Handler
 }
 
+// legalPages are served at clean URLs (/privacy, /terms). Their
+// contactPlaceholder is replaced by SetContact.
+var legalPages = map[string]string{"/privacy": "/privacy.html", "/terms": "/terms.html"}
+
+var contactPlaceholder = []byte("<!--contact-->")
+
+// SetContact fills the contact line of the Privacy and Terms pages with a
+// link to contact (an https:// or mailto: address, already checked by the
+// caller). Empty says that no contact is published yet.
+func (h *Handler) SetContact(contact string) {
+	line := "contact details for this service haven't been published yet."
+	if contact != "" {
+		text := strings.TrimPrefix(strings.TrimPrefix(contact, "mailto:"), "https://")
+		if i := strings.IndexByte(text, '?'); i >= 0 {
+			text = text[:i]
+		}
+		line = `<a href="` + html.EscapeString(contact) + `" rel="noopener noreferrer">` + html.EscapeString(text) + `</a>`
+	}
+	for _, p := range legalPages {
+		a, ok := h.assets[p]
+		if !ok {
+			continue
+		}
+		h.assets[p] = newAsset(bytes.ReplaceAll(a.raw, contactPlaceholder, []byte(line)), a.ctype, a.raw)
+	}
+}
+
+func newAsset(b []byte, ct string, raw []byte) asset {
+	sum := sha256.Sum256(b)
+	return asset{body: b, gz: compress(b, ct), etag: `"` + hex.EncodeToString(sum[:8]) + `"`, ctype: ct, raw: raw}
+}
+
 // New loads every file in root into memory and hashes it for ETags.
 func New(root fs.FS, api http.Handler) (*Handler, error) {
 	h := &Handler{assets: map[string]asset{}, api: api}
@@ -87,15 +121,18 @@ func New(root fs.FS, api http.Handler) (*Handler, error) {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(b)
 		ct := mime.TypeByExtension(path.Ext(p))
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		h.assets["/"+p] = asset{body: b, gz: compress(b, ct), etag: `"` + hex.EncodeToString(sum[:8]) + `"`, ctype: ct}
+		h.assets["/"+p] = newAsset(b, ct, b)
 		return nil
 	})
-	return h, err
+	if err != nil {
+		return nil, err
+	}
+	h.SetContact("")
+	return h, nil
 }
 
 func setSecurityHeaders(w http.ResponseWriter) {
@@ -132,6 +169,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if p == "/" {
 		p = "/index.html"
+	} else if file, ok := legalPages[p]; ok {
+		p = file
 	}
 	a, ok := h.assets[p]
 	if !ok {
