@@ -33,6 +33,7 @@ const st = {
   workspaces: [], // { id, name, role, plan, read_only, members, member_limit, can_invite }
   invites: [], // pending invites for this account
   canCreate: false,
+  checked: false, // setSession has run, so `on` is the real answer, not a startup default
 };
 
 export const syncStatus = () => ({ ...st, on: isOn() });
@@ -74,6 +75,7 @@ export async function setSession(s) {
     st.available = false;
     st.readOnly = false;
     st.state = 'off';
+    st.checked = true;
     emit();
     return;
   }
@@ -86,6 +88,7 @@ export async function setSession(s) {
   await refreshSyncStatus();
   st.linkedTo = meta.account ?? null;
   st.state = isOn() ? 'idle' : 'off';
+  st.checked = true;
   emit();
   scheduleSync(0);
 }

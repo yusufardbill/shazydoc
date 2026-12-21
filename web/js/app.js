@@ -1017,7 +1017,7 @@ async function boot() {
   let wsKey = '';
   setTimeout(() => { if (!syncKnown) { syncKnown = true; renderStorage(); } }, 15000); // offline or no accounts
   onSyncStatus((s) => {
-    syncKnown = true;
+    if (s.checked) syncKnown = true;
     renderStorage();
     const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only]));
     if (key === wsKey) return;
