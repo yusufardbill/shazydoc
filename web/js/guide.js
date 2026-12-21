@@ -86,7 +86,7 @@ Anyone who uses this browser profile can open these notes.
 `],
   ['sync', `# Guide: Account and cloud sync
 
-An account is optional. Open the account button at the top right and sign in with an email link or Google. One account can be signed in on up to 3 devices.
+An account is optional. Open the account button at the top right and sign in with an email link or Google.
 
 **Turn on sync** copies this browser's notes to your account and keeps every device up to date. Before it uploads, it offers to download a backup first.
 
@@ -94,7 +94,7 @@ An account is optional. Open the account button at the top right and sign in wit
 - If the same note changed in two places, the newest edit wins and the other version goes to the note's history.
 - Cloud notes are not end-to-end encrypted.
 
-Some cloud features need a paid plan. See the plans from the account menu.
+**Plans.** The Free plan syncs up to 50 notes or 1 MB on 1 device. Pro Individual syncs up to 20,000 notes and 200 MB on up to 3 devices, with share links. If you're in a paid team workspace, you get 3 devices on any plan. Over a limit nothing is lost: synced notes stay readable, editable and deletable, you just can't add more until you upgrade or make room. Notes kept only in this browser have no limit. See the plans from the account menu.
 `],
   ['history', `# Guide: Version history
 
@@ -133,7 +133,7 @@ Create a workspace or invite people under **Shared workspaces** in the account m
 `],
   ['mcp', `# Guide: Connect your AI tools (MCP)
 
-Let your own AI tools read your notes through the personal MCP server.
+Let your own AI tools read and write your notes through the personal MCP server. It works on every plan: the Free plan includes 1 personal token and 100 tool calls a day.
 
 1. Turn on sync.
 2. Open the account menu, go to **AI access (MCP)**, and create a token. Pick **read-only** or **read & write**. The token is shown once.
@@ -145,6 +145,7 @@ claude mcp add --transport http shazydoc https://note.shaziadev.id/mcp --header 
 
 - **Read-only** tools list, read and search your synced personal notes.
 - **Read & write** can also create a note and replace a note's text. The old text goes to version history. No tool deletes, trashes or changes settings.
+- Notes an AI tool creates count toward your plan's sync limit.
 - Tokens expire, and you can rotate or revoke them in the same place.
 
 Workspaces have their own AI tokens; see the Role Lens guide.

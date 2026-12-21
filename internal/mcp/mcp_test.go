@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/aidocs"
+	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/db"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 )
@@ -102,8 +103,15 @@ func setup(t *testing.T) *env {
 	e.h = New(pool, Config{
 		AI:   aiStore,
 		Auth: auth,
-		CanSync: func(_ context.Context, id identity.Identity) (bool, error) {
-			return !strings.HasPrefix(id.Email, "free@"), nil
+		// "nosync@" accounts have no sync at all, "free@" the Free quota.
+		Quota: func(_ context.Context, id identity.Identity) (billing.Quota, error) {
+			switch {
+			case strings.HasPrefix(id.Email, "nosync@"):
+				return billing.Quota{}, nil
+			case strings.HasPrefix(id.Email, "free@"):
+				return billing.FreeQuota, nil
+			}
+			return billing.PaidQuota, nil
 		},
 		PublicURL: "https://note.example",
 		Log:       slog.New(slog.NewTextHandler(testLog(), nil)),
@@ -472,9 +480,9 @@ func TestTokenLifecycle(t *testing.T) {
 
 func TestEntitlementAndRateLimit(t *testing.T) {
 	e := setup(t)
-	free := e.user("free@example.com")
-	if code, _ := e.api(free, http.MethodPost, "/api/mcp/tokens", map[string]any{"name": "x", "days": 30}); code != http.StatusForbidden {
-		t.Fatalf("free plan create: %d", code)
+	nosync := e.user("nosync@example.com")
+	if code, _ := e.api(nosync, http.MethodPost, "/api/mcp/tokens", map[string]any{"name": "x", "days": 30}); code != http.StatusForbidden {
+		t.Fatalf("no-sync plan create: %d", code)
 	}
 	me := e.user("me@example.com")
 	_, tok := e.createToken(me, 30)
@@ -490,7 +498,7 @@ func TestEntitlementAndRateLimit(t *testing.T) {
 	// Losing the plan stops a token without revoking it.
 	you := e.user("you@example.com")
 	_, tok2 := e.createToken(you, 30)
-	if _, err := e.pool.Exec(context.Background(), `UPDATE users SET email = 'free@example.org' WHERE id = $1`, you); err != nil {
+	if _, err := e.pool.Exec(context.Background(), `UPDATE users SET email = 'nosync@example.org' WHERE id = $1`, you); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := e.rpc(tok2, `{"jsonrpc":"2.0","id":1,"method":"ping"}`); r.StatusCode != http.StatusForbidden {

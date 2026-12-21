@@ -85,8 +85,8 @@ func newNoteID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-func (h *Handler) push(ctx context.Context, userID string, c notesync.Change) (notesync.Result, error) {
-	res, err := h.notes.Push(ctx, notesync.Personal(userID), []notesync.Change{c}, h.now())
+func (h *Handler) push(ctx context.Context, o tokenOwner, c notesync.Change) (notesync.Result, error) {
+	res, err := h.notes.Push(ctx, notesync.Personal(o.User.UserID).WithQuota(o.quota), []notesync.Change{c}, h.now())
 	if err != nil {
 		return notesync.Result{}, err
 	}
@@ -109,7 +109,7 @@ func (h *Handler) createDoc(ctx context.Context, o tokenOwner, raw json.RawMessa
 	now := h.now().UTC()
 	title, snippet := core.DeriveMeta(a.Content)
 	id := newNoteID()
-	r, err := h.push(ctx, o.User.UserID, notesync.Change{Note: notesync.Note{
+	r, err := h.push(ctx, o, notesync.Change{Note: notesync.Note{
 		ID: id, Title: title, Snippet: snippet, ContentMD: a.Content,
 		UpdatedAt: notesync.Time{Time: now}, Version: 1,
 	}})
@@ -159,7 +159,7 @@ func (h *Handler) updateDoc(ctx context.Context, o tokenOwner, raw json.RawMessa
 	}
 	now := h.now().UTC()
 	title, snippet := core.DeriveMeta(a.Content)
-	r, err := h.push(ctx, o.User.UserID, notesync.Change{
+	r, err := h.push(ctx, o, notesync.Change{
 		Note: notesync.Note{ID: a.ID, Title: title, Snippet: snippet, ContentMD: a.Content, IsPinned: cur.pinned,
 			UpdatedAt: notesync.Time{Time: now}, Version: cur.version + 1},
 		BaseVersion: cur.version, RequireBase: true, HistoryReason: historyReasonAI,

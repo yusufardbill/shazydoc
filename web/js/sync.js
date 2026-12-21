@@ -19,6 +19,7 @@ let timer = null;
 let running = false;
 let again = false;
 const rejected = new Map(); // id -> version the server refused
+const overLimit = new Set(); // ids refused only because of the plan's quota
 const listeners = new Set();
 
 const st = {
@@ -36,7 +37,7 @@ const st = {
   checked: false, // setSession has run, so `on` is the real answer, not a startup default
 };
 
-export const syncStatus = () => ({ ...st, on: isOn(), signedIn: !!session });
+export const syncStatus = () => ({ ...st, on: isOn(), signedIn: !!session, overLimit: overLimit.size });
 export const onSyncStatus = (fn) => listeners.add(fn);
 const emit = () => listeners.forEach((fn) => fn(syncStatus()));
 const isOn = () => !!session && (st.available || st.readOnly) && st.linkedTo === session.email;
@@ -127,6 +128,7 @@ export async function turnOnSync() {
   if (!session || !st.available) throw new Error('Cloud sync isn\'t available for this account.');
   await db.resetSync(session.email);
   rejected.clear();
+  overLimit.clear();
   st.linkedTo = session.email;
   st.state = 'idle';
   emit();
@@ -150,6 +152,9 @@ export function scheduleSync(delay = EDIT_DELAY) {
 
 export async function syncNow() {
   clearTimeout(timer);
+  // Try notes the quota refused again: there may be room now.
+  for (const id of overLimit) rejected.delete(id);
+  overLimit.clear();
   await runSync();
   await refreshSyncStatus();
 }
@@ -262,7 +267,7 @@ async function syncWorkspaces(wrecords, meta) {
 async function drop(wsIds) {
   if (!wsIds.length) return;
   const ids = await db.dropWorkspaces(wsIds);
-  for (const id of ids) rejected.delete(id);
+  for (const id of ids) { rejected.delete(id); overLimit.delete(id); }
   if (ids.length) { app.removed(ids); app.changed(); }
 }
 
@@ -324,9 +329,11 @@ async function push(scope) {
       const plan = planPushResult(c, current(r.id), scope.records.get(r.id), r);
       if (plan.error) {
         rejected.set(r.id, c.version);
+        if (r.limit) overLimit.add(r.id); else overLimit.delete(r.id);
         errors.push(plan.error);
       } else {
         rejected.delete(r.id);
+        overLimit.delete(r.id);
         plans.push(plan);
       }
     }

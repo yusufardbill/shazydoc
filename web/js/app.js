@@ -269,6 +269,7 @@ async function renderStorage() {
   else if (!sync.on) label = 'Local-first • Sync off';
   else if (!sync.available) label = 'Sync read-only';
   else if (sync.state === 'offline' || sync.state === 'error') { label = sync.state === 'offline' ? 'Sync offline' : 'Sync problem'; tone = 'accent'; }
+  else if (sync.overLimit && sync.state !== 'syncing') { label = 'Sync limit reached'; tone = 'accent'; }
   else { label = sync.state === 'syncing' ? 'Syncing…' : 'Synced'; tone = 'ok'; }
   $('#storage-dot').classList.toggle('ok', tone === 'ok');
   $('#storage-dot').classList.toggle('accent', tone === 'accent');

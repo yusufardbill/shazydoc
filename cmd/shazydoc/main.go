@@ -29,6 +29,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/auth"
 	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/db"
+	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/mcp"
 	"github.com/yusufardbill/shazydoc/internal/notesync"
 	"github.com/yusufardbill/shazydoc/internal/server"
@@ -135,6 +136,9 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 			if err = migrate(ctx, log, pool); err == nil {
 				plans := billing.New(pool, planFallback())
 				svc := auth.New(cfg, pool, nil, log)
+				svc.SetDeviceLimit(func(ctx context.Context, userID, email string) (int, error) {
+					return plans.DeviceLimit(ctx, identity.Identity{UserID: userID, Email: email})
+				})
 				id := identify(svc)
 				page, perr := web.FS.ReadFile("share.html")
 				if perr != nil {
@@ -144,13 +148,13 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 				ai, aiStore := aidocs.New(pool, aidocs.Config{Auth: id, ClientIP: svc.ClientIP, Log: log})
 				api.set(apiMux(svc, routes{
 					ai:    ai,
-					notes: notesync.New(pool, id, plans.CanSync, log),
+					notes: notesync.New(pool, id, plans.QuotaFor, log),
 					workspaces: workspace.New(pool, workspace.Config{
 						Auth: id, CanSync: plans.CanSync, TeamPlan: plans.TeamPlan,
 						Mail: svc.SendMail, PublicURL: cfg.PublicURL, Log: log,
 					}),
 					mcp: mcp.New(pool, mcp.Config{
-						Auth: id, CanSync: plans.CanSync, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
+						Auth: id, Quota: plans.QuotaFor, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
 						AI: aiStore,
 					}),
 					billing: plans.Handler(id, log),

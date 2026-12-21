@@ -38,7 +38,7 @@ func TestFallback(t *testing.T) {
 	if f := FeaturesOf(ProIndividual); !f.Sync || !f.Share || f.Team {
 		t.Fatalf("pro individual: %+v", f)
 	}
-	if f := FeaturesOf(Free); f.Sync || f.Share || f.Team {
+	if f := FeaturesOf(Free); !f.Sync || f.Share || f.Team {
 		t.Fatalf("free: %+v", f)
 	}
 }
@@ -77,6 +77,15 @@ func TestPlans(t *testing.T) {
 	if err != nil || e.Plan != Free || e.Source != "free" || e.LastEnded != nil {
 		t.Fatalf("new account: %+v %v", e, err)
 	}
+	if !e.Features.Sync || e.Quota != FreeQuota {
+		t.Fatalf("free gets sync with the free quota: %+v", e)
+	}
+	if n, err := p.DeviceLimit(ctx, alice); err != nil || n != 1 {
+		t.Fatalf("free device limit: %d %v", n, err)
+	}
+	if q, _ := p.QuotaFor(ctx, listed); q != PaidQuota {
+		t.Fatalf("paid quota: %+v", q)
+	}
 	e, _ = p.Effective(ctx, listed)
 	if e.Plan != ProIndividual || e.Source != "allowlist" {
 		t.Fatalf("allowlist: %+v", e)
@@ -104,6 +113,14 @@ func TestPlans(t *testing.T) {
 	var wsID string
 	if err := pool.QueryRow(ctx, `INSERT INTO workspaces (name, owner_id, plan) VALUES ('Team', $1, 'pro_team') RETURNING id::text`, alice.UserID).Scan(&wsID); err != nil {
 		t.Fatal(err)
+	}
+	// A Free member of a paid workspace gets the paid number of devices.
+	bob := identity.Identity{UserID: testdb.User(t, pool, "bob@x.io"), Email: "bob@x.io"}
+	if _, err := pool.Exec(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'viewer')`, wsID, bob.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := p.DeviceLimit(ctx, bob); n != PaidQuota.Devices {
+		t.Fatalf("team member devices: %d", n)
 	}
 
 	// Time passes beyond both periods: reconcile makes the workspace free.

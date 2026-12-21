@@ -429,6 +429,36 @@ func TestDeviceLimitAndRevoke(t *testing.T) {
 	}
 }
 
+// TestPlanDeviceLimit: the plan can allow fewer devices (Free: 1).
+func TestPlanDeviceLimit(t *testing.T) {
+	e := setup(t)
+	e.svc.SetDeviceLimit(func(_ context.Context, _, email string) (int, error) {
+		if strings.HasPrefix(email, "free@") {
+			return 1, nil
+		}
+		return MaxDevices, nil
+	})
+	mac, phone := e.browser(uaMac), e.browser(uaIPhone)
+	mac.signInDirect("free@example.com")
+	if m := mac.me(); m.Pending || m.MaxDevices != 1 {
+		t.Fatalf("first device: %+v", m)
+	}
+	phone.signInDirect("free@example.com")
+	if m := phone.me(); !m.Pending || m.MaxDevices != 1 {
+		t.Fatalf("second device should wait: %+v", m)
+	}
+	resp := phone.do(http.MethodPost, "/api/devices/activate", nil, nil)
+	if body := readBody(resp); resp.StatusCode != http.StatusConflict || !strings.Contains(body, "1 signed-in device") {
+		t.Fatalf("activate: %d %s", resp.StatusCode, body)
+	}
+	if resp := phone.do(http.MethodDelete, "/api/devices/"+mac.me().DeviceID, nil, nil); resp.StatusCode != 200 {
+		t.Fatalf("revoke: %d", resp.StatusCode)
+	}
+	if resp := phone.do(http.MethodPost, "/api/devices/activate", nil, nil); resp.StatusCode != 200 {
+		t.Fatalf("activate after revoke: %d", resp.StatusCode)
+	}
+}
+
 func TestGoogleSignIn(t *testing.T) {
 	e := setup(t)
 	var nonce, challenge string

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -36,6 +37,34 @@ type Service struct {
 	linkIP   *ratelimit.Limiter // magic link requests per IP
 	verifyIP *ratelimit.Limiter // link confirmations and Google callbacks per IP
 	now      func() time.Time
+
+	// deviceLimit is how many devices a user may sign in on (the plan's
+	// quota); nil means MaxDevices.
+	deviceLimit func(ctx context.Context, userID, email string) (int, error)
+}
+
+// SetDeviceLimit sets how many devices each user may sign in on, at most
+// MaxDevices. Set it before serving.
+func (s *Service) SetDeviceLimit(fn func(ctx context.Context, userID, email string) (int, error)) {
+	s.deviceLimit = fn
+}
+
+func (s *Service) maxDevices(ctx context.Context, userID, email string) (int, error) {
+	if s.deviceLimit == nil {
+		return MaxDevices, nil
+	}
+	n, err := s.deviceLimit(ctx, userID, email)
+	if err != nil {
+		return 0, err
+	}
+	return max(1, min(n, MaxDevices)), nil
+}
+
+func devicesText(n int) string {
+	if n == 1 {
+		return "Your plan includes 1 signed-in device. Sign out of the other one first."
+	}
+	return fmt.Sprintf("You're signed in on %d devices. Sign out of one first.", n)
 }
 
 // New builds the service. mailer may be nil: then SMTP is used when
@@ -263,7 +292,11 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request, u User) (pendin
 	}
 	tok := newToken()
 	now := s.now()
-	pending, err = s.store.CreateSession(r.Context(), u.ID, deviceName(r.UserAgent()), hashToken(tok), newToken(),
+	limit, err := s.maxDevices(r.Context(), u.ID, u.Email)
+	if err != nil {
+		return false, err
+	}
+	pending, err = s.store.CreateSession(r.Context(), u.ID, deviceName(r.UserAgent()), limit, hashToken(tok), newToken(),
 		now.Add(sessionTTL), now.Add(pendingTTL))
 	if err != nil {
 		return false, err
@@ -505,12 +538,18 @@ func (s *Service) handleMe(w http.ResponseWriter, r *http.Request) {
 	if devices == nil {
 		devices = []Device{}
 	}
+	limit, err := s.maxDevices(r.Context(), sess.ID, sess.Email)
+	if err != nil {
+		s.log.Error("device limit", "err", err)
+		jsonError(w, http.StatusInternalServerError, "something went wrong")
+		return
+	}
 	writeJSON(w, http.StatusOK, meResponse{
 		User:       &meUser{Email: sess.Email, Name: sess.Name},
 		Pending:    sess.Pending(),
 		DeviceID:   sess.DeviceID,
 		CSRFToken:  sess.CSRF,
-		MaxDevices: MaxDevices,
+		MaxDevices: limit,
 		Devices:    devices,
 	})
 }
@@ -530,14 +569,20 @@ func (s *Service) handleActivate(w http.ResponseWriter, r *http.Request, sess Se
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
-	ok, err := s.store.ActivatePending(r.Context(), hash, sess.ID, deviceName(r.UserAgent()), s.now().Add(sessionTTL))
+	limit, err := s.maxDevices(r.Context(), sess.ID, sess.Email)
+	if err != nil {
+		s.log.Error("device limit", "err", err)
+		jsonError(w, http.StatusInternalServerError, "something went wrong")
+		return
+	}
+	ok, err := s.store.ActivatePending(r.Context(), hash, sess.ID, deviceName(r.UserAgent()), limit, s.now().Add(sessionTTL))
 	if err != nil {
 		s.log.Error("activate session", "err", err)
 		jsonError(w, http.StatusInternalServerError, "something went wrong")
 		return
 	}
 	if !ok {
-		jsonError(w, http.StatusConflict, "You're signed in on 3 devices. Sign out of one first.")
+		jsonError(w, http.StatusConflict, devicesText(limit))
 		return
 	}
 	tok, _ := sessionToken(r)

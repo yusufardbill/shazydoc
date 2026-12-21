@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/aidocs"
+	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/notesync"
 	"github.com/yusufardbill/shazydoc/internal/ratelimit"
@@ -49,9 +51,10 @@ var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 type Config struct {
 	// Auth is the session check for the token management API.
 	Auth identity.Authenticator
-	// CanSync reports whether the account's plan includes cloud sync; MCP
-	// access has the same entitlement.
-	CanSync func(ctx context.Context, id identity.Identity) (bool, error)
+	// Quota is the account's plan quota (billing.Plans.QuotaFor). Personal
+	// MCP goes by it: a zero quota has no MCP, and MCPTokens and
+	// MCPCallsPerDay limit the Free plan. Nil means the paid quota.
+	Quota func(ctx context.Context, id identity.Identity) (billing.Quota, error)
 	// ClientIP returns the caller's address (proxy aware).
 	ClientIP func(r *http.Request) string
 	// PublicURL is this server's origin, e.g. https://note.shaziadev.id.
@@ -71,6 +74,7 @@ type Handler struct {
 	callRL   *ratelimit.Limiter // per token
 	ipRL     *ratelimit.Limiter // per address, before auth
 	manageRL *ratelimit.Limiter // token management, per user
+	dayRL    *ratelimit.Limiter // tool calls per user per day, for plans with a daily cap
 	now      func() time.Time
 }
 
@@ -82,6 +86,9 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 	if cfg.ClientIP == nil {
 		cfg.ClientIP = func(r *http.Request) string { return r.RemoteAddr }
 	}
+	if cfg.Quota == nil {
+		cfg.Quota = func(context.Context, identity.Identity) (billing.Quota, error) { return billing.PaidQuota, nil }
+	}
 	h := &Handler{
 		db:       pool,
 		notes:    notesync.NewStore(pool),
@@ -90,6 +97,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 		callRL:   ratelimit.New(callsPerMinute, time.Minute),
 		ipRL:     ratelimit.New(240, time.Minute),
 		manageRL: ratelimit.New(30, time.Minute),
+		dayRL:    ratelimit.New(billing.FreeQuota.MCPCallsPerDay, 24*time.Hour),
 		now:      time.Now,
 	}
 	h.mux.HandleFunc("POST /mcp", h.handleMCP)
@@ -244,20 +252,26 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusTooManyRequests, "This token is limited to 60 requests a minute.")
 		return
 	}
-	entitled, err := h.cfg.CanSync(r.Context(), owner.User)
+	q, err := h.cfg.Quota(r.Context(), owner.User)
 	if err != nil {
 		h.fail(w, "mcp entitlement", err)
 		return
 	}
-	if !entitled {
+	if q.Notes == 0 {
 		jsonError(w, http.StatusForbidden, "AI access (MCP) needs a plan with cloud sync.")
 		return
 	}
+	owner.quota = q
 	srv := personalServer
 	if owner.Write {
 		srv = personalWriteServer
 	}
 	h.serveRPC(w, r, srv, func(ctx context.Context, name string, args json.RawMessage) (toolResult, error) {
+		// The daily cap counts tool calls only, not initialize or tools/list.
+		if q.MCPCallsPerDay > 0 && !h.dayRL.Allow(owner.User.UserID) {
+			return toolError(fmt.Sprintf("Your plan includes %d AI tool calls a day, and today's are used up. "+
+				"They reset within 24 hours, or upgrade for more.", q.MCPCallsPerDay)), nil
+		}
 		switch name {
 		case "list_docs":
 			return h.listDocs(ctx, owner.User.UserID, args)

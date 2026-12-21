@@ -3,10 +3,15 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/yusufardbill/shazydoc/internal/billing"
+	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
 
 func (e *env) createWriteToken(user string) string {
@@ -151,11 +156,68 @@ func TestWriteToken(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(string(b), `"scope":"write"`) {
 		t.Fatalf("list: %d %s", code, b)
 	}
-	free := e.user("free@example.com")
-	if code, b := e.api(free, http.MethodPost, "/api/mcp/tokens", map[string]any{"name": "x", "days": 30, "scope": "write"}); code == http.StatusCreated {
-		t.Fatalf("free plan got a write token: %s", b)
+	nosync := e.user("nosync@example.com")
+	if code, b := e.api(nosync, http.MethodPost, "/api/mcp/tokens", map[string]any{"name": "x", "days": 30, "scope": "write"}); code == http.StatusCreated {
+		t.Fatalf("an account without sync got a write token: %s", b)
 	}
 	if code, _ := e.api(me, http.MethodPost, "/api/mcp/tokens", map[string]any{"name": "x", "days": 30, "scope": "write", "workspace_id": wsID}); code != http.StatusBadRequest {
 		t.Fatalf("write token tied to a workspace: %d", code)
+	}
+}
+
+// TestFreePlan: the Free plan gets one personal token (read-write is fine),
+// its notes count toward the 50-note quota, and 100 tool calls a day.
+func TestFreePlan(t *testing.T) {
+	e := setup(t)
+	e.h.callRL = ratelimit.New(1000, time.Minute) // test the daily cap, not the per-minute one
+	free := e.user("free@example.com")
+	tok := e.createWriteToken(free)
+	code, b := e.api(free, http.MethodPost, "/api/mcp/tokens", map[string]any{"name": "y", "days": 30})
+	if code != http.StatusConflict || !strings.Contains(string(b), "1 personal AI token") {
+		t.Fatalf("second free token: %d %s", code, b)
+	}
+	code, b = e.api(free, http.MethodGet, "/api/mcp/tokens", nil)
+	if code != http.StatusOK || !strings.Contains(string(b), `"calls_per_day":100`) || !strings.Contains(string(b), `"personal_tokens":1`) {
+		t.Fatalf("list: %d %s", code, b)
+	}
+
+	for i := 0; i < billing.FreeQuota.Notes-1; i++ {
+		e.note(free, fmt.Sprintf("note-%05d", i), "n", "x", nil, false, false)
+	}
+	calls := 0
+	r := e.call(tok, "create_doc", map[string]string{"content": "# Fiftieth"})
+	calls++
+	if r.Result == nil || r.Result.IsError {
+		t.Fatalf("50th note: %+v", r)
+	}
+	r = e.call(tok, "create_doc", map[string]string{"content": "# One too many"})
+	calls++
+	if r.Result == nil || !r.Result.IsError || !strings.Contains(r.text(), "up to 50 notes") {
+		t.Fatalf("51st note: %+v", r)
+	}
+	// Editing what's there still works.
+	r = e.call(tok, "update_doc", map[string]string{"id": "note-00000", "content": "edited"})
+	calls++
+	if r.Result == nil || r.Result.IsError {
+		t.Fatalf("edit over quota: %+v", r)
+	}
+
+	for ; calls < billing.FreeQuota.MCPCallsPerDay; calls++ {
+		if r := e.call(tok, "list_docs", map[string]any{}); r.Result == nil || r.Result.IsError {
+			t.Fatalf("call %d: %+v", calls+1, r)
+		}
+	}
+	if names := e.toolNames(tok); !strings.Contains(names, "list_docs") {
+		t.Fatalf("tools/list doesn't count toward the cap: %s", names)
+	}
+	r = e.call(tok, "list_docs", map[string]any{})
+	if r.Result == nil || !r.Result.IsError || !strings.Contains(r.text(), "100 AI tool calls a day") {
+		t.Fatalf("call over the daily cap: %+v", r)
+	}
+	// Paid accounts have no daily cap.
+	me := e.user("me@example.com")
+	paid := e.createWriteToken(me)
+	if r := e.call(paid, "list_docs", map[string]any{}); r.Result == nil || r.Result.IsError {
+		t.Fatalf("paid call: %+v", r)
 	}
 }

@@ -10,7 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// MaxDevices is the number of active devices (signed-in browsers) a user may have.
+// MaxDevices is the number of active devices (signed-in browsers) a user may
+// have, unless the Service's device limit (the plan) says fewer.
 const MaxDevices = 3
 
 // ErrGoogleConflict means the email already belongs to an account linked to
@@ -121,12 +122,12 @@ func (st *Store) UserForGoogle(ctx context.Context, sub, email, name string) (Us
 }
 
 // CreateSession starts a session for userID. If the user already has
-// MaxDevices active devices, the session is created without a device
+// maxDevices active devices, the session is created without a device
 // (pending) and expires at pendingExpires; it can only list and revoke
 // devices until a slot is free.
-func (st *Store) CreateSession(ctx context.Context, userID, deviceName string, hash []byte, csrf string, expires, pendingExpires time.Time) (pending bool, err error) {
+func (st *Store) CreateSession(ctx context.Context, userID, deviceName string, maxDevices int, hash []byte, csrf string, expires, pendingExpires time.Time) (pending bool, err error) {
 	err = pgx.BeginFunc(ctx, st.db, func(tx pgx.Tx) error {
-		deviceID, err := claimDevice(ctx, tx, userID, deviceName)
+		deviceID, err := claimDevice(ctx, tx, userID, deviceName, maxDevices)
 		if err != nil {
 			return err
 		}
@@ -143,7 +144,7 @@ func (st *Store) CreateSession(ctx context.Context, userID, deviceName string, h
 
 // claimDevice creates a device when the user has a free slot. The user row is
 // locked so concurrent sign-ins can't pass the limit.
-func claimDevice(ctx context.Context, tx pgx.Tx, userID, deviceName string) (*string, error) {
+func claimDevice(ctx context.Context, tx pgx.Tx, userID, deviceName string, maxDevices int) (*string, error) {
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID); err != nil {
 		return nil, err
 	}
@@ -151,7 +152,7 @@ func claimDevice(ctx context.Context, tx pgx.Tx, userID, deviceName string) (*st
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM devices d WHERE d.user_id = $1 AND `+liveDevice, userID).Scan(&n); err != nil {
 		return nil, err
 	}
-	if n >= MaxDevices {
+	if n >= maxDevices {
 		return nil, nil
 	}
 	var id string
@@ -160,10 +161,10 @@ func claimDevice(ctx context.Context, tx pgx.Tx, userID, deviceName string) (*st
 }
 
 // ActivatePending gives a pending session a device once a slot is free.
-func (st *Store) ActivatePending(ctx context.Context, hash []byte, userID, deviceName string, expires time.Time) (bool, error) {
+func (st *Store) ActivatePending(ctx context.Context, hash []byte, userID, deviceName string, maxDevices int, expires time.Time) (bool, error) {
 	activated := false
 	err := pgx.BeginFunc(ctx, st.db, func(tx pgx.Tx) error {
-		deviceID, err := claimDevice(ctx, tx, userID, deviceName)
+		deviceID, err := claimDevice(ctx, tx, userID, deviceName, maxDevices)
 		if err != nil || deviceID == nil {
 			return err
 		}

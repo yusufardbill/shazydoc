@@ -514,6 +514,11 @@ export function aiSection() {
   const box = el('div', { class: 'acct-section' },
     el('p', { class: 'acct-label' }, 'AI access (MCP)'),
     el('p', { class: 'acct-text muted' }, 'Let an AI app use your notes through MCP. A personal token is read-only, or read & write: it can then create notes and edit them, and the version it replaces stays in the note\'s history. It can\'t delete notes. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
+  if (mcp.enabled && mcp.limits?.calls_per_day) {
+    const n = mcp.limits.personal_tokens;
+    box.append(el('p', { class: 'acct-text muted' },
+      `Your plan includes ${n === 1 ? '1 personal token' : `${n} personal tokens`} and ${mcp.limits.calls_per_day} tool calls a day. Upgrade for more.`));
+  }
 
   if (secret) {
     const scope = secret.token.scope || 'read';

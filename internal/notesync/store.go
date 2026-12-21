@@ -3,6 +3,7 @@ package notesync
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/audit"
+	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/core"
 )
 
@@ -85,6 +87,7 @@ type Result struct {
 	Status   string `json:"status"`
 	Conflict bool   `json:"conflict,omitempty"`
 	Error    string `json:"error,omitempty"`
+	Limit    bool   `json:"limit,omitempty"` // rejected by a quota; it may sync once there's room
 	Note     *Note  `json:"note,omitempty"`
 }
 
@@ -151,6 +154,14 @@ type Scope struct {
 	id                  string // user_id or workspace_id
 	userID              string // the caller
 	workspace           bool
+	maxNotes            int   // the caller's plan quota; 0 is the store's ceiling
+	maxBytes            int64 // likewise
+}
+
+// WithQuota limits pushes in the scope to the plan quota q.
+func (s Scope) WithQuota(q billing.Quota) Scope {
+	s.maxNotes, s.maxBytes = q.Notes, q.Bytes
+	return s
 }
 
 // Personal is the user's own notes.
@@ -475,12 +486,27 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 	} else if oldLive && !newLive {
 		addNotes = -1
 	}
-	if addNotes > 0 && u.Notes+addNotes > st.maxNotes {
-		res.Status, res.Error = Rejected, "You've reached the limit of synced notes."
+	maxNotes, maxBytes := st.maxNotes, st.maxBytes
+	planNotes := s.maxNotes > 0 && s.maxNotes < maxNotes
+	planBytes := s.maxBytes > 0 && s.maxBytes < maxBytes
+	if planNotes {
+		maxNotes = s.maxNotes
+	}
+	if planBytes {
+		maxBytes = s.maxBytes
+	}
+	if addNotes > 0 && u.Notes+addNotes > maxNotes {
+		res.Status, res.Error, res.Limit = Rejected, "You've reached the limit of synced notes.", true
+		if planNotes {
+			res.Error = fmt.Sprintf("Your plan syncs up to %d notes. The ones already synced stay safe; upgrade to sync more.", maxNotes)
+		}
 		return res, nil
 	}
-	if addBytes > 0 && u.Bytes+addBytes > st.maxBytes {
-		res.Status, res.Error = Rejected, "Your cloud storage is full."
+	if addBytes > 0 && u.Bytes+addBytes > maxBytes {
+		res.Status, res.Error, res.Limit = Rejected, "Your cloud storage is full.", true
+		if planBytes {
+			res.Error = fmt.Sprintf("Your plan's %s of cloud storage is full. Synced notes stay safe; upgrade for more room.", sizeText(maxBytes))
+		}
 		return res, nil
 	}
 
@@ -557,6 +583,14 @@ func saveHistory(ctx context.Context, tx pgx.Tx, s Scope, n Note, reason string)
 // History returns the saved versions of one of the scope's notes, newest first.
 // Viewers get none: old versions could hold blocks or drafts their lens
 // doesn't show.
+// sizeText is n bytes for people, e.g. "1 MB".
+func sizeText(n int64) string {
+	if n >= 1<<20 && n%(1<<20) == 0 {
+		return fmt.Sprintf("%d MB", n>>20)
+	}
+	return fmt.Sprintf("%d KB", (n+1023)>>10)
+}
+
 func (st *Store) History(ctx context.Context, s Scope, noteID string) ([]HistoryEntry, error) {
 	items := []HistoryEntry{}
 	err := pgx.BeginTxFunc(ctx, st.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {

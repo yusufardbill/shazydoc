@@ -1,6 +1,6 @@
 # Shazydoc
 
-Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, up to 3 devices), cloud sync (M3), team workspaces with roles and a personal MCP server for your own AI tools (M4; read-only or read & write), and the Phase 2 AI layer (Role Lens, AI Context Pack, review queue, workspace MCP servers and a CLI) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
+Local-first Markdown notes. Notes live in the browser (IndexedDB) and the app works without an account. Accounts (M2: magic link or Google sign-in, 1 device on Free, up to 3 on paid plans), cloud sync (M3), team workspaces with roles and a personal MCP server for your own AI tools (M4; read-only or read & write), and the Phase 2 AI layer (Role Lens, AI Context Pack, review queue, workspace MCP servers and a CLI) are optional and need PostgreSQL. A single Go binary embeds the static frontend.
 
 Full plan: `docs/0001_roadmap.md`. Phase 1 milestones: `docs/0004_phase_1_task.md`.
 
@@ -75,7 +75,7 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `SMTP_FROM` | with `SMTP_HOST` | Sender, e.g. `Shazydoc <no-reply@shaziadev.id>`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Set both to show "Continue with Google". OAuth client type **Web application**, authorized redirect URI `https://note.shaziadev.id/auth/google/callback`. |
 | `MIGRATE_DATABASE_URL` | recommended | URL of the database owner role, used only to run migrations at startup. Set it when `DATABASE_URL` uses the limited app role (see "Database roles"). |
-| `REQUIRE_PLAN` | **yes, once you start granting plans** | `true` makes sync, share links and team workspaces need a plan (granted with `shazydoc plan grant`) or a listed email. Without it, empty `SYNC_ALLOWED_EMAILS` / `TEAM_ALLOWED_EMAILS` still mean everyone gets Pro Team features. |
+| `REQUIRE_PLAN` | **yes, once you start granting plans** | `true` makes the big sync quota, share links and team workspaces need a plan (granted with `shazydoc plan grant`) or a listed email; everyone else gets the Free quota. Without it, empty `SYNC_ALLOWED_EMAILS` / `TEAM_ALLOWED_EMAILS` still mean everyone gets Pro Team features. |
 | `ADMIN_CONTACT_URL` | no | `https://…` or `mailto:…` for the Enterprise "Chat with Admin" button and the "Report" link on shared pages. Unset disables the button and hides the link. |
 | `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Individual (sync and share links) without a subscription. Unset means every signed-in account, unless `REQUIRE_PLAN=true`. |
 | `TEAM_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Team (team workspaces, 10 members) without a subscription. Unset means everyone, unless `REQUIRE_PLAN=true`. Invited members only need an account. |
@@ -101,7 +101,9 @@ docker exec <container> /shazydoc plan list --email someone@example.com
 docker exec <container> /shazydoc plan end --email someone@example.com
 ```
 
-Plans: `pro_individual`, `pro_team`, `enterprise`. Periods: `monthly` (default), `yearly`, or `custom` with `--until YYYY-MM-DD`. The person must have signed in once. Granting the same plan again adds a period after the current one. When a plan ends, notes stay readable and exportable, but sync stops uploading and their workspaces become read-only. Set `REQUIRE_PLAN=true` once you rely on this. Pro prices on the pricing page show "Price coming soon" until you set them in `PRICES` in `web/js/planui.js`.
+Plans: `pro_individual`, `pro_team`, `enterprise`. Periods: `monthly` (default), `yearly`, or `custom` with `--until YYYY-MM-DD`. The person must have signed in once. Granting the same plan again adds a period after the current one. When a plan ends the account is on Free again: its synced notes stay readable, editable and exportable, but it can't add notes past the Free quota, and its workspaces become read-only.
+
+The Free plan includes cloud sync for up to 50 notes or 1 MB on 1 device (3 devices if the account is in a paid team workspace) and personal MCP with 1 token and 100 tool calls a day. Paid plans get 20,000 notes, 200 MB and 3 devices with no daily MCP cap. The numbers are `FreeQuota` and `PaidQuota` in `internal/billing/billing.go`. The daily MCP count is kept in memory, so it resets when the server restarts. Set `REQUIRE_PLAN=true` once you rely on this. Pro prices on the pricing page show "Price coming soon" until you set them in `PRICES` in `web/js/planui.js`.
 
 ### Share links and account data
 
@@ -170,6 +172,8 @@ Shazydoc has a personal MCP server at `https://note.shaziadev.id/mcp` for your o
 - **Read & write:** the same, plus `create_doc` (a new note from Markdown) and `update_doc` (replace a note's whole content). The version an edit replaces is saved to the note's history (shown as "before AI edit"), so you can restore it from the note's menu. No tool deletes, trashes or pins a note or changes a setting. Notes over 100 KB can't be edited this way.
 
 Migration `0006_mcp_write.sql` adds the new scope on the next deploy; there are no new environment variables.
+
+This works on every plan; Free includes 1 personal token and 100 tool calls a day (only `tools/call` counts), and notes an AI creates count toward the sync quota.
 
 1. Turn on sync, then open the Account drawer, **AI access**, pick *read-only* or *read & write*, and create a token. It is shown once; copy it then.
 2. Add the server to your client. Claude Code:

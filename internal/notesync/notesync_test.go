@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/db"
 )
 
@@ -55,14 +56,14 @@ func TestIncomingWins(t *testing.T) {
 
 func TestAllowEmails(t *testing.T) {
 	ctx := context.Background()
-	if ok, _ := AllowEmails(nil)(ctx, Identity{Email: "a@x.io"}); !ok {
+	if q, _ := AllowEmails(nil)(ctx, Identity{Email: "a@x.io"}); q.Notes == 0 {
 		t.Fatal("an empty list allows everyone")
 	}
 	only := AllowEmails([]string{" Me@Example.com ", ""})
-	if ok, _ := only(ctx, Identity{Email: "me@example.com"}); !ok {
+	if q, _ := only(ctx, Identity{Email: "me@example.com"}); q.Notes == 0 {
 		t.Fatal("listed email should be allowed")
 	}
-	if ok, _ := only(ctx, Identity{Email: "other@example.com"}); ok {
+	if q, _ := only(ctx, Identity{Email: "other@example.com"}); q.Notes != 0 {
 		t.Fatal("other emails should be refused")
 	}
 }
@@ -474,5 +475,51 @@ func TestPlanEndedReadOnly(t *testing.T) {
 	carol := e.user("carol@example.com")
 	if _, b := e.do(carol, http.MethodGet, "/api/sync/status", nil); !strings.Contains(string(b), `"read_only":false`) {
 		t.Fatalf("status for an account without notes: %s", b)
+	}
+}
+
+// TestPlanQuota: an account's plan quota (Free: 50 notes, 1 MB) limits what
+// it can add, while its synced notes stay readable, editable and deletable.
+func TestPlanQuota(t *testing.T) {
+	e := setup(t)
+	alice := e.user("alice@example.com")
+	e.h.entitle = func(context.Context, Identity) (billing.Quota, error) {
+		return billing.Quota{Notes: 2, Bytes: 2 << 10}, nil
+	}
+	t0 := e.now.Add(-time.Hour)
+	const b1, b2, b3 = "a1111111-1111-4111-8111-111111111111", "a2222222-2222-4222-8222-222222222222", "a3333333-3333-4333-8333-333333333333"
+	r := e.push(alice, change(b1, "one", t0, 1, 0), change(b2, "two", t0, 1, 0), change(b3, "three", t0, 1, 0))
+	if r[0].Status != Applied || r[1].Status != Applied || r[2].Status != Rejected || !r[2].Limit || !strings.Contains(r[2].Error, "up to 2 notes") {
+		t.Fatalf("note quota: %+v", r)
+	}
+	big := change(b1, strings.Repeat("x", 3<<10), t0, 2, 1)
+	big.Title = "big"
+	r = e.push(alice, big)
+	if r[0].Status != Rejected || !strings.Contains(r[0].Error, "2 KB of cloud storage") {
+		t.Fatalf("byte quota: %+v", r)
+	}
+	code, b := e.do(alice, http.MethodGet, "/api/sync/status", nil)
+	if code != http.StatusOK || !strings.Contains(string(b), `"notes":2,"push_notes"`) || !strings.Contains(string(b), `"total_bytes":2048`) {
+		t.Fatalf("status: %d %s", code, b)
+	}
+
+	// The plan shrinks below what's synced: nothing is lost.
+	e.h.entitle = func(context.Context, Identity) (billing.Quota, error) {
+		return billing.Quota{Notes: 1, Bytes: 1}, nil
+	}
+	if got := e.pull(alice, 0); len(got.Notes) != 2 {
+		t.Fatalf("pull over quota: %+v", got)
+	}
+	r = e.push(alice, change(b1, "on", t0.Add(time.Minute), 2, 1)) // shrinks
+	if r[0].Status != Applied {
+		t.Fatalf("edit that shrinks: %+v", r)
+	}
+	gone := change(b2, "", t0.Add(time.Minute), 2, 1)
+	gone.DeletedAt = &Time{t0.Add(time.Minute)}
+	if r = e.push(alice, gone); r[0].Status != Applied {
+		t.Fatalf("delete over quota: %+v", r)
+	}
+	if r = e.push(alice, change(b3, "new", t0, 1, 0)); r[0].Status != Rejected {
+		t.Fatalf("adding over quota: %+v", r)
 	}
 }

@@ -69,8 +69,8 @@ How it works (code in `internal/notesync` and `web/js/sync.js`, `web/js/syncplan
 
 - The server is the only conflict judge. A push whose `base_version` matches the server version fast-forwards. Otherwise the newer `updated_at` wins (then the higher version; a full tie keeps the server copy), the loser goes to `note_history`, and the new version is above both.
 - Every write gets a new `seq` from one sequence. Writes per user are serialized with an advisory lock, so a pull with `cursor=N` never misses a change.
-- Limits: 3 MB per note, 200 MiB and 20,000 live notes per account, 100 notes per push. Quotas only block growth, so editing or deleting always works. Pull/status/history 120 requests a minute per user, push 60. History keeps the newest 20 versions per note and doesn't count toward the quota.
-- Entitlement: `notesync.Entitlement` decides who may sync. Since M5 it is the user's plan (`billing.CanSync`), with `SYNC_ALLOWED_EMAILS` as the fallback.
+- Limits: 3 MB per note, 100 notes per push, and per account the plan's quota (`billing.QuotaOf`): Free 50 notes and 1 MiB, paid plans 20,000 notes and 200 MiB. Quotas only block growth, so editing or deleting always works. Pull/status/history 120 requests a minute per user, push 60. History keeps the newest 20 versions per note and doesn't count toward the quota.
+- Entitlement: `notesync.Entitlement` returns the caller's quota. Since M5 it is the user's plan (`billing.Plans.QuotaFor`), with `SYNC_ALLOWED_EMAILS` as the fallback for Pro Individual. Every plan syncs; Free with a small quota.
 - In the browser, "Turn on sync" in the Account drawer downloads a ZIP backup first, then links this browser's notes to the account (IndexedDB stores `sync` and `meta`, DB version 2) and uploads them. After that it syncs 2 seconds after an edit, every minute while the tab is visible, and when the browser comes back online.
 
 ## M4 — Workspaces & RBAC (Pro Team)

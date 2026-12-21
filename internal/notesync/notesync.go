@@ -16,16 +16,18 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
 
 // Limits. MaxNoteBytes matches the editor's 1M-character cap at its worst
-// case in UTF-8, so any note the app accepts can sync.
+// case in UTF-8, so any note the app accepts can sync. MaxTotalBytes and
+// MaxNotes are the ceiling; each account's plan quota may be smaller.
 const (
 	MaxNoteBytes  = 3_000_000
-	MaxTotalBytes = 200 << 20 // content of live notes per user
-	MaxNotes      = 20_000    // live notes per user
+	MaxTotalBytes = 200 << 20 // content of live notes per scope
+	MaxNotes      = 20_000    // live notes per scope
 	MaxPushNotes  = 100
 	maxPushBody   = 8 << 20
 	pullPageNotes = 500
@@ -41,12 +43,23 @@ type Identity = identity.Identity
 // Authenticator checks the caller's session (see identity.Authenticator).
 type Authenticator = identity.Authenticator
 
-// Entitlement reports whether the caller's plan includes cloud sync. Billing
-// (M5) replaces the default with a subscription lookup.
-type Entitlement func(ctx context.Context, id Identity) (bool, error)
+// Entitlement returns the caller's sync quota (billing.Plans.QuotaFor). A
+// zero quota means the plan has no cloud sync.
+type Entitlement func(ctx context.Context, id Identity) (billing.Quota, error)
+
+// Allow turns a yes/no rule into an Entitlement: yes gets the paid quota.
+func Allow(ok func(ctx context.Context, id Identity) (bool, error)) Entitlement {
+	return func(ctx context.Context, id Identity) (billing.Quota, error) {
+		yes, err := ok(ctx, id)
+		if err != nil || !yes {
+			return billing.Quota{}, err
+		}
+		return billing.PaidQuota, nil
+	}
+}
 
 // AllowEmails grants sync to the listed emails only, or to every signed-in
-// user when the list is empty. It is the entitlement until billing exists.
+// user when the list is empty.
 func AllowEmails(emails []string) Entitlement {
 	allowed := map[string]bool{}
 	for _, e := range emails {
@@ -54,9 +67,9 @@ func AllowEmails(emails []string) Entitlement {
 			allowed[e] = true
 		}
 	}
-	return func(_ context.Context, id Identity) (bool, error) {
+	return Allow(func(_ context.Context, id Identity) (bool, error) {
 		return len(allowed) == 0 || allowed[strings.ToLower(id.Email)], nil
-	}
+	})
 }
 
 // Handler serves /api/sync/...
@@ -114,8 +127,8 @@ func (h *Handler) fail(w http.ResponseWriter, what string, err error) {
 
 // caller authenticates, rate limits and picks the scope: the caller's own
 // notes, or with ?workspace=<id> that workspace's notes. Pushing personal
-// notes needs the caller's plan to include sync; reading them doesn't, so
-// an account whose plan ended can still download and export its notes
+// notes goes by the caller's plan quota; reading them doesn't, so an
+// account over its quota can still download and export its notes
 // (graceful downgrade). A workspace's notes need membership, which the
 // store checks in each transaction.
 func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool, rl *ratelimit.Limiter) (Scope, bool) {
@@ -138,16 +151,16 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool, 
 	if !mutation {
 		return Personal(id.UserID), true
 	}
-	allowed, err := h.entitle(r.Context(), id)
+	q, err := h.entitle(r.Context(), id)
 	if err != nil {
 		h.fail(w, "sync entitlement", err)
 		return Scope{}, false
 	}
-	if !allowed {
+	if q.Notes == 0 {
 		jsonError(w, http.StatusForbidden, "Cloud sync isn't included in your plan. Your synced notes stay readable here.")
 		return Scope{}, false
 	}
-	return Personal(id.UserID), true
+	return Personal(id.UserID).WithQuota(q), true
 }
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -167,13 +180,18 @@ func (h *Handler) storeError(w http.ResponseWriter, what string, err error) {
 }
 
 type limits struct {
-	NoteBytes  int `json:"note_bytes"`
-	TotalBytes int `json:"total_bytes"`
-	Notes      int `json:"notes"`
-	PushNotes  int `json:"push_notes"`
+	NoteBytes  int   `json:"note_bytes"`
+	TotalBytes int64 `json:"total_bytes"`
+	Notes      int   `json:"notes"`
+	PushNotes  int   `json:"push_notes"`
 }
 
-var currentLimits = limits{NoteBytes: MaxNoteBytes, TotalBytes: MaxTotalBytes, Notes: MaxNotes, PushNotes: MaxPushNotes}
+// limitsOf is what an account with quota q may sync.
+func limitsOf(q billing.Quota) limits {
+	l := limits{NoteBytes: MaxNoteBytes, TotalBytes: min(q.Bytes, MaxTotalBytes), Notes: min(q.Notes, MaxNotes), PushNotes: MaxPushNotes}
+	l.NoteBytes = int(min(int64(l.NoteBytes), l.TotalBytes))
+	return l
+}
 
 // handleStatus tells the app whether sync is on for this account, with the
 // account's usage and limits.
@@ -187,7 +205,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusTooManyRequests, "Syncing too often. Try again in a minute.")
 		return
 	}
-	allowed, err := h.entitle(r.Context(), id)
+	q, err := h.entitle(r.Context(), id)
 	if err != nil {
 		h.fail(w, "sync entitlement", err)
 		return
@@ -197,13 +215,13 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "sync usage", err)
 		return
 	}
-	if !allowed {
+	if q.Notes == 0 {
 		// read_only: the plan ended but the account has synced notes, which
 		// it can still pull (graceful downgrade).
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": false, "read_only": u.Notes > 0, "usage": u})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "usage": u, "limits": currentLimits})
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "usage": u, "limits": limitsOf(q)})
 }
 
 type pullResponse struct {

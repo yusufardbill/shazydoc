@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yusufardbill/shazydoc/internal/audit"
+	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 )
 
@@ -104,6 +106,19 @@ type binding struct {
 	scope     string
 	workspace *string
 	lens      string
+	limit     int // most active personal tokens the plan allows; 0 is no plan limit
+}
+
+// planLimitError is a limit that the account's plan sets.
+type planLimitError string
+
+func (e planLimitError) Error() string { return string(e) }
+
+func planTokenError(n int) error {
+	if n == 1 {
+		return planLimitError("Your plan includes 1 personal AI token. Revoke it first, or upgrade for more.")
+	}
+	return planLimitError(fmt.Sprintf("Your plan includes %d personal AI tokens. Revoke one first, or upgrade for more.", n))
 }
 
 var personal = binding{scope: "read"}
@@ -142,6 +157,16 @@ func (h *Handler) createToken(ctx context.Context, userID, name string, b bindin
 		}
 		if active >= MaxActiveTokens {
 			return errTooManyTokens
+		}
+		if b.limit > 0 {
+			var personal int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
+				AND workspace_id IS NULL`, userID, now).Scan(&personal); err != nil {
+				return err
+			}
+			if personal >= b.limit {
+				return planTokenError(b.limit)
+			}
 		}
 		if b.workspace != nil {
 			// The membership is read again under the lock, so a lens or role
@@ -233,6 +258,7 @@ type tokenOwner struct {
 	TokenID string
 	User    identity.Identity
 	Write   bool // a "write" token: may create and edit notes
+	quota   billing.Quota
 }
 
 // lookup returns the live token's owner. It records use at most once a
@@ -273,20 +299,27 @@ func (h *Handler) tokenCaller(w http.ResponseWriter, r *http.Request, mutation b
 	return id, true
 }
 
-func (h *Handler) entitled(w http.ResponseWriter, r *http.Request, id identity.Identity) bool {
-	ok, err := h.cfg.CanSync(r.Context(), id)
+// entitled returns the caller's quota when its plan has personal MCP, and
+// otherwise answers the request.
+func (h *Handler) entitled(w http.ResponseWriter, r *http.Request, id identity.Identity) (billing.Quota, bool) {
+	q, err := h.cfg.Quota(r.Context(), id)
 	if err != nil {
 		h.fail(w, "mcp entitlement", err)
-		return false
+		return q, false
 	}
-	if !ok {
+	if q.Notes == 0 {
 		jsonError(w, http.StatusForbidden, "AI access (MCP) needs a plan with cloud sync.")
-		return false
+		return q, false
 	}
-	return true
+	return q, true
 }
 
 func (h *Handler) tokenError(w http.ResponseWriter, what string, err error) {
+	var pl planLimitError
+	if errors.As(err, &pl) {
+		jsonError(w, http.StatusConflict, err.Error())
+		return
+	}
 	switch err {
 	case errTooManyTokens:
 		jsonError(w, http.StatusConflict, err.Error())
@@ -304,11 +337,12 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	enabled, err := h.cfg.CanSync(r.Context(), id)
+	q, err := h.cfg.Quota(r.Context(), id)
 	if err != nil {
 		h.fail(w, "mcp entitlement", err)
 		return
 	}
+	enabled := q.Notes > 0
 	tokens, err := h.listTokens(r.Context(), id.UserID, h.now())
 	if err != nil {
 		h.fail(w, "list mcp tokens", err)
@@ -318,6 +352,7 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 		tokens = []Token{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "tokens": tokens, "endpoint": h.cfg.PublicURL + "/mcp",
+		"limits": map[string]int{"personal_tokens": q.MCPTokens, "calls_per_day": q.MCPCallsPerDay},
 		"endpoints": map[string]string{"read": h.cfg.PublicURL + "/mcp", "write": h.cfg.PublicURL + "/mcp", "feedback": h.cfg.PublicURL + "/mcp/feedback",
 			"developer": h.cfg.PublicURL + "/mcp/developer", "feed": h.cfg.PublicURL + "/feed"}})
 }
@@ -357,9 +392,11 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		}
 		// Personal notes need the account's own sync plan; workspace tokens
 		// go by the workspace's plan instead.
-		if !h.entitled(w, r, id) {
+		q, ok := h.entitled(w, r, id)
+		if !ok {
 			return
 		}
+		b.limit = q.MCPTokens
 	case "feedback", "developer":
 		if h.cfg.AI == nil {
 			jsonError(w, http.StatusNotFound, "Workspace AI access isn't turned on here.")
@@ -400,8 +437,10 @@ func (h *Handler) handleRotateToken(w http.ResponseWriter, r *http.Request) {
 	// Workspace tokens go by the workspace's plan (checked in rotateToken).
 	var scope string
 	_ = h.db.QueryRow(r.Context(), `SELECT scope FROM mcp_tokens WHERE id = $1 AND user_id = $2`, tid, id.UserID).Scan(&scope)
-	if (scope == "read" || scope == "write") && !h.entitled(w, r, id) {
-		return
+	if scope == "read" || scope == "write" {
+		if _, ok := h.entitled(w, r, id); !ok {
+			return
+		}
 	}
 	t, tok, err := h.rotateToken(r.Context(), id.UserID, tid, h.now())
 	if err != nil {

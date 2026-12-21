@@ -121,6 +121,10 @@ function syncCard() {
       card.append(el('p', { class: 'acct-text' }, 'This browser was synced with ', el('b', {}, s.linkedTo),
         ' before. Its notes will also be copied into this account.'));
     }
+    if (s.limits && s.limits.notes < 1000) {
+      card.append(el('p', { class: 'acct-text muted' },
+        `Your plan syncs up to ${plural(s.limits.notes, 'note')} or ${Math.round(s.limits.total_bytes / MB)} MB. Notes over that stay in this browser.`));
+    }
     card.append(turnOn);
     return card;
   }
@@ -135,8 +139,15 @@ function syncCard() {
       el('span', { class: `badge ${problem ? '' : 'ok'}` }, labels[s.state] || 'On')),
     el('p', { class: `acct-text${s.error ? ' acct-warn' : ''}` }, line));
   if (s.usage && s.limits) {
+    const full = s.overLimit > 0 || s.usage.notes >= s.limits.notes || s.usage.bytes >= s.limits.total_bytes;
     card.append(el('p', { class: 'acct-text muted' },
-      `${plural(s.usage.notes, 'note')} · ${mb(s.usage.bytes)} MB of ${Math.round(s.limits.total_bytes / MB)} MB`));
+      `${s.usage.notes} of ${s.limits.notes.toLocaleString('en')} notes · ${mb(s.usage.bytes)} MB of ${Math.round(s.limits.total_bytes / MB)} MB`));
+    if (full) {
+      card.append(el('p', { class: 'acct-text acct-warn' },
+        s.overLimit
+          ? `${plural(s.overLimit, 'note')} ${s.overLimit === 1 ? 'is' : 'are'} kept only in this browser: your plan's sync limit is reached. Synced notes stay safe and you can still edit or delete them. Upgrade or make room, then press Sync now.`
+          : 'Your plan\'s sync limit is reached. Synced notes stay safe and you can still edit or delete them; new notes stay in this browser until you upgrade or make room.'));
+    }
   }
   const now = el('button', { class: 'btn', onclick: async () => { now.disabled = true; await syncNow(); render(); } }, 'Sync now');
   card.append(el('div', { class: 'acct-row' }, now,
@@ -244,7 +255,9 @@ function pendingView() {
   return [
     el('div', { class: 'acct-section' },
       el('p', { class: 'acct-strong' }, 'Device limit reached'),
-      el('p', { class: 'acct-text' }, `${me.user.email} is signed in on ${me.max_devices} devices, the maximum. Remove one to sign in on this browser.`),
+      el('p', { class: 'acct-text' }, me.max_devices === 1
+        ? `${me.user.email} is signed in on another device, and your plan includes 1. Remove it to sign in on this browser, or upgrade for up to 3.`
+        : `${me.user.email} is signed in on ${me.max_devices} devices, the maximum. Remove one to sign in on this browser.`),
       devicesList()),
     el('div', { class: 'acct-foot' }, el('button', { class: 'text-btn', onclick: signOut }, 'Cancel sign-in')),
   ];

@@ -78,7 +78,7 @@ func setup(t *testing.T) *env {
 		return !strings.HasPrefix(id.Email, "nosync@"), nil
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/api/sync/", notesync.New(pool, auth, canSync, log))
+	mux.Handle("/api/sync/", notesync.New(pool, auth, notesync.Allow(canSync), log))
 	ws := workspace.New(pool, workspace.Config{
 		Auth: auth, CanSync: canSync,
 		TeamAllowed: func(id identity.Identity) bool { return !strings.HasPrefix(id.Email, "solo@") },

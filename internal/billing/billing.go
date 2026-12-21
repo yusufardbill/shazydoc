@@ -46,15 +46,42 @@ func Valid(plan string) bool { return Rank(plan) > 0 }
 
 // Features follow from the plan.
 type Features struct {
-	Sync  bool `json:"sync"`  // cloud sync, personal MCP
+	Sync  bool `json:"sync"`  // cloud sync and personal MCP, within the plan's quota
 	Share bool `json:"share"` // public share links
 	Team  bool `json:"team"`  // shared workspaces with roles
 }
 
-// FeaturesOf returns what a plan includes.
+// FeaturesOf returns what a plan includes. Every plan, Free too, has cloud
+// sync and personal MCP; Free gets a small quota (QuotaOf).
 func FeaturesOf(plan string) Features {
 	r := Rank(plan)
-	return Features{Sync: r >= 1, Share: r >= 1, Team: r >= 2}
+	return Features{Sync: true, Share: r >= 1, Team: r >= 2}
+}
+
+// Quota is how much of cloud sync and personal MCP an account may use.
+// A zero for MCPTokens or MCPCallsPerDay means no limit beyond the server's
+// own. A zero Quota (Notes 0) means no cloud sync at all.
+type Quota struct {
+	Notes          int   `json:"notes"`             // live synced personal notes
+	Bytes          int64 `json:"bytes"`             // their content in total
+	Devices        int   `json:"devices"`           // signed-in browsers
+	MCPTokens      int   `json:"mcp_tokens"`        // active personal AI tokens
+	MCPCallsPerDay int   `json:"mcp_calls_per_day"` // personal MCP tool calls
+}
+
+// Quotas. Over a quota nothing is lost: synced notes stay readable, editable
+// and deletable, only adding more waits for an upgrade.
+var (
+	FreeQuota = Quota{Notes: 50, Bytes: 1 << 20, Devices: 1, MCPTokens: 1, MCPCallsPerDay: 100}
+	PaidQuota = Quota{Notes: 20_000, Bytes: 200 << 20, Devices: 3}
+)
+
+// QuotaOf returns a plan's quota.
+func QuotaOf(plan string) Quota {
+	if Rank(plan) >= 1 {
+		return PaidQuota
+	}
+	return FreeQuota
 }
 
 // Fallback is the pre-M5 access rule from env vars, kept so existing
@@ -108,6 +135,7 @@ type Effective struct {
 	EndsAt   *time.Time `json:"ends_at,omitempty"`
 	Period   string     `json:"period,omitempty"`
 	Features Features   `json:"features"`
+	Quota    Quota      `json:"quota"`
 	// LastEnded is when the account's latest subscription ended, if it has
 	// no plan now (so the app can explain the downgrade).
 	LastEnded *time.Time `json:"last_ended,omitempty"`
@@ -168,10 +196,37 @@ func (p *Plans) effective(ctx context.Context, q querier, id identity.Identity) 
 		e.LastEnded = last
 	}
 	e.Features = FeaturesOf(e.Plan)
+	e.Quota = QuotaOf(e.Plan)
 	return e, nil
 }
 
-// CanSync is the cloud sync entitlement (notesync.Entitlement).
+// QuotaFor is id's quota now (notesync.Entitlement, mcp.Config.Quota).
+func (p *Plans) QuotaFor(ctx context.Context, id identity.Identity) (Quota, error) {
+	e, err := p.Effective(ctx, id)
+	return e.Quota, err
+}
+
+// DeviceLimit is how many devices id may sign in on. A Free account that
+// belongs to a paid shared workspace gets the paid number, so team members
+// aren't held to one device by their own plan.
+func (p *Plans) DeviceLimit(ctx context.Context, id identity.Identity) (int, error) {
+	e, err := p.Effective(ctx, id)
+	if err != nil || e.Quota.Devices >= PaidQuota.Devices {
+		return e.Quota.Devices, err
+	}
+	var paid bool
+	err = p.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.user_id = $1 AND w.plan <> 'free')`, id.UserID).Scan(&paid)
+	if err != nil {
+		return 0, err
+	}
+	if paid {
+		return PaidQuota.Devices, nil
+	}
+	return e.Quota.Devices, nil
+}
+
+// CanSync reports whether id's plan has cloud sync (every plan does now).
 func (p *Plans) CanSync(ctx context.Context, id identity.Identity) (bool, error) {
 	e, err := p.Effective(ctx, id)
 	return e.Features.Sync, err
