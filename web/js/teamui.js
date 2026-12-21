@@ -512,6 +512,7 @@ export function aiSection() {
         act(revoke, async () => {
           await ctx.api('POST', `/api/mcp/tokens/${encodeURIComponent(t.id)}/revoke`);
           if (feedCheck?.token.id === t.id) feedCheck = null;
+          if (secret?.token.id === t.id) secret = null; // don't keep showing a dead token
           await loadTokens();
         }, 'Token revoked.');
       } }, 'Revoke');

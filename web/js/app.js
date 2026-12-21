@@ -241,15 +241,25 @@ function updateMeta() {
 
 function renderAll() { renderSidebar(); renderList(); renderPane(); renderStorage(); }
 
+let syncKnown = false; // the account check has answered (or given up)
+
 async function renderStorage() {
   const persisted = await db.isPersisted();
-  $('#storage-dot').classList.toggle('ok', persisted);
+  // The dot and label follow cloud sync: green when it works, orange when it
+  // doesn't, grey when it's off. Until the account check answers, a browser
+  // that synced last time says "Connecting…" rather than "Sync off".
   const sync = syncStatus();
-  const syncWord = !sync.on ? 'Off'
-    : !sync.available ? 'Read-only'
-      : { syncing: 'Syncing…', offline: 'Offline', error: 'Problem' }[sync.state] || 'On';
-  $('#storage-label').textContent = `Local-first • Sync ${syncWord}`;
-  $('.storage-status').title = persisted ? 'Stored persistently in this browser' : 'This browser may clear the data automatically. Back up regularly.';
+  if (syncKnown) LS.set('syncOn', sync.on ? '1' : '');
+  let label; let tone = '';
+  if (!syncKnown && LS.get('syncOn')) label = 'Connecting…';
+  else if (!sync.on) label = 'Local-first • Sync off';
+  else if (!sync.available) label = 'Sync read-only';
+  else if (sync.state === 'offline' || sync.state === 'error') { label = sync.state === 'offline' ? 'Sync offline' : 'Sync problem'; tone = 'accent'; }
+  else { label = sync.state === 'syncing' ? 'Syncing…' : 'Synced'; tone = 'ok'; }
+  $('#storage-dot').classList.toggle('ok', tone === 'ok');
+  $('#storage-dot').classList.toggle('accent', tone === 'accent');
+  $('#storage-label').textContent = label;
+  $('.storage-status').title = `${label}. ${persisted ? 'Notes are stored persistently in this browser.' : 'This browser may clear its data automatically. Back up regularly.'}`;
   const hint = $('#backup-hint');
   const last = Number(LS.get('lastBackup') || 0);
   const first = Number(LS.get('firstUse') || Date.now());
@@ -1005,7 +1015,9 @@ async function boot() {
   // Workspaces or roles changed: refresh the space picker and whether the
   // open note can be edited.
   let wsKey = '';
+  setTimeout(() => { if (!syncKnown) { syncKnown = true; renderStorage(); } }, 15000); // offline or no accounts
   onSyncStatus((s) => {
+    syncKnown = true;
     renderStorage();
     const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only]));
     if (key === wsKey) return;

@@ -26,7 +26,7 @@ const P = {
 export function icon(name, cls = 'ico') {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', cls);
+  svg.setAttribute('class', `${cls} ico-${name}`);
   svg.setAttribute('aria-hidden', 'true');
   for (const d of P[name] || []) {
     const p = document.createElementNS(NS, 'path');

@@ -12,6 +12,7 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2
 kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 ::selection { background: var(--accent-soft); }
 .ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ico-more { stroke-width: 3; } /* three dots read as dots, not specks */
 .it { font-family: var(--font-editor); font-style: italic; }
 .mono { font-family: var(--font-mono); font-size: 12px; }
 
@@ -259,6 +260,8 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .device + .device { border-top: 1px solid var(--border-hairline); }
 a.device-name { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-hairline); text-underline-offset: 2px; }
 a.device-name:hover { text-decoration-color: currentColor; }
+.link-btn.device-name { text-decoration: none; }
+.link-btn.device-name:hover { text-decoration: underline; }
 a.btn { color: var(--text-primary); text-decoration: none; }
 .device.member { flex-wrap: wrap; row-gap: 6px; padding-right: 12px; }
 .device.member .device-main { flex: 1 1 160px; }
@@ -273,6 +276,7 @@ a.btn { color: var(--text-primary); text-decoration: none; }
 .acct-warn { color: var(--accent); }
 .acct-sync .btn.primary { color: var(--bg-canvas); }
 .badge.muted { background: var(--bg-hover); color: var(--text-muted); }
+.badge.ok { background: var(--sage-soft); color: var(--sage); }
 .account-btn.sync-problem { color: var(--accent); }
 
 /* ---------- Mobile 390x844 ---------- */

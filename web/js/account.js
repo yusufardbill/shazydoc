@@ -125,13 +125,14 @@ function syncCard() {
     return card;
   }
   const labels = { idle: 'On', syncing: 'Syncing…', offline: 'Offline', error: 'Problem', off: 'Off' };
+  const problem = !!s.error || s.state === 'offline' || s.state === 'error';
   const line = s.state === 'syncing' ? 'Syncing…'
     : s.error ? s.error
       : s.lastSync ? `Last synced ${relativeTime(new Date(s.lastSync).toISOString(), new Date())}.` : 'Waiting to sync.';
   const card = el('div', { class: 'acct-card acct-sync' },
     el('div', { class: 'acct-card-head' },
-      el('span', { class: 'acct-card-title' }, el('span', { class: `dot ${s.error ? 'accent' : 'ok'}` }), 'Cloud sync'),
-      el('span', { class: 'badge' }, labels[s.state] || 'On')),
+      el('span', { class: 'acct-card-title' }, el('span', { class: `dot ${problem ? 'accent' : 'ok'}` }), 'Cloud sync'),
+      el('span', { class: `badge ${problem ? '' : 'ok'}` }, labels[s.state] || 'On')),
     el('p', { class: `acct-text${s.error ? ' acct-warn' : ''}` }, line));
   if (s.usage && s.limits) {
     card.append(el('p', { class: 'acct-text muted' },
