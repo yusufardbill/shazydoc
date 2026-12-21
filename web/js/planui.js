@@ -174,10 +174,14 @@ function stopSharing(l, btn) {
 
 // ---------- share dialog (from the note menu) ----------
 
-// A personal note can be shared once sync is on and the plan has sharing.
+// A note can be shared once sync is on: a personal note when the plan has
+// sharing, a workspace note when the workspace lets this member share
+// (the owner decides: owners only, or owners and editors).
 export function canShareNote(n) {
   const s = syncStatus();
-  return !!n && !n.workspace_id && !n.is_trashed && s.on && s.available && !!plan?.features?.share;
+  if (!n || n.is_trashed || !s.on || !s.available) return false;
+  if (n.workspace_id) return !!s.workspaces.find((w) => w.id === n.workspace_id)?.can_share;
+  return !!plan?.features?.share;
 }
 
 let shareOverlay = null;
@@ -192,23 +196,36 @@ export async function openShareDialog(n) {
     shareOverlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeShare(); } });
     document.body.append(shareOverlay);
   }
-  const status = el('p', { class: 'dialog-text' }, 'Syncing the note…');
   const draw = (...body) => {
     shareOverlay.replaceChildren(el('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'share-title' },
       el('h2', { id: 'share-title' }, 'Share link'), ...body,
       el('div', { class: 'dialog-foot' }, el('button', { class: 'text-btn', onclick: closeShare }, 'Close'))));
     shareOverlay.hidden = false;
   };
-  draw(status);
-  let link = shares?.links.find((l) => l.note_id === n.id);
+  const ws = n.workspace_id || '';
+  const listPath = ws ? `/api/shares?workspace_id=${encodeURIComponent(ws)}` : '/api/shares';
+  const refresh = async () => { if (!ws) shares = await ctx.api('GET', '/api/shares').catch(() => shares); };
+  let link;
+  if (ws) {
+    draw(el('p', { class: 'dialog-text' }, 'Loading…'));
+    try {
+      link = (await ctx.api('GET', listPath)).links.find((l) => l.note_id === n.id);
+    } catch (err) {
+      draw(el('p', { class: 'dialog-text' }, err.message));
+      return;
+    }
+  } else {
+    link = shares?.links.find((l) => l.note_id === n.id);
+  }
   if (!link) {
     const create = el('button', { class: 'btn primary', onclick: () => act(create, async () => {
       await syncNow(); // the server shows its synced copy, so send the latest first
-      link = await ctx.api('POST', '/api/shares', { note_id: n.id });
-      shares = await ctx.api('GET', '/api/shares').catch(() => shares);
+      link = await ctx.api('POST', '/api/shares', ws ? { note_id: n.id, workspace_id: ws } : { note_id: n.id });
+      await refresh();
       showLink();
     }) }, 'Create link');
-    draw(el('p', { class: 'dialog-text' }, 'Anyone with the link can read this note. It shows the last synced version and updates as you edit. Scripts and raw HTML never run on the page.'),
+    const extra = ws ? ' Role-only blocks are left out. The link stops if you leave the workspace or can no longer share there.' : '';
+    draw(el('p', { class: 'dialog-text' }, `Anyone with the link can read this note. It shows the last synced version and updates as you edit. Scripts and raw HTML never run on the page.${extra}`),
       el('div', { class: 'dialog-actions' }, create));
     create.focus();
     return;
@@ -216,6 +233,14 @@ export async function openShareDialog(n) {
   showLink();
 
   function showLink() {
+    const url = el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: link.url, 'aria-label': 'Share link', onfocus: (e) => e.target.select() }), copyButton(link.url));
+    const open = el('a', { class: 'btn', href: link.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open');
+    // Someone else's link in a workspace: the maker or the owner manages it.
+    if (link.workspace_id && !link.can_manage) {
+      draw(el('p', { class: 'dialog-text' }, `${link.created_by} shared this note. Anyone with the link can read it. Only they or the workspace owner can stop it.`),
+        url, el('div', { class: 'dialog-actions' }, open));
+      return;
+    }
     const noindex = el('input', { type: 'checkbox', checked: link.noindex, onchange: () => act(null, async () => {
       await ctx.api('PATCH', `/api/shares/${encodeURIComponent(link.slug)}`, { noindex: noindex.checked });
       link.noindex = noindex.checked;
@@ -224,14 +249,14 @@ export async function openShareDialog(n) {
       if (!confirm('Stop sharing? The link stops working right away.')) return;
       act(stop, async () => {
         await ctx.api('DELETE', `/api/shares/${encodeURIComponent(link.slug)}`);
-        shares = await ctx.api('GET', '/api/shares').catch(() => shares);
+        await refresh();
         closeShare();
       }, 'Link stopped.');
     } }, 'Stop sharing');
-    draw(el('p', { class: 'dialog-text' }, 'Anyone with this link can read the note.'),
-      el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: link.url, 'aria-label': 'Share link', onfocus: (e) => e.target.select() }), copyButton(link.url)),
+    const by = link.workspace_id && link.created_by && link.created_by !== ctx.email() ? ` ${link.created_by} shared it.` : '';
+    draw(el('p', { class: 'dialog-text' }, `Anyone with this link can read the note.${by}`), url,
       el('label', { class: 'check-row' }, noindex, ' Hide from search engines'),
-      el('div', { class: 'dialog-actions' }, el('a', { class: 'btn', href: link.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open'), stop));
+      el('div', { class: 'dialog-actions' }, open, stop));
   }
 }
 

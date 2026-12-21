@@ -184,7 +184,7 @@ func (h *Handler) handleExport(w http.ResponseWriter, r *http.Request) {
 		{"subscriptions", `SELECT plan, period, starts_at, ends_at, canceled_at, source, note FROM subscriptions WHERE user_id = $1 ORDER BY starts_at`},
 		{"workspaces", `SELECT w.name, m.role, w.plan, m.created_at AS joined_at FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
 			WHERE m.user_id = $1 ORDER BY m.created_at`},
-		{"share_links", `SELECT slug, note_id, noindex, created_at, revoked_at FROM share_links WHERE user_id = $1 ORDER BY created_at`},
+		{"share_links", `SELECT slug, note_id, workspace_id, noindex, created_at, revoked_at FROM share_links WHERE user_id = $1 ORDER BY created_at`},
 		{"mcp_tokens", `SELECT name, scope, hint, created_at, expires_at, last_used_at, revoked_at FROM mcp_tokens WHERE user_id = $1 ORDER BY created_at`},
 		{"notes", `SELECT id, title, content_md, is_pinned, is_trashed, updated_at, version FROM notes
 			WHERE user_id = $1 AND deleted_at IS NULL ORDER BY updated_at`},

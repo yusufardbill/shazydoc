@@ -105,7 +105,7 @@ Plans: `pro_individual`, `pro_team`, `enterprise`. Periods: `monthly` (default),
 
 ### Share links and account data
 
-Pro users can share a synced note from the note menu (**Share link…**). The link `https://note.shaziadev.id/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
+Pro users can share a synced note from the note menu (**Share link…**). The link `https://note.shaziadev.id/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). A workspace link leaves out role-only blocks, stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
 
 ### Database roles (least privilege)
 

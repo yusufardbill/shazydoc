@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/audit"
+	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 )
 
@@ -33,6 +34,11 @@ type Workspace struct {
 	// ReadOnly: the owner's team plan ended (plan "free"), so nobody can
 	// change notes until it is renewed. Reading and export still work.
 	ReadOnly bool `json:"read_only"`
+	// ShareRole is who may make public share links: "owner" (the owner
+	// only) or "editor" (the owner and editors). CanShare is whether the
+	// caller may, now: allowed role and a plan that includes sharing.
+	ShareRole string `json:"share_role"`
+	CanShare  bool   `json:"can_share"`
 }
 
 // Invite is a pending invite. Email is set for the owner's view; Workspace
@@ -84,13 +90,34 @@ type AuditEntry struct {
 func withLimits(ws Workspace) Workspace {
 	ws.MemberLimit, ws.CanInvite = MemberLimit(ws.Plan)
 	ws.ReadOnly = ws.Plan == PlanFree
+	ws.CanShare = billing.FeaturesOf(ws.Plan).Share && MayShare(ws.Role, ws.ShareRole)
 	return ws
+}
+
+// MayShare reports whether a member with role may make share links in a
+// workspace whose setting is shareRole. Viewers never may.
+func MayShare(role, shareRole string) bool {
+	return role == RoleOwner || (role == RoleEditor && shareRole == ShareEditors)
+}
+
+// stopLinks ends share links in the workspace made by userID, or by every
+// member who isn't the owner when userID is "". It returns how many.
+func stopLinks(ctx context.Context, tx pgx.Tx, wsID, userID string) (int64, error) {
+	q := `UPDATE share_links l SET revoked_at = now() WHERE l.workspace_id = $1 AND l.revoked_at IS NULL AND l.user_id = $2`
+	args := []any{wsID, userID}
+	if userID == "" {
+		q = `UPDATE share_links l SET revoked_at = now() WHERE l.workspace_id = $1 AND l.revoked_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = l.workspace_id AND m.user_id = l.user_id AND m.role = 'owner')`
+		args = args[:1]
+	}
+	tag, err := tx.Exec(ctx, q, args...)
+	return tag.RowsAffected(), err
 }
 
 // member loads the caller's membership. lock holds the workspace row so membership changes in one workspace are serialized; otherwise
 // the membership row is shared-locked so it can't be removed mid-request.
 func member(ctx context.Context, tx pgx.Tx, wsID, userID string, lock bool) (Workspace, error) {
-	q := `SELECT w.id::text, w.name, m.role, w.plan, m.lens FROM workspaces w
+	q := `SELECT w.id::text, w.name, m.role, w.plan, m.lens, w.share_role FROM workspaces w
 		JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $2
 		WHERE w.id = $1`
 	if lock {
@@ -101,7 +128,7 @@ func member(ctx context.Context, tx pgx.Tx, wsID, userID string, lock bool) (Wor
 		q += ` FOR SHARE OF m`
 	}
 	var ws Workspace
-	err := tx.QueryRow(ctx, q, wsID, userID).Scan(&ws.ID, &ws.Name, &ws.Role, &ws.Plan, &ws.Lens)
+	err := tx.QueryRow(ctx, q, wsID, userID).Scan(&ws.ID, &ws.Name, &ws.Role, &ws.Plan, &ws.Lens, &ws.ShareRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ws, errNotFound
 	}
@@ -134,7 +161,7 @@ func (st *Store) tx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 // email address.
 func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) (List, error) {
 	out := List{Workspaces: []Workspace{}, Invites: []Invite{}}
-	rows, err := st.db.Query(ctx, `SELECT w.id::text, w.name, m.role, w.plan, m.lens,
+	rows, err := st.db.Query(ctx, `SELECT w.id::text, w.name, m.role, w.plan, m.lens, w.share_role,
 			(SELECT count(*) FROM workspace_members x WHERE x.workspace_id = w.id)
 		FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.user_id = $1 ORDER BY lower(w.name), w.id`, id.UserID)
@@ -143,7 +170,7 @@ func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) 
 	}
 	ws, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Workspace, error) {
 		var w Workspace
-		err := r.Scan(&w.ID, &w.Name, &w.Role, &w.Plan, &w.Lens, &w.Members)
+		err := r.Scan(&w.ID, &w.Name, &w.Role, &w.Plan, &w.Lens, &w.ShareRole, &w.Members)
 		return withLimits(w), err
 	})
 	if err != nil {
@@ -179,7 +206,7 @@ func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) 
 
 // Create makes a workspace with the caller as its owner.
 func (st *Store) Create(ctx context.Context, id identity.Identity, name, plan string) (Workspace, error) {
-	ws := Workspace{Name: name, Role: RoleOwner, Plan: plan, Members: 1}
+	ws := Workspace{Name: name, Role: RoleOwner, Plan: plan, Members: 1, ShareRole: ShareOwners}
 	err := st.tx(ctx, func(tx pgx.Tx) error {
 		// Serialize this user's creates so the limit holds.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('workspaces:' || $1, 0))`, id.UserID); err != nil {
@@ -220,6 +247,28 @@ func (st *Store) Rename(ctx context.Context, id identity.Identity, wsID, name st
 			return err
 		}
 		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.WorkspaceRename})
+	})
+}
+
+// SetShareRole sets who may make share links (owner only). Going back to
+// owners only stops the links that editors made.
+func (st *Store) SetShareRole(ctx context.Context, id identity.Identity, wsID, shareRole string) error {
+	return st.tx(ctx, func(tx pgx.Tx) error {
+		ws, err := owner(ctx, tx, wsID, id.UserID)
+		if err != nil || ws.ShareRole == shareRole {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE workspaces SET share_role = $2 WHERE id = $1`, wsID, shareRole); err != nil {
+			return err
+		}
+		var stopped int64
+		if shareRole == ShareOwners {
+			if stopped, err = stopLinks(ctx, tx, wsID, ""); err != nil {
+				return err
+			}
+		}
+		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.WorkspaceShareSetting,
+			Detail: map[string]any{"share_role": shareRole, "links_stopped": stopped}})
 	})
 }
 
@@ -486,8 +535,18 @@ func (st *Store) ChangeMember(ctx context.Context, id identity.Identity, wsID, t
 				wsID, target, *role); err != nil {
 				return err
 			}
+			detail := map[string]any{"from": old, "to": *role}
+			if !MayShare(*role, ws.ShareRole) {
+				n, err := stopLinks(ctx, tx, wsID, target)
+				if err != nil {
+					return err
+				}
+				if n > 0 {
+					detail["links_stopped"] = n
+				}
+			}
 			if err := audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.MemberRoleChange,
-				TargetUserID: target, TargetEmail: email, Detail: map[string]any{"from": old, "to": *role}}); err != nil {
+				TargetUserID: target, TargetEmail: email, Detail: detail}); err != nil {
 				return err
 			}
 			changed = true
@@ -537,12 +596,20 @@ func (st *Store) Remove(ctx context.Context, id identity.Identity, wsID, target 
 		if err := revokeTokens(ctx, tx, wsID, target); err != nil {
 			return err
 		}
+		detail := map[string]any{"role": role}
+		n, err := stopLinks(ctx, tx, wsID, target)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			detail["links_stopped"] = n
+		}
 		action := audit.MemberRemove
 		if self {
 			action = audit.MemberLeave
 		}
 		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: action,
-			TargetUserID: target, TargetEmail: email, Detail: map[string]any{"role": role}})
+			TargetUserID: target, TargetEmail: email, Detail: detail})
 	})
 }
 

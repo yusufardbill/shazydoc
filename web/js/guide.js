@@ -112,6 +112,12 @@ With sync on and a plan that includes sharing, open the note menu and pick **Sha
 
 - Pages are hidden from search engines unless you turn that off.
 - **Stop sharing** ends the link at once. Trashing the note or a plan ending stops it too.
+
+Workspace notes can be shared too. The workspace owner picks **Who can share links** in the workspace's settings: owners only (the default), or owners and editors. Viewers never can.
+
+- Each note has one link. Its page leaves out role-only blocks.
+- A link stops when the person who made it leaves the workspace or can no longer share there, when the note goes to Trash, or when the workspace's plan ends.
+- The owner sees every link of the workspace in its settings and can stop any of them.
 `],
   ['workspaces', `# Guide: Team workspaces and roles
 
@@ -121,7 +127,7 @@ A workspace is a shared set of notes for a team. Switch between personal notes a
 - **Editor:** writes and edits notes
 - **Viewer:** reads only
 
-Create a workspace or invite people under **Shared workspaces** in the account menu; click a workspace there to manage its members. Invited people need an account to join. Important changes show in the workspace's **Activity**.
+Create a workspace or invite people under **Shared workspaces** in the account menu; click a workspace there to manage its members and settings, such as who can share links. Invited people need an account to join. Important changes show in the workspace's **Activity**.
 
 **Copy to workspace…** in the note menu copies a personal note into a workspace; the original stays where it was.
 `],

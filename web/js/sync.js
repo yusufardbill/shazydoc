@@ -30,7 +30,7 @@ const st = {
   lastSync: 0,
   usage: null,
   limits: null,
-  workspaces: [], // { id, name, role, plan, read_only, members, member_limit, can_invite }
+  workspaces: [], // { id, name, role, plan, read_only, members, member_limit, can_invite, share_role, can_share }
   invites: [], // pending invites for this account
   canCreate: false,
   checked: false, // setSession has run, so `on` is the real answer, not a startup default

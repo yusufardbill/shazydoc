@@ -1,5 +1,7 @@
 // Package share is public share links (M6): /p/<slug> shows one synced
-// personal note to anyone with the link, read-only.
+// note to anyone with the link, read-only. The note is a personal note, or a
+// workspace note shared by a member the workspace allows (the owner, or also
+// editors when the owner turns that on).
 //
 // The page is a static shell (web/share.html) under the app's strict CSP
 // (script-src 'self', no inline scripts); it fetches /api/p/<slug> and
@@ -7,8 +9,11 @@
 // raw HTML off, then DOMPurify). Note content never becomes markup on the
 // server. A link shows the note's latest synced version, and stops working
 // when it is revoked, when the note is trashed or deleted, or while the
-// owner's plan doesn't include sharing. All of those answer the same 404,
-// so a slug can't be probed. Slugs are 128-bit random.
+// owner's plan doesn't include sharing. A workspace link also stops when its
+// maker leaves the workspace or may no longer share there, or while the
+// workspace's plan doesn't include sharing; its page leaves out role-only
+// blocks. All of those answer the same 404, so a slug can't be probed.
+// Slugs are 128-bit random.
 package share
 
 import (
@@ -30,7 +35,8 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
 
-// MaxLinks is how many active links one account may have.
+// MaxLinks is how many active links one account may have for its personal
+// notes, and one workspace for its notes.
 const MaxLinks = 100
 
 // Config wires the handler to the rest of the app.
@@ -109,6 +115,7 @@ func (h *Handler) fail(w http.ResponseWriter, what string, err error) {
 var (
 	slugRe = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
 	noteRe = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+	uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 func newSlug() string {
@@ -132,8 +139,14 @@ type Link struct {
 	NoIndex   bool      `json:"noindex"`
 	CreatedAt time.Time `json:"created_at"`
 	// Live is false while the note is trashed or deleted (the page answers
-	// 404 until it is restored).
+	// 404 until it is restored), and for a workspace link also while its
+	// maker may not share or the workspace's plan doesn't include sharing.
 	Live bool `json:"live"`
+	// For workspace links: who made it, and whether the caller may change
+	// or stop it (its maker, or the workspace owner).
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	CreatedBy   string `json:"created_by,omitempty"`
+	CanManage   bool   `json:"can_manage,omitempty"`
 }
 
 func (h *Handler) caller(w http.ResponseWriter, r *http.Request, mutation bool) (identity.Identity, bool) {
@@ -180,9 +193,13 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "share entitlement", err)
 		return
 	}
+	if ws := r.URL.Query().Get("workspace_id"); ws != "" {
+		h.listWorkspace(w, r, id, ws)
+		return
+	}
 	rows, err := h.db.Query(r.Context(), `SELECT `+linkCols+` FROM share_links l
 		LEFT JOIN notes n ON n.user_id = l.user_id AND n.id = l.note_id
-		WHERE l.user_id = $1 AND l.revoked_at IS NULL ORDER BY l.created_at DESC`, id.UserID)
+		WHERE l.user_id = $1 AND l.workspace_id IS NULL AND l.revoked_at IS NULL ORDER BY l.created_at DESC`, id.UserID)
 	if err != nil {
 		h.fail(w, "list shares", err)
 		return
@@ -218,8 +235,9 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		NoteID  string `json:"note_id"`
-		NoIndex *bool  `json:"noindex"`
+		NoteID      string `json:"note_id"`
+		NoIndex     *bool  `json:"noindex"`
+		WorkspaceID string `json:"workspace_id"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -229,6 +247,10 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noindex := in.NoIndex == nil || *in.NoIndex
+	if in.WorkspaceID != "" {
+		h.createWorkspace(w, r, id, in.WorkspaceID, in.NoteID, noindex)
+		return
+	}
 	can, err := h.canShare(r.Context(), id)
 	if err != nil {
 		h.fail(w, "share entitlement", err)
@@ -256,7 +278,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		q := `SELECT ` + linkCols + ` FROM share_links l LEFT JOIN notes n ON n.user_id = l.user_id AND n.id = l.note_id
-			WHERE l.user_id = $1 AND l.note_id = $2 AND l.revoked_at IS NULL`
+			WHERE l.user_id = $1 AND l.note_id = $2 AND l.workspace_id IS NULL AND l.revoked_at IS NULL`
 		link, err = h.scanLink(tx.QueryRow(r.Context(), q, id.UserID, in.NoteID))
 		if err == nil {
 			return nil // already shared: same link
@@ -265,7 +287,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var n int
-		if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM share_links WHERE user_id = $1 AND revoked_at IS NULL`, id.UserID).Scan(&n); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM share_links WHERE user_id = $1 AND workspace_id IS NULL AND revoked_at IS NULL`, id.UserID).Scan(&n); err != nil {
 			return err
 		}
 		if n >= MaxLinks {
@@ -316,16 +338,14 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(r.Context(), `UPDATE share_links SET noindex = $3 WHERE slug = $1 AND user_id = $2 AND revoked_at IS NULL`,
-			slug, id.UserID, in.NoIndex)
+		var noteID, wsID string
+		err := tx.QueryRow(r.Context(), `UPDATE share_links SET noindex = $3 WHERE slug = $1 AND revoked_at IS NULL AND `+mayManage+`
+			RETURNING note_id, coalesce(workspace_id::text, '')`, slug, id.UserID, in.NoIndex).Scan(&noteID, &wsID)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return pgx.ErrNoRows
-		}
-		return audit.Log(r.Context(), tx, audit.Entry{ActorID: id.UserID, Action: audit.ShareUpdate,
-			Detail: map[string]any{"noindex": in.NoIndex}})
+		return audit.Log(r.Context(), tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.ShareUpdate,
+			Detail: map[string]any{"note_id": noteID, "noindex": in.NoIndex}})
 	})
 	h.answerChange(w, "update share", err)
 }
@@ -341,17 +361,22 @@ func (h *Handler) handleRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
-		var noteID string
-		err := tx.QueryRow(r.Context(), `UPDATE share_links SET revoked_at = now() WHERE slug = $1 AND user_id = $2 AND revoked_at IS NULL
-			RETURNING note_id`, slug, id.UserID).Scan(&noteID)
+		var noteID, wsID string
+		err := tx.QueryRow(r.Context(), `UPDATE share_links SET revoked_at = now() WHERE slug = $1 AND revoked_at IS NULL AND `+mayManage+`
+			RETURNING note_id, coalesce(workspace_id::text, '')`, slug, id.UserID).Scan(&noteID, &wsID)
 		if err != nil {
 			return err
 		}
-		return audit.Log(r.Context(), tx, audit.Entry{ActorID: id.UserID, Action: audit.ShareRevoke,
+		return audit.Log(r.Context(), tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.ShareRevoke,
 			Detail: map[string]any{"note_id": noteID}})
 	})
 	h.answerChange(w, "revoke share", err)
 }
+
+// mayManage limits an UPDATE of share_links to rows the caller ($2) may
+// change: their own links, and every link in a workspace they own.
+const mayManage = `(user_id = $2 OR (workspace_id IS NOT NULL AND EXISTS (SELECT 1 FROM workspace_members m
+	WHERE m.workspace_id = share_links.workspace_id AND m.user_id = $2 AND m.role = 'owner')))`
 
 func (h *Handler) answerChange(w http.ResponseWriter, what string, err error) {
 	switch {
@@ -385,20 +410,32 @@ func (h *Handler) lookup(ctx context.Context, slug string, withContent bool) (pu
 	if withContent {
 		content = `n.content_md`
 	}
-	var owner identity.Identity
-	err := h.db.QueryRow(ctx, `SELECT l.noindex, l.user_id::text, u.email, n.title, `+content+`, n.updated_at
-		FROM share_links l
-		JOIN users u ON u.id = l.user_id
-		JOIN notes n ON n.user_id = l.user_id AND n.id = l.note_id
-		WHERE l.slug = $1 AND l.revoked_at IS NULL AND n.deleted_at IS NULL AND NOT n.is_trashed`, slug).
-		Scan(&p.noindex, &owner.UserID, &owner.Email, &p.Title, &p.ContentMD, &p.UpdatedAt)
+	var maker identity.Identity
+	var wsID *string
+	err := h.db.QueryRow(ctx, `SELECT l.noindex, l.user_id::text, u.email, l.workspace_id::text
+		FROM share_links l JOIN users u ON u.id = l.user_id
+		WHERE l.slug = $1 AND l.revoked_at IS NULL`, slug).Scan(&p.noindex, &maker.UserID, &maker.Email, &wsID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, false, nil
 	}
 	if err != nil {
 		return p, false, err
 	}
-	can, err := h.canShare(ctx, owner)
+	if wsID != nil {
+		return h.lookupWorkspace(ctx, p, slug, withContent)
+	}
+	err = h.db.QueryRow(ctx, `SELECT n.title, `+content+`, n.updated_at
+		FROM share_links l JOIN notes n ON n.user_id = l.user_id AND n.id = l.note_id
+		WHERE l.slug = $1 AND l.revoked_at IS NULL AND l.workspace_id IS NULL
+		  AND n.deleted_at IS NULL AND NOT n.is_trashed`, slug).
+		Scan(&p.Title, &p.ContentMD, &p.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, false, nil
+	}
+	if err != nil {
+		return p, false, err
+	}
+	can, err := h.canShare(ctx, maker)
 	if err != nil || !can {
 		return p, false, err
 	}

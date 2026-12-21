@@ -115,6 +115,7 @@ async function openManage(id) {
     const data = await ctx.api('GET', `/api/workspaces/${encodeURIComponent(id)}/members`);
     if (data.workspace.role === 'owner') {
       data.audit = (await ctx.api('GET', `/api/workspaces/${encodeURIComponent(id)}/audit`)).entries || [];
+      data.shares = (await ctx.api('GET', `/api/shares?workspace_id=${encodeURIComponent(id)}`)).links || [];
     }
     if (managing === id) manageData = data;
   } catch (err) {
@@ -130,7 +131,7 @@ function manageView() {
   const { el } = ctx;
   const back = el('button', { class: 'text-btn', onclick: () => { managing = null; manageData = null; ctx.rerender(); } }, '← All workspaces');
   if (!manageData) return el('div', { class: 'acct-section' }, back, el('p', { class: 'acct-text muted' }, 'Loading…'));
-  const { workspace: w, members, invites = [], audit = [] } = manageData;
+  const { workspace: w, members, invites = [], audit = [], shares = [] } = manageData;
   const owner = w.role === 'owner';
   const base = `/api/workspaces/${encodeURIComponent(w.id)}`;
   const box = el('div', { class: 'acct-section ws-manage' }, back,
@@ -229,6 +230,39 @@ function manageView() {
       }, 'Workspace renamed.');
     } }, name, save));
 
+    // Share links: who may make them, and every active one.
+    const who = el('select', { class: 'field small', 'aria-label': 'Who can share links' },
+      el('option', { value: 'owner' }, 'Owners only'), el('option', { value: 'editor' }, 'Owners and editors'));
+    who.value = w.share_role || 'owner';
+    who.addEventListener('change', () => {
+      if (who.value === 'owner' && shares.some((l) => l.created_by !== ctx.email())
+        && !confirm('Links that editors made will stop working. Continue?')) { who.value = 'editor'; return; }
+      act(who, async () => {
+        await ctx.api('PATCH', base, { share_role: who.value });
+        await reloadManage();
+      }, who.value === 'owner' ? 'Only owners can share links now.' : 'Owners and editors can share links now.');
+    });
+    box.append(el('p', { class: 'acct-label' }, `Share links · ${shares.length}`),
+      el('label', { class: 'acct-row' }, el('span', { class: 'acct-text' }, 'Who can share links'), who),
+      el('p', { class: 'acct-text muted' }, w.read_only
+        ? 'This workspace\'s plan has ended, so its links are paused.'
+        : 'Viewers can\'t share. A link stops when the person who made it leaves or can no longer share. Role-only blocks never show on a shared page.'));
+    if (shares.length) {
+      box.append(el('ul', { class: 'devices' }, shares.map((l) => {
+        const stop = el('button', { class: 'text-btn danger', onclick: () => {
+          if (!confirm(`Stop sharing "${l.title || 'Untitled'}"? The link stops working right away.`)) return;
+          act(stop, async () => {
+            await ctx.api('DELETE', `/api/shares/${encodeURIComponent(l.slug)}`);
+            await reloadManage();
+          }, 'Link stopped.');
+        } }, 'Stop');
+        return el('li', { class: 'device' },
+          el('div', { class: 'device-main' },
+            el('a', { class: 'device-name', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.title || 'Untitled'),
+            el('span', { class: 'device-meta' }, l.live ? `${l.created_by} · ${fmtDate(l.created_at)}` : `${l.created_by} · paused`)), stop);
+      })));
+    }
+
     // Activity
     if (audit.length) {
       const now = new Date();
@@ -282,10 +316,17 @@ const ACTIONS = {
   'ai.proposal_create': 'sent an AI proposal or report',
   'ai.proposal_decide': 'handled an AI proposal',
   'ai.feed_approve': 'approved held feed items',
+  'workspace.share_setting': 'changed who can share links',
+  'share.create': 'shared a note by link',
+  'share.update': 'changed a share link',
+  'share.revoke': 'stopped a share link',
 };
 
 function describe(a) {
   const verb = ACTIONS[a.action] || a.action;
+  if (a.action === 'workspace.share_setting') {
+    return `${a.actor || 'Someone'} ${verb} to ${a.detail?.share_role === 'editor' ? 'owners and editors' : 'owners only'}`;
+  }
   const target = a.target && !['invite.accept', 'member.leave', 'invite.decline'].includes(a.action) ? ` ${a.target}` : '';
   const role = a.detail?.to ? ` to ${roleName(a.detail.to).toLowerCase()}` : a.detail?.role ? ` as ${roleName(a.detail.role).toLowerCase()}` : '';
   return `${a.actor || 'Someone'} ${verb}${target}${role}`;

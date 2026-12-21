@@ -35,6 +35,12 @@ const (
 	PlanEnterprise    = "enterprise"
 )
 
+// Who may make share links (workspaces.share_role).
+const (
+	ShareOwners  = "owner"
+	ShareEditors = "editor"
+)
+
 // Roles.
 const (
 	RoleOwner  = "owner"
@@ -314,6 +320,8 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, ws)
 }
 
+// handleRename changes workspace settings (owner only): the name, who may
+// make share links, or both.
 func (h *Handler) handleRename(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.caller(w, r, true)
 	if !ok {
@@ -324,21 +332,43 @@ func (h *Handler) handleRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name string `json:"name"`
+		Name      *string `json:"name"`
+		ShareRole *string `json:"share_role"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	name, ok := cleanName(in.Name)
-	if !ok {
-		jsonError(w, http.StatusBadRequest, "Give the workspace a name (up to 80 characters).")
+	if in.Name == nil && in.ShareRole == nil {
+		jsonError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	if err := h.store.Rename(r.Context(), id, ws, name); err != nil {
-		h.answer(w, "rename workspace", err)
-		return
+	out := map[string]string{}
+	if in.ShareRole != nil {
+		if *in.ShareRole != ShareOwners && *in.ShareRole != ShareEditors {
+			jsonError(w, http.StatusBadRequest, "Pick who can share links: owner or editor.")
+			return
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"name": name})
+	var name string
+	if in.Name != nil {
+		if name, ok = cleanName(*in.Name); !ok {
+			jsonError(w, http.StatusBadRequest, "Give the workspace a name (up to 80 characters).")
+			return
+		}
+		if err := h.store.Rename(r.Context(), id, ws, name); err != nil {
+			h.answer(w, "rename workspace", err)
+			return
+		}
+		out["name"] = name
+	}
+	if in.ShareRole != nil {
+		if err := h.store.SetShareRole(r.Context(), id, ws, *in.ShareRole); err != nil {
+			h.answer(w, "workspace share setting", err)
+			return
+		}
+		out["share_role"] = *in.ShareRole
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
