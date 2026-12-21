@@ -1,7 +1,9 @@
 // First-visit note, typed out by the landing typewriter.
 export const WELCOME = `# Welcome to Shazydoc
 
-Calm **Markdown** notes, free and *100% local* in your browser. No login, no server.
+**Markdown notes your AI can read and write.**
+
+Start without an account. Sync, share with your team, and connect agents over MCP when you're ready.
 
 > Click anywhere to start writing. Feel free to delete this note.
 
