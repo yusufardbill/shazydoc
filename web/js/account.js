@@ -141,7 +141,8 @@ function syncCard() {
   if (s.usage && s.limits) {
     const full = s.overLimit > 0 || s.usage.notes >= s.limits.notes || s.usage.bytes >= s.limits.total_bytes;
     card.append(el('p', { class: 'acct-text muted' },
-      `${s.usage.notes} of ${s.limits.notes.toLocaleString('en')} notes · ${mb(s.usage.bytes)} MB of ${Math.round(s.limits.total_bytes / MB)} MB`));
+      `${s.usage.notes} of ${s.limits.notes.toLocaleString('en')} notes · ${mb(s.usage.bytes)} MB of ${Math.round(s.limits.total_bytes / MB)} MB`
+      + (s.limits.image_bytes ? ` · images ${mb(s.usage.image_bytes || 0)} MB of ${Math.round(s.limits.image_bytes / MB)} MB` : '')));
     if (full) {
       card.append(el('p', { class: 'acct-text acct-warn' },
         s.overLimit

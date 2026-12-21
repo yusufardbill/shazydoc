@@ -13,10 +13,11 @@ import { GUIDE_TAG, guideNotes } from './guide.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
-import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus } from './sync.js';
+import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, fetchImage } from './sync.js';
 import { mergeHistory } from './syncplan.js';
 import { openPackDialog, isPackOpen } from './packui.js';
 import { linkTargets, linkedFrom } from './links.js';
+import { prepareImage, altFromName, imageMarkdown, imageIds, sha256Hex } from './images.js';
 
 setPurifier(DOMPurify);
 
@@ -472,6 +473,56 @@ function setView(view, tag = null) {
   renderAll();
 }
 
+// ---------- images ----------
+// Pictures live in IndexedDB; ones this browser doesn't have yet come from
+// the note's space in the cloud (sync.js) and are kept after that.
+const imageUrls = new Map(); // id -> object URL
+
+async function imageBlob(id, wsId) {
+  const rec = await db.getImage(id);
+  if (rec) return rec.blob;
+  const blob = await fetchImage(id, wsId);
+  if (!blob) return null;
+  await db.putImage({ id, type: blob.type, blob, size: blob.size, ws: wsId || null, created: new Date().toISOString() });
+  return blob;
+}
+
+async function imageUrl(id) {
+  if (imageUrls.has(id)) return imageUrls.get(id);
+  const blob = await imageBlob(id, current()?.workspace_id || null);
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  imageUrls.set(id, url);
+  return url;
+}
+
+async function addImages(files) {
+  const n = current();
+  if (!n || !editable(n)) { toast(readOnlyText(n?.workspace_id)); return []; }
+  const lines = [];
+  for (const f of files) {
+    try {
+      const img = await prepareImage(f);
+      await db.putImage({ ...img, ws: n.workspace_id || null, created: new Date().toISOString() });
+      lines.push(imageMarkdown(altFromName(f.name), img.id));
+    } catch (e) {
+      toast(files.length > 1 ? `${f.name}: ${e.message}` : e.message, 5000);
+    }
+  }
+  return lines;
+}
+
+// id -> data: URL for the pictures a note uses, for exports. Missing ones
+// are left out (the export shows their alt text).
+async function imageDataUrls(n) {
+  const out = {};
+  for (const id of imageIds(n.content_md)) {
+    const blob = await imageBlob(id, n.workspace_id || null).catch(() => null);
+    if (blob) out[id] = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => resolve(null); r.readAsDataURL(blob); });
+  }
+  return out;
+}
+
 // ---------- export ----------
 function exportNote(n, kind) {
   if (!n) return;
@@ -479,7 +530,8 @@ function exportNote(n, kind) {
   if (kind === 'md') download(noteFilename(n, 'md'), n.content_md, 'text/markdown;charset=utf-8');
   if (kind === 'html') {
     // Exports always use the light diagram theme.
-    renderWithDiagrams(n.content_md, (src) => renderMermaidSvg(src, 'light'))
+    imageDataUrls(n)
+      .then((images) => renderWithDiagrams(n.content_md, (src) => renderMermaidSvg(src, 'light'), images))
       .then((body) => download(noteFilename(n, 'html'), toStandaloneHtml(n.title, n.content_md, body), 'text/html;charset=utf-8'))
       .catch((e) => toast(`Export failed: ${e.message}`));
   }
@@ -487,7 +539,8 @@ function exportNote(n, kind) {
 }
 
 async function printNote(n) {
-  const { html, token, sources, svgs } = await renderDiagramParts(n.content_md, (src) => renderMermaidSvg(src, 'light'));
+  const images = await imageDataUrls(n);
+  const { html, token, sources, svgs } = await renderDiagramParts(n.content_md, (src) => renderMermaidSvg(src, 'light'), images);
   const frag = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
   const urls = [];
   const slot = new RegExp(`^${token}(\\d+)$`);
@@ -528,11 +581,19 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 // Backups hold personal notes only: workspace notes belong to the workspace
 // and stay in its cloud copy.
-function backup(kind) {
+// The ZIP also holds the pictures personal notes use; JSON is text only.
+async function backup(kind) {
   flushSave();
   const notes = personalNotes();
   if (kind === 'json') download(`shazydoc-backup-${stamp()}.json`, backupJson(notes), 'application/json');
-  else download(`shazydoc-backup-${stamp()}.zip`, new Blob([backupZip(notes)], { type: 'application/zip' }));
+  else {
+    const used = new Set(notes.filter(isLive).flatMap((n) => imageIds(n.content_md)));
+    const images = [];
+    for (const r of await db.allImages().catch(() => [])) {
+      if (used.has(r.id)) images.push({ id: r.id, type: r.type, bytes: new Uint8Array(await r.blob.arrayBuffer()) });
+    }
+    download(`shazydoc-backup-${stamp()}.zip`, new Blob([backupZip(notes, images)], { type: 'application/zip' }));
+  }
   markBackup();
   toast('Backup downloaded.');
 }
@@ -566,6 +627,11 @@ async function restoreFile(file) {
   if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
     const r = readZip(new Uint8Array(await file.arrayBuffer()));
     incoming = r.backup ? parseBackup(r.backup) : r.markdown.map((f) => noteFromMarkdownFile(f.name, f.text));
+    for (const img of r.images) {
+      if (await sha256Hex(img.bytes) !== img.id) continue; // changed since the backup: its id would lie
+      const blob = new Blob([img.bytes], { type: img.type });
+      await db.putImage({ id: img.id, type: img.type, blob, size: blob.size, ws: null, created: new Date().toISOString() });
+    }
   } else {
     incoming = parseBackup(JSON.parse(await file.text()));
   }
@@ -1061,6 +1127,7 @@ async function boot() {
       targets: (q) => { const n = current(); return n ? linkTargets(q, live().filter((x) => (x.workspace_id || null) === (n.workspace_id || null)), n.id) : []; },
       open: openLinkedNote,
     },
+    images: { url: imageUrl, add: addImages },
   });
   bindEvents();
 

@@ -308,7 +308,8 @@ type rpcServer struct {
 
 // noteLinksHint tells agents how links between notes look.
 const noteLinksHint = "A Markdown link whose URL is note:<id>, like [Release plan](note:<id>), points to another note; " +
-	"read it with get_doc and that id, and link notes the same way when you write. "
+	"read it with get_doc and that id, and link notes the same way when you write. " +
+	"An image shows as ![alt](img:<id>); you can't open it, so go by its alt text, and keep these lines as they are when you edit. "
 
 var personalServer = rpcServer{
 	title: "Shazydoc (read-only)",

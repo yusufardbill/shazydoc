@@ -50,8 +50,8 @@ The pairs above are examples. Permissions come from the role (Owner, Editor, Vie
 
 | Tier | Audience & capacity | Main features | Price / method |
 | :--- | :--- | :--- | :--- |
-| **Free (Local-First)** | Everyone, local in the browser, with a small cloud taste | Unlimited notes in the browser, `#nested/tag`, local search, export `.md`/`.html`/PDF, backup/restore JSON/ZIP. With an account: cloud sync up to **50 notes or 1 MB on 1 device**, personal MCP with **1 token (read-only or read & write) and 100 tool calls a day** | **Rp0** forever |
-| **Pro Individual Contributor** | **1 user** (no RBAC) | Cloud sync (20,000 notes, 200 MB, max. 3 devices), *public share link*, personal Phase 2 features (*AI Context Pack* & personal MCP without a daily cap) | Monthly / yearly *(to validate: ~Rp15k–20k/month or ~Rp120k–149k/year)* |
+| **Free (Local-First)** | Everyone, local in the browser, with a small cloud taste | Unlimited notes in the browser, `#nested/tag`, local search, export `.md`/`.html`/PDF, backup/restore JSON/ZIP. With an account: cloud sync up to **50 notes or 1 MB on 1 device** plus **10 MB of synced images**, personal MCP with **1 token (read-only or read & write) and 100 tool calls a day** | **Rp0** forever |
+| **Pro Individual Contributor** | **1 user** (no RBAC) | Cloud sync (20,000 notes, 200 MB, max. 3 devices, 500 MB of images), *public share link*, personal Phase 2 features (*AI Context Pack* & personal MCP without a daily cap) | Monthly / yearly *(to validate: ~Rp15k–20k/month or ~Rp120k–149k/year)* |
 | **Pro Team** | **Up to 10 users** | Everything in Pro + shared workspace, **full RBAC** (`Owner`, `Editor`, `Viewer`), RBAC audit log, Phase 2 collaboration features | Team plan monthly / yearly *(price set during validation)* |
 | **Enterprise** | **>10 users / special needs** | Custom quotas, priority support, *self-host* / SLA / custom integration options | **Chat with admin** |
 

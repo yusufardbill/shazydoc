@@ -34,6 +34,7 @@ Type plain Markdown. Marks like \`#\`, \`**\` and \`*\` hide when the cursor mov
 - **Tasks:** \`- [ ] todo\` and \`- [x] done\`; click the box to tick it
 - **Links:** \`[text](https://example.com)\`
 - **Links to other notes:** type \`[[\` and pick a note from the list; see the note links guide
+- **Images:** paste a screenshot or drop a picture into a note; see the images guide
 - **Code:** \`\`inline\`\` or a fenced block with three backticks
 - **Tables:** Markdown pipe tables show as a table
 - **Diagrams:** a \`\`\`mermaid block is drawn under its source
@@ -58,6 +59,16 @@ Type \`[[\` in a note, then a few letters of another note's title, and pick it f
 - A link to a deleted note shows dashed and opens nothing.
 - In the Markdown it looks like \`[Release plan](note:…)\`. On the line you're editing, Ctrl/⌘ click opens it.
 - Exports and share links show the link's text without the link, since the other note isn't part of the page.
+`],
+  ['images', `# Guide: Images
+
+Paste a screenshot (Ctrl/⌘ V) or drag a picture into a note. It shows in the note, and its line looks like \`![Image](img:…)\` when the cursor is on it. Change the text in the brackets to describe the picture. Delete the line to remove it.
+
+- PNG, JPEG, WebP and GIF work. Large pictures are made smaller first (1600 px on the longest side), so they load fast. A small GIF stays animated.
+- Pictures are kept in this browser with your notes. With cloud sync on, they upload too and show on your other devices. In a workspace, every member sees them.
+- **Storage:** synced images count apart from notes. The Free plan includes 10 MB of images, Pro Individual 500 MB, and a workspace 500 MB. When it's full, new pictures stay on this device until there's room.
+- A picture you removed from every note is deleted from the cloud an hour later.
+- Share links and HTML or PDF exports show the pictures. A Backup ZIP keeps them; a JSON backup and a .md export keep only the \`img:\` line.
 `],
   ['tags', `# Guide: Tags and search
 
@@ -89,7 +100,7 @@ Shazydoc is local-first. Notes are stored in this browser (IndexedDB), so they w
 
 Browser data can be cleared, so back up from the **Local-first** menu at the bottom left:
 
-- **Backup ZIP:** every note as a .md file, plus a backup file to restore from
+- **Backup ZIP:** every note as a .md file, the pictures they use, plus a backup file to restore from
 - **Backup JSON:** one file with every note
 - **Restore:** bring a backup back; a newer copy here is kept, and older versions go to history
 - **Import .md:** add Markdown files as new notes
@@ -106,7 +117,7 @@ An account is optional. Open the account button at the top right and sign in wit
 - If the same note changed in two places, the newest edit wins and the other version goes to the note's history.
 - Cloud notes are not end-to-end encrypted.
 
-**Plans.** The Free plan syncs up to 50 notes or 1 MB on 1 device. Pro Individual syncs up to 20,000 notes and 200 MB on up to 3 devices, with share links. If you're in a paid team workspace, you get 3 devices on any plan. Over a limit nothing is lost: synced notes stay readable, editable and deletable, you just can't add more until you upgrade or make room. Notes kept only in this browser have no limit. See the plans from the account menu.
+**Plans.** The Free plan syncs up to 50 notes or 1 MB on 1 device, plus 10 MB of images. Pro Individual syncs up to 20,000 notes and 200 MB on up to 3 devices, plus 500 MB of images, with share links. If you're in a paid team workspace, you get 3 devices on any plan. Over a limit nothing is lost: synced notes stay readable, editable and deletable, you just can't add more until you upgrade or make room. Notes kept only in this browser have no limit. See the plans from the account menu.
 `],
   ['history', `# Guide: Version history
 

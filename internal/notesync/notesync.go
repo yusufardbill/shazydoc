@@ -81,6 +81,7 @@ type Handler struct {
 	mux     *http.ServeMux
 	pullRL  *ratelimit.Limiter
 	pushRL  *ratelimit.Limiter
+	imageRL *ratelimit.Limiter
 	now     func() time.Time
 }
 
@@ -97,12 +98,16 @@ func New(pool *pgxpool.Pool, auth Authenticator, entitle Entitlement, log *slog.
 		mux:     http.NewServeMux(),
 		pullRL:  ratelimit.New(120, time.Minute),
 		pushRL:  ratelimit.New(60, time.Minute),
+		imageRL: ratelimit.New(300, time.Minute),
 		now:     time.Now,
 	}
 	h.mux.HandleFunc("GET /api/sync/status", h.handleStatus)
 	h.mux.HandleFunc("GET /api/sync/pull", h.handlePull)
 	h.mux.HandleFunc("POST /api/sync/push", h.handlePush)
 	h.mux.HandleFunc("GET /api/sync/history", h.handleHistory)
+	h.mux.HandleFunc("POST /api/sync/images/check", h.handleImageCheck)
+	h.mux.HandleFunc("PUT /api/sync/images/{id}", h.handleImagePut)
+	h.mux.HandleFunc("GET /api/sync/images/{id}", h.handleImageGet)
 	h.mux.HandleFunc("/api/sync/", func(w http.ResponseWriter, r *http.Request) { jsonError(w, http.StatusNotFound, "not found") })
 	return h
 }
@@ -184,11 +189,13 @@ type limits struct {
 	TotalBytes int64 `json:"total_bytes"`
 	Notes      int   `json:"notes"`
 	PushNotes  int   `json:"push_notes"`
+	ImageBytes int64 `json:"image_bytes"`
 }
 
 // limitsOf is what an account with quota q may sync.
 func limitsOf(q billing.Quota) limits {
-	l := limits{NoteBytes: MaxNoteBytes, TotalBytes: min(q.Bytes, MaxTotalBytes), Notes: min(q.Notes, MaxNotes), PushNotes: MaxPushNotes}
+	l := limits{NoteBytes: MaxNoteBytes, TotalBytes: min(q.Bytes, MaxTotalBytes), Notes: min(q.Notes, MaxNotes), PushNotes: MaxPushNotes,
+		ImageBytes: imageLimit(q.ImageBytes)}
 	l.NoteBytes = int(min(int64(l.NoteBytes), l.TotalBytes))
 	return l
 }

@@ -67,13 +67,14 @@ type Quota struct {
 	Devices        int   `json:"devices"`           // signed-in browsers
 	MCPTokens      int   `json:"mcp_tokens"`        // active personal AI tokens
 	MCPCallsPerDay int   `json:"mcp_calls_per_day"` // personal MCP tool calls
+	ImageBytes     int64 `json:"image_bytes"`       // synced personal images in total
 }
 
 // Quotas. Over a quota nothing is lost: synced notes stay readable, editable
 // and deletable, only adding more waits for an upgrade.
 var (
-	FreeQuota = Quota{Notes: 50, Bytes: 1 << 20, Devices: 1, MCPTokens: 1, MCPCallsPerDay: 100}
-	PaidQuota = Quota{Notes: 20_000, Bytes: 200 << 20, Devices: 3}
+	FreeQuota = Quota{Notes: 50, Bytes: 1 << 20, Devices: 1, MCPTokens: 1, MCPCallsPerDay: 100, ImageBytes: 10 << 20}
+	PaidQuota = Quota{Notes: 20_000, Bytes: 200 << 20, Devices: 3, ImageBytes: 500 << 20}
 )
 
 // QuotaOf returns a plan's quota.

@@ -19,9 +19,9 @@ export const PRICES = {
 
 const TIERS = [
   { id: 'free', name: 'Free', who: 'Local-first, for everyone',
-    features: ['Unlimited notes in this browser', 'Nested #tags, local search and export', 'Cloud sync: 50 notes or 1 MB, 1 device', 'AI access (MCP): 1 token, 100 calls a day'] },
+    features: ['Unlimited notes in this browser', 'Nested #tags, local search and export', 'Cloud sync: 50 notes or 1 MB, 1 device', 'Synced images: 10 MB', 'AI access (MCP): 1 token, 100 calls a day'] },
   { id: 'pro_individual', name: 'Pro Individual', who: '1 person',
-    features: ['Everything in Free', 'Cloud sync: 20,000 notes, 200 MB, 3 devices', 'Public share links', 'AI access (MCP) without a daily cap'] },
+    features: ['Everything in Free', 'Cloud sync: 20,000 notes, 200 MB, 3 devices', 'Synced images: 500 MB', 'Public share links', 'AI access (MCP) without a daily cap'] },
   { id: 'pro_team', name: 'Pro Team', who: 'Up to 10 people',
     features: ['Everything in Pro Individual', 'Shared workspaces', 'Owner, Editor and Viewer roles', 'Activity log'] },
   { id: 'enterprise', name: 'Enterprise', who: 'More than 10 people or special needs',

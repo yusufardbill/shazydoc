@@ -126,6 +126,24 @@ func TestShareLinks(t *testing.T) {
 		t.Fatalf("public JSON leaks owner: %s", b)
 	}
 
+	// Images: only those the shared note shows, from the maker's images.
+	shown, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	for _, id := range []string{shown, other} {
+		if _, err := pool.Exec(ctx, `INSERT INTO images (user_id, id, mime, size, data) VALUES ($1, $2, 'image/gif', 7, 'GIF89a!')`, alice, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE notes SET content_md = content_md || '\n![shot](img:' || $2 || ')' WHERE user_id = $1 AND id = 'note-aaaa-1'`, alice, shown); err != nil {
+		t.Fatal(err)
+	}
+	if code, hd, b := do("", "GET", "/api/p/"+link.Slug+"/images/"+shown, nil); code != 200 || string(b) != "GIF89a!" ||
+		hd.Get("Content-Type") != "image/gif" || hd.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("shared image: %d %v %s", code, hd, b)
+	}
+	if code, _, _ := do("", "GET", "/api/p/"+link.Slug+"/images/"+other, nil); code != 404 {
+		t.Fatalf("image not in the note: %d", code)
+	}
+
 	// Indexing can be allowed.
 	if code, _, _ := do(alice, "PATCH", "/api/shares/"+link.Slug, map[string]any{"noindex": false}); code != 200 {
 		t.Fatalf("patch: %d", code)
@@ -169,6 +187,9 @@ func TestShareLinks(t *testing.T) {
 	}
 	if code, _, _ := do("", "GET", "/p/"+link.Slug, nil); code != 404 {
 		t.Fatalf("revoked page: %d", code)
+	}
+	if code, _, _ := do("", "GET", "/api/p/"+link.Slug+"/images/"+shown, nil); code != 404 {
+		t.Fatalf("revoked image: %d", code)
 	}
 	code, _, b = do(alice, "POST", "/api/shares", map[string]any{"note_id": "note-aaaa-1"})
 	var fresh share.Link

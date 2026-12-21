@@ -5,8 +5,10 @@
 // Workspace notes (M4) live in the same notes store with workspace_id set;
 // their sync records are in wsync and their cursors in meta as
 // cursor:<workspace id>, so personal sync can be reset on its own.
+// images (v4) holds pictures in notes: { id (SHA-256), type, blob, size,
+// ws (the workspace it came with, null for personal), created }.
 const DB_NAME = 'shazydoc';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 let dbPromise = null;
 
 function req(r) {
@@ -41,6 +43,7 @@ export function openDB() {
       if (!db.objectStoreNames.contains('sync')) db.createObjectStore('sync', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('wsync')) db.createObjectStore('wsync', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('images')) db.createObjectStore('images', { keyPath: 'id' });
     };
     r.onsuccess = () => {
       const db = r.result;
@@ -102,7 +105,7 @@ export async function putMeta(entries) {
 export async function dropWorkspaces(ids = null) {
   const want = ids && new Set(ids);
   const db = await openDB();
-  const tx = db.transaction(['notes', 'history', 'wsync', 'meta'], 'readwrite');
+  const tx = db.transaction(['notes', 'history', 'wsync', 'meta', 'images'], 'readwrite');
   const removed = [];
   const notes = await req(tx.objectStore('notes').getAll());
   const hist = tx.objectStore('history').index('note_id');
@@ -115,7 +118,17 @@ export async function dropWorkspaces(ids = null) {
   }
   const meta = await req(tx.objectStore('meta').getAllKeys());
   for (const k of meta) {
-    if (typeof k === 'string' && k.startsWith('cursor:') && (!want || want.has(k.slice(7)))) tx.objectStore('meta').delete(k);
+    if (typeof k !== 'string') continue;
+    if (k.startsWith('cursor:') && (!want || want.has(k.slice(7)))) tx.objectStore('meta').delete(k);
+    if (k.startsWith('images:cursor:') && (!want || want.has(k.slice(14)))) tx.objectStore('meta').delete(k);
+  }
+  // Pictures that came with those workspaces go too.
+  const imgs = await req(tx.objectStore('images').getAllKeys());
+  for (const id of imgs) {
+    tx.objectStore('images').get(id).onsuccess = (e) => {
+      const r = e.target.result;
+      if (r && r.ws && (!want || want.has(r.ws))) tx.objectStore('images').delete(id);
+    };
   }
   if (!want) tx.objectStore('wsync').clear();
   await done(tx);
@@ -130,7 +143,32 @@ export async function resetSync(account) {
   tx.objectStore('sync').clear();
   tx.objectStore('meta').put({ key: 'account', value: account });
   tx.objectStore('meta').put({ key: 'cursor', value: 0 });
+  tx.objectStore('meta').delete('images:cursor');
   return done(tx);
+}
+
+export async function getImage(id) {
+  const db = await openDB();
+  return req(db.transaction('images').objectStore('images').get(id));
+}
+
+// Stores a picture. One kept for a workspace becomes personal when a
+// personal note uses it too, so leaving the workspace doesn't remove it.
+export async function putImage(rec) {
+  const db = await openDB();
+  const tx = db.transaction('images', 'readwrite');
+  const store = tx.objectStore('images');
+  store.get(rec.id).onsuccess = (e) => {
+    const old = e.target.result;
+    if (!old) store.put(rec);
+    else if (old.ws && old.ws !== rec.ws) store.put({ ...old, ws: null });
+  };
+  return done(tx);
+}
+
+export async function allImages() {
+  const db = await openDB();
+  return req(db.transaction('images').objectStore('images').getAll());
 }
 
 export const putNote = (n) => putNotes([n]);

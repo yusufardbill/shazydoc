@@ -93,8 +93,9 @@ type Result struct {
 
 // Usage is what counts toward the quotas.
 type Usage struct {
-	Bytes int64 `json:"bytes"`
-	Notes int   `json:"notes"`
+	Bytes      int64 `json:"bytes"`
+	Notes      int   `json:"notes"`
+	ImageBytes int64 `json:"image_bytes"`
 }
 
 // Store holds the SQL. Every query is scoped to one user's notes or to one
@@ -150,28 +151,29 @@ func verifyLock(old *Note, content string) string {
 // or one workspace's notes as seen by a member. Table and column names are
 // constants, never input.
 type Scope struct {
-	notes, history, key string
-	id                  string // user_id or workspace_id
-	userID              string // the caller
-	workspace           bool
-	maxNotes            int   // the caller's plan quota; 0 is the store's ceiling
-	maxBytes            int64 // likewise
+	notes, history, images, key string
+	id                          string // user_id or workspace_id
+	userID                      string // the caller
+	workspace                   bool
+	maxNotes                    int   // the caller's plan quota; 0 is the store's ceiling
+	maxBytes                    int64 // likewise
+	maxImageBytes               int64 // likewise, for images
 }
 
 // WithQuota limits pushes in the scope to the plan quota q.
 func (s Scope) WithQuota(q billing.Quota) Scope {
-	s.maxNotes, s.maxBytes = q.Notes, q.Bytes
+	s.maxNotes, s.maxBytes, s.maxImageBytes = q.Notes, q.Bytes, q.ImageBytes
 	return s
 }
 
 // Personal is the user's own notes.
 func Personal(userID string) Scope {
-	return Scope{notes: "notes", history: "note_history", key: "user_id", id: userID, userID: userID}
+	return Scope{notes: "notes", history: "note_history", images: "images", key: "user_id", id: userID, userID: userID}
 }
 
 // Workspace is a workspace's notes, for userID if they are a member.
 func Workspace(workspaceID, userID string) Scope {
-	return Scope{notes: "workspace_notes", history: "workspace_note_history", key: "workspace_id",
+	return Scope{notes: "workspace_notes", history: "workspace_note_history", images: "workspace_images", key: "workspace_id",
 		id: workspaceID, userID: userID, workspace: true}
 }
 
@@ -253,8 +255,9 @@ type querier interface {
 
 func usage(ctx context.Context, q querier, s Scope) (Usage, error) {
 	var u Usage
-	err := q.QueryRow(ctx, `SELECT coalesce(sum(octet_length(content_md)), 0), count(*)
-		FROM `+s.notes+` WHERE `+s.key+` = $1 AND deleted_at IS NULL`, s.id).Scan(&u.Bytes, &u.Notes)
+	err := q.QueryRow(ctx, `SELECT coalesce(sum(octet_length(content_md)), 0), count(*),
+		(SELECT coalesce(sum(size), 0) FROM `+s.images+` WHERE `+s.key+` = $1)
+		FROM `+s.notes+` WHERE `+s.key+` = $1 AND deleted_at IS NULL`, s.id).Scan(&u.Bytes, &u.Notes, &u.ImageBytes)
 	return u, err
 }
 

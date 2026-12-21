@@ -3,6 +3,7 @@
 // Mermaid blocks stay as code here; the page loads no other scripts.
 import DOMPurify from 'dompurify';
 import { setPurifier, renderMarkdown } from './exporter.js';
+import { imageIds } from './images.js';
 
 setPurifier(DOMPurify);
 
@@ -27,7 +28,10 @@ async function load() {
   if (!res.ok) return fail("This link doesn't exist or is no longer shared.");
   const note = await res.json();
   const doc = $('share-doc');
-  doc.innerHTML = renderMarkdown(note.content_md || '');
+  // Pictures come from this link's own image address.
+  const images = {};
+  for (const id of imageIds(note.content_md || '')) images[id] = `/api/p/${encodeURIComponent(slug)}/images/${id}`;
+  doc.innerHTML = renderMarkdown(note.content_md || '', { images });
   if (!doc.querySelector('h1') && note.title) {
     const h = document.createElement('h1');
     h.textContent = note.title;

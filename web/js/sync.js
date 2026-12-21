@@ -9,6 +9,7 @@
 // access, signs out or another account signs in.
 import * as db from './db.js';
 import { pendingChanges, batches, planPushResult, planPulled, workspacesToDrop } from './syncplan.js';
+import { imageIds } from './images.js';
 
 const INTERVAL = 60_000;
 const EDIT_DELAY = 2_000;
@@ -180,6 +181,7 @@ async function runSync() {
   if (!session) return;
   if (running) { again = true; return; }
   running = true;
+  imageError = null;
   st.state = 'syncing';
   emit();
   try {
@@ -201,7 +203,7 @@ async function runSync() {
     });
     st.lastSync = Date.now();
     st.state = isOn() ? 'idle' : 'off';
-    if (!rejected.size && !wsError) st.error = null;
+    if (!rejected.size && !wsError) st.error = imageError;
   } catch (e) {
     handleError(e);
   } finally {
@@ -341,6 +343,77 @@ async function push(scope) {
   }
   if (errors.length) {
     st.error = errors.length === 1 ? `A note couldn't sync: ${errors[0]}` : `${errors.length} notes couldn't sync: ${errors[0]}`;
+  }
+  await pushImages(scope, changes);
+}
+
+// ---------- images ----------
+// After notes are pushed, upload the pictures they use that the server
+// doesn't have yet. meta images:<cursor key> lists the ones known to be
+// there, so a sync usually costs no request. A picture this browser doesn't
+// hold (added on another device) is left to that device.
+let imageError = null;
+const MAX_CHECK = 200;
+
+async function pushImages(scope, changes) {
+  const key = `images:${scope.cursorKey}`;
+  const { meta } = await db.syncState();
+  const known = new Set(meta[key] || []);
+  const want = new Set();
+  // Pictures in notes just pushed are checked even when known, since the
+  // server deletes ones no note used for an hour (a restored old version).
+  for (const c of changes) for (const id of imageIds(c.content_md || '')) want.add(id);
+  for (const n of app.allNotes().filter(inScope(scope))) {
+    if (n.deleted_at) continue;
+    for (const id of imageIds(n.content_md || '')) if (!known.has(id)) want.add(id);
+  }
+  const held = [];
+  for (const id of want) {
+    if (held.length >= MAX_CHECK) break;
+    const rec = await db.getImage(id);
+    if (rec) held.push(rec);
+  }
+  if (!held.length) return;
+  const q = scopeOf(scope.ws);
+  try {
+    const { missing, room } = await api('POST', `/api/sync/images/check${q}`, { ids: held.map((r) => r.id) });
+    const gone = new Set(missing);
+    let left = room;
+    for (const r of held) {
+      if (!gone.has(r.id)) { known.add(r.id); continue; }
+      if (r.size > left) {
+        imageError = scope.ws
+          ? "This workspace's image storage is full. New images stay on this device."
+          : "Your plan's image storage is full. New images stay on this device until you upgrade or remove some.";
+        continue;
+      }
+      const res = await fetch(`/api/sync/images/${r.id}${q}`, {
+        method: 'PUT', body: r.blob, credentials: 'same-origin',
+        headers: { 'Content-Type': r.type, ...(session?.csrf ? { 'X-CSRF-Token': session.csrf } : {}) },
+      });
+      if (res.ok) { known.add(r.id); left -= r.size; continue; }
+      const data = await res.json().catch(() => ({}));
+      imageError = data.error || `An image couldn't sync (${res.status}).`;
+      if (res.status === 401 || res.status === 403) break;
+    }
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 401) throw e;
+    imageError = e instanceof HttpError ? e.message : null; // offline: try next time
+  }
+  await db.putMeta([{ key, value: [...known] }]);
+  if (imageError) st.error = imageError;
+}
+
+// Downloads a picture this browser doesn't have, from the note's space.
+// null when it isn't synced (or sync is off for that space).
+export async function fetchImage(id, wsId) {
+  if (!session || (!wsId && !isOn())) return null;
+  try {
+    const res = await fetch(`/api/sync/images/${id}${scopeOf(wsId)}`, { credentials: 'same-origin' });
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch (_) {
+    return null;
   }
 }
 

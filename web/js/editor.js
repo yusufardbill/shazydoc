@@ -10,6 +10,7 @@ import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { splitFrontmatter, tagRangesInLine, parseTable } from './parser.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { noteLinkId, noteLink } from './links.js';
+import { imageId } from './images.js';
 
 const HIDE = Decoration.replace({});
 const mark = (cls) => Decoration.mark({ class: cls });
@@ -50,6 +51,86 @@ function activeLines(state) {
 // The callbacks the app gives createEditor, read by the decorations and the
 // [[ picker (one editor per page).
 let linkHooks = { resolve: () => null, targets: () => [], open: () => {} };
+// Pictures: url(id) resolves to an object URL or null; add(files) stores
+// pasted or dropped files and resolves to their Markdown lines.
+let imageHooks = { url: async () => null, add: async () => [] };
+
+// ---------- images ----------
+// ![alt](img:<id>) shows the picture unless the cursor is on its line; then
+// the Markdown comes back for editing. A click on the picture puts the
+// cursor there.
+class ImageWidget extends WidgetType {
+  constructor(id, alt) { super(); this.id = id; this.alt = alt; }
+  eq(o) { return o.id === this.id && o.alt === this.alt; }
+  get estimatedHeight() { return 240; }
+  ignoreEvent() { return false; }
+  toDOM(view) {
+    const box = document.createElement('span');
+    box.className = 'md-image loading';
+    box.title = 'Click to edit';
+    const img = document.createElement('img');
+    img.alt = this.alt || 'Image';
+    box.append(img);
+    imageHooks.url(this.id).then((url) => {
+      if (!url) {
+        box.className = 'md-image missing';
+        box.textContent = `${this.alt || 'Image'} (not on this device yet)`;
+        return;
+      }
+      img.addEventListener('load', () => { box.classList.remove('loading'); view.requestMeasure(); }, { once: true });
+      img.src = url;
+    }, () => { box.className = 'md-image missing'; box.textContent = `${this.alt || 'Image'} (couldn't load)`; });
+    box.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const pos = view.posAtDOM(box);
+      view.dispatch({ selection: { anchor: pos } });
+      view.focus();
+    });
+    return box;
+  }
+}
+
+// Paste or drop image files: they go in as their own lines where the cursor
+// (or the drop) is.
+function imageFiles(list) {
+  return [...(list || [])].filter((f) => f.type.startsWith('image/'));
+}
+
+async function insertImages(view, files, at) {
+  const lines = await imageHooks.add(files);
+  if (!lines.length || !view.state.facet(EditorView.editable)) return;
+  const { doc } = view.state;
+  const pos = Math.min(at ?? view.state.selection.main.head, doc.length);
+  const before = pos > 0 && doc.sliceString(pos - 1, pos) !== '\n' ? '\n' : '';
+  const after = pos < doc.length && doc.sliceString(pos, pos + 1) !== '\n' ? '\n' : '';
+  const insert = `${before}${lines.join('\n')}${after}`;
+  view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length }, userEvent: 'input.paste' });
+  view.focus();
+}
+
+const imageInput = EditorView.domEventHandlers({
+  paste(e, view) {
+    const files = imageFiles(e.clipboardData?.files);
+    if (!files.length || view.state.readOnly) return false;
+    e.preventDefault();
+    insertImages(view, files, view.state.selection.main.head);
+    return true;
+  },
+  dragover(e, view) {
+    if (view.state.readOnly || ![...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file')) return false;
+    e.preventDefault();
+    return true;
+  },
+  drop(e, view) {
+    const files = imageFiles(e.dataTransfer?.files);
+    if (!files.length || view.state.readOnly) return false;
+    e.preventDefault();
+    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+    insertImages(view, files, pos == null ? null : view.state.doc.lineAt(pos).to);
+    return true;
+  },
+});
 
 function noteLinkMark(id, view, rendered) {
   const ok = !!linkHooks.resolve(id);
@@ -211,6 +292,20 @@ function buildDecorations(view) {
               decos.push([node.from, node.to, target ? noteLinkMark(target, view, false) : mark('md-link')]);
               if (url) decos.push([url.from, url.to, mark('md-url')]);
             }
+            return false;
+          }
+          case 'Image': {
+            const img = node.node;
+            const url = img.getChild('URL');
+            const id = url ? imageId(doc.sliceString(url.from, url.to)) : null;
+            if (!id) return false;
+            const marks = img.getChildren('LinkMark');
+            if (isActive(node.from) || marks.length < 2) {
+              decos.push([url.from, url.to, mark('md-url md-image-src')]);
+              return false;
+            }
+            const alt = doc.sliceString(marks[0].to, marks[1].from).replace(/\\([\[\]\\])/g, '$1');
+            decos.push([node.from, node.to, Decoration.replace({ widget: new ImageWidget(id, alt) })]);
             return false;
           }
           case 'Blockquote': {
@@ -544,9 +639,10 @@ function bubblePlugin(bubble) {
 const nonceMeta = document.querySelector('meta[name="csp-nonce"]');
 const CSP_NONCE = nonceMeta && /^[A-Za-z0-9+/=]{16,}$/.test(nonceMeta.content) ? nonceMeta.content : '';
 
-export function createEditor({ parent, bubble, picker, links, onChange }) {
+export function createEditor({ parent, bubble, picker, links, images, onChange }) {
   let suppress = false;
   if (links) linkHooks = { ...linkHooks, ...links };
+  if (images) imageHooks = { ...imageHooks, ...images };
   let view;
   const extensions = () => [
     EditorView.cspNonce.of(CSP_NONCE),
@@ -572,6 +668,7 @@ export function createEditor({ parent, bubble, picker, links, onChange }) {
     EditorView.updateListener.of((u) => { if (u.docChanged && !suppress) onChange(u.state.doc.toString()); }),
     bubblePlugin(bubble),
     noteLinkClicks,
+    imageInput,
     ...(picker ? pickerPlugin(picker) : []),
   ];
   view = new EditorView({ parent, state: EditorState.create({ doc: '', extensions: extensions() }) });

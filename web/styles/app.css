@@ -355,6 +355,13 @@ a.btn { color: var(--text-primary); text-decoration: none; }
 .print-root figure.diagram img { max-width: 100%; }
 .mermaid-frame { position: absolute; width: 1200px; height: 800px; left: -10000px; top: 0; border: 0; visibility: hidden; }
 .cm-line.md-fence { font-variant-ligatures: none; }
+/* Pictures in notes */
+.md-image { display: block; margin: 6px 0; cursor: text; }
+.md-image img { display: block; max-width: 100%; max-height: 70vh; height: auto; border-radius: var(--r-sm); border: 1px solid var(--border-hairline); }
+.md-image.loading img { min-height: 48px; min-width: 120px; background: var(--bg-subtle, transparent); }
+.md-image.missing { display: inline-block; padding: 6px 10px; border: 1px dashed var(--border-hairline); border-radius: var(--r-sm); font: 400 13px/1.5 var(--font-ui); color: var(--text-muted); }
+.md-image-src { font-size: 0.85em; color: var(--text-muted); word-break: break-all; }
+.print-root img { max-width: 100%; }
 
 /* M4: spaces (personal or a shared workspace) */
 .space-picker { padding: 0 8px 12px; display: flex; flex-direction: column; gap: 4px; }

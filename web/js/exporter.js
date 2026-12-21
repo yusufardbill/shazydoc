@@ -8,6 +8,7 @@ import { splitFrontmatter } from './parser.js';
 import { labelRoleBlocks, roleLabels } from './lens.js';
 import { buildBackup, slugify } from './notes.js';
 import { noteLinkId } from './links.js';
+import { imageId, extOf, typeOfExt } from './images.js';
 
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
@@ -38,16 +39,39 @@ md.core.ruler.push('note_links', (state) => {
   }
 });
 
+// Pictures in notes (![alt](img:id)) point at nothing outside the app:
+// env.images maps an id to the URL to use (a data: URL in exports, the share
+// link's image address on a share page). Without one the picture becomes its
+// alt text.
+md.core.ruler.push('note_images', (state) => {
+  const urls = (state.env && state.env.images) || {};
+  for (const t of state.tokens) {
+    if (t.type !== 'inline' || !t.children) continue;
+    t.children = t.children.map((c) => {
+      if (c.type !== 'image') return c;
+      const id = imageId(c.attrGet('src') || '');
+      if (!id) return c;
+      const url = Object.prototype.hasOwnProperty.call(urls, id) ? urls[id] : null;
+      if (url) { c.attrSet('src', url); return c; }
+      const text = new state.Token('text', '', 0);
+      text.content = `[${c.content || 'Image'}]`;
+      return text;
+    });
+  }
+});
+
 const ALLOWED_TAGS = ['p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 's', 'del', 'code', 'pre',
   'blockquote', 'ul', 'ol', 'li', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input'];
 const ALLOWED_ATTR = ['href', 'title', 'src', 'alt', 'type', 'checked', 'disabled', 'start', 'align'];
 const SAFE_URL = /^(?:https?:|mailto:|#|\/(?!\/))/i;
+const SAFE_IMG = /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i;
 
 let purifier = null;
 export function setPurifier(p) {
   purifier = p;
   purifier.addHook('uponSanitizeAttribute', (node, data) => {
-    if ((data.attrName === 'href' || data.attrName === 'src') && !SAFE_URL.test(data.attrValue.trim())) {
+    const v = data.attrValue.trim();
+    if ((data.attrName === 'href' || data.attrName === 'src') && !SAFE_URL.test(v) && !(data.attrName === 'src' && node.tagName === 'IMG' && SAFE_IMG.test(v))) {
       data.keepAttr = false;
     }
     if (node.tagName === 'INPUT' && data.attrName === 'type' && data.attrValue !== 'checkbox') data.keepAttr = false;
@@ -101,8 +125,8 @@ export function insertDiagrams(html, token, sources, svgs) {
 // Markdown -> sanitized HTML plus the ```mermaid sources drawn by renderSvg
 // (async, returns a sanitized SVG string). renderSvg is only called when the
 // note has a mermaid block. Slots are left in `html` for the caller.
-export async function renderDiagramParts(text, renderSvg) {
-  const env = { diagrams: { token: slotToken(), sources: [] } };
+export async function renderDiagramParts(text, renderSvg, images = {}) {
+  const env = { diagrams: { token: slotToken(), sources: [] }, images };
   const html = renderMarkdown(text, env);
   const { sources, token } = env.diagrams;
   const svgs = [];
@@ -110,8 +134,8 @@ export async function renderDiagramParts(text, renderSvg) {
   return { html, token, sources, svgs };
 }
 
-export async function renderWithDiagrams(text, renderSvg) {
-  const r = await renderDiagramParts(text, renderSvg);
+export async function renderWithDiagrams(text, renderSvg, images = {}) {
+  const r = await renderDiagramParts(text, renderSvg, images);
   return r.sources.length ? insertDiagrams(r.html, r.token, r.sources, r.svgs) : r.html;
 }
 
@@ -156,9 +180,14 @@ export function backupJson(notes) {
   return JSON.stringify(buildBackup(notes), null, 2);
 }
 
-// ZIP = backup.json (lossless) + one readable .md per note.
-export function backupZip(notes) {
+// ZIP = backup.json (lossless) + one readable .md per note + the pictures
+// they use as images/<id>.<ext> ([{ id, type, bytes }]).
+export function backupZip(notes, images = []) {
   const files = { 'backup.json': strToU8(backupJson(notes)) };
+  for (const img of images) {
+    const ext = extOf(img.type);
+    if (ext) files[`images/${img.id}.${ext}`] = [img.bytes, { level: 0 }];
+  }
   const used = new Set();
   for (const n of buildBackup(notes).notes) {
     let base = `notes/${n.is_trashed ? 'trash/' : ''}${slugify(n.title)}`;
@@ -172,20 +201,30 @@ export function backupZip(notes) {
 
 const MAX_UNZIPPED = 100 * 1024 * 1024;
 
-// Returns { backup } when backup.json exists, else { markdown: [{name,text}] }.
+const ZIP_IMAGE = /^images\/([0-9a-f]{64})\.(webp|jpg|png|gif)$/;
+
+// Returns { backup, images } when backup.json exists, else { markdown:
+// [{name,text}], images }. images is [{ id, type, bytes }]; the caller checks
+// each id against its bytes.
 export function readZip(bytes) {
   let total = 0;
   const entries = unzipSync(bytes, {
     filter: (f) => {
       total += f.originalSize;
       if (total > MAX_UNZIPPED) throw new Error('ZIP contents are too large (max 100 MB).');
-      return f.name === 'backup.json' || /\.(md|markdown)$/i.test(f.name);
+      return f.name === 'backup.json' || /\.(md|markdown)$/i.test(f.name) || ZIP_IMAGE.test(f.name);
     },
   });
-  if (entries['backup.json']) return { backup: JSON.parse(strFromU8(entries['backup.json'])) };
+  const images = [];
+  for (const [name, bytes] of Object.entries(entries)) {
+    const m = ZIP_IMAGE.exec(name);
+    if (m) images.push({ id: m[1], type: typeOfExt(m[2]), bytes });
+  }
+  if (entries['backup.json']) return { backup: JSON.parse(strFromU8(entries['backup.json'])), images };
   return {
+    images,
     markdown: Object.entries(entries)
-      .filter(([name]) => !name.startsWith('__MACOSX/'))
+      .filter(([name]) => !name.startsWith('__MACOSX/') && !ZIP_IMAGE.test(name))
       .map(([name, data]) => ({ name: name.split('/').pop(), text: strFromU8(data) })),
   };
 }

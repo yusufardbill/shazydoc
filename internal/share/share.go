@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -62,6 +63,7 @@ type Handler struct {
 	mux      *http.ServeMux
 	publicRL *ratelimit.Limiter
 	readRL   *ratelimit.Limiter
+	imageRL  *ratelimit.Limiter
 	writeRL  *ratelimit.Limiter
 	now      func() time.Time
 }
@@ -77,6 +79,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 		mux:      http.NewServeMux(),
 		publicRL: ratelimit.New(120, time.Minute),
 		readRL:   ratelimit.New(120, time.Minute),
+		imageRL:  ratelimit.New(600, time.Minute),
 		writeRL:  ratelimit.New(30, time.Minute),
 		now:      time.Now,
 	}
@@ -86,6 +89,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 	m.HandleFunc("PATCH /api/shares/{slug}", h.handleUpdate)
 	m.HandleFunc("DELETE /api/shares/{slug}", h.handleRevoke)
 	m.HandleFunc("GET /api/p/{slug}", h.handlePublicJSON)
+	m.HandleFunc("GET /api/p/{slug}/images/{id}", h.handlePublicImage)
 	m.HandleFunc("GET /p/{slug}", h.handlePage)
 	notFound := func(w http.ResponseWriter, r *http.Request) { jsonError(w, http.StatusNotFound, "not found") }
 	m.HandleFunc("/api/shares/", notFound)
@@ -397,6 +401,8 @@ type public struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	ReportURL string    `json:"report_url,omitempty"`
 	noindex   bool
+	ownerID   string  // the link's maker, whose personal images a personal note uses
+	wsID      *string // set for a workspace note
 }
 
 // lookup finds a slug that may be shown now. withContent false skips the
@@ -421,6 +427,7 @@ func (h *Handler) lookup(ctx context.Context, slug string, withContent bool) (pu
 	if err != nil {
 		return p, false, err
 	}
+	p.ownerID, p.wsID = maker.UserID, wsID
 	if wsID != nil {
 		return h.lookupWorkspace(ctx, p, slug, withContent)
 	}
@@ -467,6 +474,52 @@ func (h *Handler) handlePublicJSON(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+var imageIDRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// handlePublicImage serves an image that the shared note shows, from the
+// note's scope (the maker's personal images or the workspace's). Any other
+// image, or one in a role-only block the page leaves out, is a 404.
+func (h *Handler) handlePublicImage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Robots-Tag", "noindex")
+	if !h.imageRL.Allow(h.cfg.ClientIP(r)) {
+		w.Header().Set("Retry-After", "60")
+		jsonError(w, http.StatusTooManyRequests, "Too many requests. Try again in a minute.")
+		return
+	}
+	id := r.PathValue("id")
+	p, ok, err := h.lookup(r.Context(), r.PathValue("slug"), true)
+	if err != nil {
+		h.fail(w, "public share image", err)
+		return
+	}
+	if !ok || !imageIDRe.MatchString(id) || !strings.Contains(p.ContentMD, "img:"+id) {
+		jsonError(w, http.StatusNotFound, "This image isn't shared.")
+		return
+	}
+	var mime string
+	var data []byte
+	if p.wsID != nil {
+		err = h.db.QueryRow(r.Context(), `SELECT mime, data FROM workspace_images WHERE workspace_id = $1 AND id = $2`, *p.wsID, id).Scan(&mime, &data)
+	} else {
+		err = h.db.QueryRow(r.Context(), `SELECT mime, data FROM images WHERE user_id = $1 AND id = $2`, p.ownerID, id).Scan(&mime, &data)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		jsonError(w, http.StatusNotFound, "This image isn't shared.")
+		return
+	}
+	if err != nil {
+		h.fail(w, "public share image", err)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	// Short, so a stopped link stops showing its images soon.
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write(data)
 }
 
 func (h *Handler) handlePage(w http.ResponseWriter, r *http.Request) {
