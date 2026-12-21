@@ -10,6 +10,7 @@ import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, 
 import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { GUIDE_TAG, guideNotes } from './guide.js';
+import { TEMPLATES, titleRange } from './templates.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
@@ -160,6 +161,7 @@ function renderSpaces() {
   note.hidden = !ws;
   if (ws) note.textContent = ws.read_only ? 'Read-only: plan ended' : ws.role === 'viewer' ? 'View only' : ws.role === 'owner' ? 'Owner' : 'Editor';
   $('[data-action="new-note"]').disabled = !canWrite();
+  $('[data-action="new-from-template"]').disabled = !canWrite();
 }
 
 // ---------- rendering ----------
@@ -410,6 +412,21 @@ async function createNote(content = '', { focus = true } = {}) {
   openNote(n.id, { focus: false });
   if (focus) { editor.focus(); editor.view.dispatch({ selection: { anchor: 0 } }); }
   return n;
+}
+
+// A new note from a built-in template, with its title selected to type over.
+async function createFromTemplate(t) {
+  const tag = state.tag && state.tag !== GUIDE_TAG ? `\n#${state.tag}\n` : '';
+  const n = await createNote(t.body + tag, { focus: false });
+  if (!n) return;
+  const [anchor, head] = titleRange(n.content_md);
+  editor.focus();
+  editor.view.dispatch({ selection: { anchor, head }, scrollIntoView: true });
+}
+
+function templateMenu(x, y) {
+  if (!canWrite()) { toast(readOnlyText()); return; }
+  openMenu(x, y, TEMPLATES.map((t) => ({ label: t.name, run: () => createFromTemplate(t) })));
 }
 
 async function updateNote(id, changes, msg) {
@@ -746,6 +763,8 @@ function copyToMenu(n, targets) {
 // ---------- quick switcher ----------
 const actions = () => [
   { label: 'New note', hint: `${MOD}${IS_MAC ? '⌥N' : 'Alt N'}`, icon: 'plus', run: () => createNote() },
+  { label: 'New from template…', icon: 'template', run: () => setTimeout(() => templateMenu(window.innerWidth / 2 - 120, 120)) },
+  ...TEMPLATES.map((t) => ({ label: `Template: ${t.name}`, icon: 'template', run: () => createFromTemplate(t), searchOnly: true })),
   { label: 'Toggle light/dark theme', icon: 'moon', run: toggleTheme },
   { label: 'Focus mode', hint: 'Esc to exit', icon: 'expand', run: () => toggleFocus(true) },
   { label: 'Export this note (.md)', icon: 'download', run: () => exportNote(current(), 'md') },
@@ -800,7 +819,7 @@ function renderSwitcher() {
     }))]);
     const tags = [...new Set([...notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)), GUIDE_TAG])].filter((t) => q && t.includes(q)).sort().slice(0, 5);
     if (tags.length) groups.push(['Tags', tags.map((t) => ({ label: `#${t}`, icon: 'hash', run: () => setView('all', t) }))]);
-    groups.push(['Actions', actions().filter((a) => !q || a.label.toLowerCase().includes(q))]);
+    groups.push(['Actions', actions().filter((a) => (q ? a.label.toLowerCase().includes(q) : !a.searchOnly))]);
   }
   for (const [name, items] of groups) {
     if (!items.length) continue;
@@ -889,6 +908,7 @@ const actionHandlers = {
   'toggle-theme': toggleTheme,
   'toggle-focus': () => toggleFocus(),
   'new-note': () => createNote(),
+  'new-from-template': (e, btn) => { const r = btn.getBoundingClientRect(); templateMenu(r.left, r.bottom + 4); },
   'open-switcher': openSwitcher,
   'open-data': openData,
   'close-dialog': () => { $('#data-dialog').hidden = true; },

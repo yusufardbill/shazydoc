@@ -13,15 +13,16 @@ Shazydoc is a calm Markdown notes app. Your notes live in this browser first, so
 These guide notes are read-only. Each one covers one part of the app:
 
 1. Writing in Markdown
-2. Tags and search
-3. Pin, Trash and export
-4. Your data: local-first and backups
-5. Account and cloud sync
-6. Version history
-7. Share links
-8. Team workspaces and roles
-9. Connect your AI tools (MCP)
-10. Role Lens and AI Context Pack
+2. Templates
+3. Tags and search
+4. Pin, Trash and export
+5. Your data: local-first and backups
+6. Account and cloud sync
+7. Version history
+8. Share links
+9. Team workspaces and roles
+10. Connect your AI tools (MCP)
+11. Role Lens and AI Context Pack
 
 Press **Ctrl/⌘ K** and type "Guide" to jump between them.
 `],
@@ -35,6 +36,7 @@ Type plain Markdown. Marks like \`#\`, \`**\` and \`*\` hide when the cursor mov
 - **Links:** \`[text](https://example.com)\`
 - **Links to other notes:** type \`[[\` and pick a note from the list; see the note links guide
 - **Images:** paste a screenshot or drop a picture into a note; see the images guide
+- **Templates:** start an ADR, PRD, Gherkin feature and more from a template; see the templates guide
 - **Code:** \`\`inline\`\` or a fenced block with three backticks
 - **Tables:** Markdown pipe tables show as a table
 - **Diagrams:** a \`\`\`mermaid block is drawn under its source
@@ -69,6 +71,21 @@ Paste a screenshot (Ctrl/⌘ V) or drag a picture into a note. It shows in the n
 - **Storage:** synced images count apart from notes. The Free plan includes 10 MB of images, Pro Individual 500 MB, and a workspace 500 MB. When it's full, new pictures stay on this device until there's room.
 - A picture you removed from every note is deleted from the cloud an hour later.
 - Share links and HTML or PDF exports show the pictures. A Backup ZIP keeps them; a JSON backup and a .md export keep only the \`img:\` line.
+`],
+  ['templates', `# Guide: Templates
+
+Start a note from a ready-made layout. Click the template button next to **+** above the note list, or press **Ctrl/⌘ K** and type "Template". Every template is free, on every plan and with no account.
+
+- **Architecture Decision Record (ADR):** one technical decision, the options and what follows
+- **Product Requirements (PRD):** problem, goals, users, requirements and metrics
+- **Gherkin feature:** behavior as Given, When, Then scenarios
+- **High-Level Architecture (HLA):** components, data flow and a diagram
+- **RFC:** a proposal for review, with alternatives and rollout
+- **Bug report**, **Meeting notes** and **API contract**
+
+The new note opens with its title selected, so you can type over it. Replace the *italic prompts* with your own text. The first lines (\`template: adr\` between \`---\` lines) say which template the note came from; keep them so AI tools know the layout.
+
+AI tools connected over MCP can read the same templates (\`list_templates\` and \`get_template\`), so when you ask one for an ADR or a PRD it writes in the same layout.
 `],
   ['tags', `# Guide: Tags and search
 

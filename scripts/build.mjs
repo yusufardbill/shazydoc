@@ -33,6 +33,8 @@ const opts = {
   entryNames: '[name]',
   chunkNames: 'chunks/[name]-[hash]',
   logLevel: 'info',
+  // Built-in templates (shared/templates/*.md) are bundled as text.
+  loader: { '.md': 'text' },
 };
 
 if (process.argv.includes('--watch')) {

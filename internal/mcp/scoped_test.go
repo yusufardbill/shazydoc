@@ -128,6 +128,9 @@ func TestWorkspaceAI(t *testing.T) {
 
 	// Read & Feedback: verified + ai_safe + marketing lens only, whatever
 	// the arguments say.
+	if g := e.callAt("/mcp/feedback", fb, "get_template", map[string]any{"id": "adr", "role": "backend"}).text(); !strings.Contains(g, "template: adr") {
+		t.Fatalf("feedback get_template: %s", g)
+	}
 	list := e.callAt("/mcp/feedback", fb, "list_docs", map[string]any{"role": "backend"}).text()
 	if !strings.Contains(list, "doc-checkout") || strings.Contains(list, "doc-draft01") || strings.Contains(list, "doc-unsafe1") {
 		t.Fatalf("feedback list: %s", list)

@@ -1,0 +1,70 @@
+package mcp
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/yusufardbill/shazydoc/shared/templates"
+)
+
+// The built-in templates, offered on every MCP endpoint so an agent knows
+// how a note made from one is laid out and can write new ones the same way.
+
+var templateTools = []map[string]any{
+	{
+		"name":        "list_templates",
+		"title":       "List templates",
+		"description": "List Shazydoc's built-in note templates (ADR, PRD, Gherkin, HLA and more): id, name and what each is for.",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+		"annotations": readOnly,
+	},
+	{
+		"name":  "get_template",
+		"title": "Read a template",
+		"description": "Read one template: how to fill it, and its Markdown skeleton. A note made from it starts with the same " +
+			"frontmatter line (template: <id>). Replace the italic prompts and placeholders with real content.",
+		"inputSchema": map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{"id": map[string]any{"type": "string", "description": "The template id from list_templates."}},
+			"required":             []string{"id"},
+			"additionalProperties": false,
+		},
+		"annotations": readOnly,
+	},
+}
+
+// templatesHint tells agents that templates exist.
+const templatesHint = "A note whose frontmatter has template: <id> follows that built-in template; " +
+	"get_template explains its sections. When asked to write an ADR, PRD, Gherkin feature, architecture overview, RFC, " +
+	"bug report, meeting notes or API contract, start from the matching template. "
+
+func withTemplates(tools []map[string]any) []map[string]any {
+	return append(append([]map[string]any{}, tools...), templateTools...)
+}
+
+// templateTool answers list_templates and get_template; ok is false for any
+// other tool. decode reads the arguments the endpoint's way.
+func templateTool(name string, raw json.RawMessage, decode func(json.RawMessage, any) error) (res toolResult, ok bool, err error) {
+	switch name {
+	case "list_templates":
+		var b strings.Builder
+		for _, t := range templates.List() {
+			fmt.Fprintf(&b, "- %s: %s. %s\n", t.ID, t.Name, t.Description)
+		}
+		return textResult(b.String()), true, nil
+	case "get_template":
+		var a struct {
+			ID string `json:"id"`
+		}
+		if decode(raw, &a) != nil {
+			return toolResult{}, true, errBadArgs
+		}
+		t, found := templates.Get(a.ID)
+		if !found {
+			return toolError("No template with that id. Use list_templates to see them."), true, nil
+		}
+		return textResult(fmt.Sprintf("# %s (%s)\n\nHow to fill it: %s\n\nMarkdown skeleton:\n\n%s", t.Name, t.ID, t.Guide, t.Body)), true, nil
+	}
+	return toolResult{}, false, nil
+}

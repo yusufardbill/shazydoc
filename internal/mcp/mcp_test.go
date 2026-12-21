@@ -289,8 +289,21 @@ func TestProtocol(t *testing.T) {
 			t.Errorf("%s is not marked read-only", tl.Name)
 		}
 	}
-	if strings.Join(names, ",") != "list_docs,get_doc,search" {
+	if strings.Join(names, ",") != "list_docs,get_doc,search,list_templates,get_template" {
 		t.Fatalf("tools: %v", names)
+	}
+	// Templates: listed, readable, unknown ids are a tool error, extra args are refused.
+	if l := e.call(tok, "list_templates", map[string]any{}).text(); !strings.Contains(l, "- adr: Architecture Decision Record.") || !strings.Contains(l, "- gherkin:") {
+		t.Fatalf("list_templates: %s", l)
+	}
+	if g := e.call(tok, "get_template", map[string]any{"id": "prd"}).text(); !strings.Contains(g, "How to fill it:") || !strings.Contains(g, "---\ntemplate: prd\n---\n# PRD:") {
+		t.Fatalf("get_template: %s", g)
+	}
+	if r := e.call(tok, "get_template", map[string]any{"id": "nope"}); r.Result == nil || !r.Result.IsError {
+		t.Fatalf("unknown template: %+v", r)
+	}
+	if r := e.call(tok, "get_template", map[string]any{"id": "adr", "x": 1}); r.Error == nil {
+		t.Fatalf("extra argument accepted: %+v", r)
 	}
 	for _, c := range []struct {
 		body string

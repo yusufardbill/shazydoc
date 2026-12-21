@@ -1,0 +1,50 @@
+[
+  {
+    "id": "adr",
+    "name": "Architecture Decision Record",
+    "description": "One technical decision: its context, the options, what was chosen and what follows from it.",
+    "guide": "Write one decision per note. Keep Context to the facts and constraints that forced the decision. State the Decision as one clear sentence, then details. List at least two real options with an honest upside and downside each. Status is Proposed, Accepted, Superseded or Deprecated; when a decision replaces an older one, link the old note."
+  },
+  {
+    "id": "prd",
+    "name": "Product Requirements",
+    "description": "What to build and why: problem, goals, non-goals, users, requirements and success metrics.",
+    "guide": "Start from the user's problem, not the solution. Goals should be outcomes, measurable where possible; non-goals keep scope tight. Write use cases as user stories. Give each requirement a priority (Must, Should, Could) and keep them testable. Put unknowns in Open questions with who answers them."
+  },
+  {
+    "id": "gherkin",
+    "name": "Gherkin feature",
+    "description": "Behavior written as Given, When, Then scenarios that tests can follow.",
+    "guide": "Keep the Gherkin inside the gherkin code block. One Feature per note. Each Scenario checks one behavior: Given sets the state, When is a single action, Then is an observable result. Use Background for steps every scenario shares and Scenario Outline with Examples for the same rule over several inputs. Write steps in plain domain language, not UI clicks or code."
+  },
+  {
+    "id": "hla",
+    "name": "High-Level Architecture",
+    "description": "A system's components, how data flows between them, its integrations and non-functional needs.",
+    "guide": "Describe the system at the component level, not classes or functions. Fill the Components table with each part's responsibility and tech. Keep the diagram in the mermaid code block and update it when components change. Walk through the main request path in Data flow. Give concrete targets for non-functional requirements and name real risks."
+  },
+  {
+    "id": "rfc",
+    "name": "RFC",
+    "description": "A proposal for a change, open for review: motivation, design, alternatives and rollout.",
+    "guide": "Lead with a one-paragraph Summary a reviewer can judge alone. Motivation explains why now. The Proposal should be detailed enough to build from. List the alternatives you rejected and why. Rollout covers phases, migration and how to roll back."
+  },
+  {
+    "id": "bug-report",
+    "name": "Bug report",
+    "description": "A defect someone can reproduce: steps, expected and actual result, environment and evidence.",
+    "guide": "Steps to reproduce must be numbered and exact, starting from a clean state. Separate Expected from Actual. Quote error messages and request ids exactly. Severity is Low, Medium, High or Critical. Don't guess a cause in the steps; put suspicions in Notes."
+  },
+  {
+    "id": "meeting-notes",
+    "name": "Meeting notes",
+    "description": "Agenda, discussion, decisions and action items from a meeting.",
+    "guide": "Keep Notes short and factual. Put every decision under Decisions, not only in Notes. Write each action item as a task list item with one owner and a due date."
+  },
+  {
+    "id": "api-contract",
+    "name": "API contract",
+    "description": "One endpoint's request, response, errors and auth, agreed between the teams that use it.",
+    "guide": "One endpoint per note, or one service with a section per endpoint. Keep the field tables and the JSON examples in step: every field in an example appears in a table. List every error status a caller should handle. Note breaking changes with a new version, never silently."
+  }
+]

@@ -86,6 +86,8 @@ Built-in guide notes (`web/js/guide.js`) show under the `#guide` tag and in Ctrl
 
 Links between notes: type `[[` to pick a note in the same space (personal or one workspace). The link is stored as `[Title](note:<id>)`, so renaming a note keeps it working; **Linked from** under a note lists notes that link to it. Exports and share pages show only the link text. Code: `web/js/links.js`.
 
+Templates: the template button next to **+** (or Ctrl/⌘ K, "Template") starts a note from one of 8 built-in templates (ADR, PRD, Gherkin feature, HLA, RFC, bug report, meeting notes, API contract), free on every plan. They live in `shared/templates/` (`index.json` plus one `.md` each); the web bundle and the Go MCP servers read the same files, and a note made from one starts with `template: <id>` frontmatter.
+
 Images: paste a screenshot or drop a picture into a note. The browser resizes it (longest side 1600 px, WebP), keeps it in IndexedDB and writes `![alt](img:<sha256>)` in the note. With sync on, the app uploads the pictures the server doesn't have after it pushes notes (`/api/sync/images/...`, migration `0010_images.sql`, Postgres `bytea`, 2 MB per image), and another device downloads one when it shows it. A picture no live note uses is deleted from the server an hour after its upload. Share pages show a note's pictures; HTML and PDF exports embed them; the ZIP backup has them under `images/`, the JSON backup and `.md` export don't. Code: `web/js/images.js`, `internal/notesync/images.go`.
 
 Version history (note menu → Version history) keeps an older version while you edit, at most one every 10 minutes per note and the newest 20 in this browser, plus versions that lost a sync conflict and ones replaced by an AI edit.
@@ -174,6 +176,8 @@ Shazydoc has a personal MCP server at `https://shazydoc.cloud/mcp` for your own 
 
 - **Read-only:** `list_docs`, `get_doc` and `search`. It can't change anything. Tokens made before read & write existed stay read-only.
 - **Read & write:** the same, plus `create_doc` (a new note from Markdown) and `update_doc` (replace a note's whole content). The version an edit replaces is saved to the note's history (shown as "before AI edit"), so you can restore it from the note's menu. No tool deletes, trashes or pins a note or changes a setting. Notes over 100 KB can't be edited this way.
+
+Every MCP endpoint (personal, read & feedback and developer) also has `list_templates` and `get_template`, so an agent can write an ADR, PRD, Gherkin feature or other note in the same layout as the app's templates.
 
 Migration `0006_mcp_write.sql` adds the new scope on the next deploy; there are no new environment variables.
 

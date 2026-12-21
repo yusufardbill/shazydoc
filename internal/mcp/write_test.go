@@ -57,10 +57,10 @@ func TestWriteToken(t *testing.T) {
 	_, readTok := e.createToken(me, 30)
 	tok := e.createWriteToken(me)
 
-	if got := e.toolNames(readTok); got != "list_docs,get_doc,search" {
+	if got := e.toolNames(readTok); got != "list_docs,get_doc,search,list_templates,get_template" {
 		t.Fatalf("read token tools: %s", got)
 	}
-	if got := e.toolNames(tok); got != "list_docs,get_doc,search,create_doc,update_doc" {
+	if got := e.toolNames(tok); got != "list_docs,get_doc,search,create_doc,update_doc,list_templates,get_template" {
 		t.Fatalf("write token tools: %s", got)
 	}
 	if r := e.call(readTok, "create_doc", map[string]string{"content": "# x"}); r.Error == nil || r.Error.Code != codeInvalidParams {

@@ -57,6 +57,6 @@ The pairs above are examples. Permissions come from the role (Owner, Editor, Vie
 
 Over a quota nothing is lost: synced notes stay readable, editable, deletable and exportable; only adding more waits for an upgrade. A Free account that is a member of a paid team workspace gets 3 devices. Quotas live in `internal/billing` (`FreeQuota`, `PaidQuota`).
 
-*Next stage (not built):* a **Templates** menu, so an AI agent using MCP can write documentation in a chosen template (ADR, PRD, Gherkin, HLA and more).
+**Templates (built Dec 2026):** a free Templates menu with 8 built-in templates (ADR, PRD, Gherkin, HLA, RFC, bug report, meeting notes, API contract) in `shared/templates/`, and `list_templates` and `get_template` on every MCP endpoint so AI agents write in the same layout. User-made templates come later.
 
 *Marketing note:* Avoid "lifetime / pay once forever" promises so the self-managed VPS costs stay sustainable.
