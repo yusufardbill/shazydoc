@@ -117,7 +117,7 @@ async function persist(notes, history = []) {
 function applySynced(notes) {
   for (const n of notes) {
     indexNote(n);
-    if (n.id === state.currentId && !state.dirty && isLive(n)) loadEditor(n);
+    if (n.id === state.currentId && !state.dirty && isLive(n)) refreshEditor(n);
   }
   pickCurrent();
   renderAll();
@@ -286,6 +286,14 @@ async function renderStorage() {
 // ---------- open / edit / save ----------
 // Reloads the editor with a note's saved text. While the welcome note is being
 // typed out its full text is already saved, so a reload would double it.
+// refreshEditor shows a newer copy of the open note (sync, another tab, a
+// role change) where the user is: the cursor and scroll stay put.
+function refreshEditor(n) {
+  if (introTyping?.id === n.id) return;
+  stopIntro?.();
+  editor.update(n.content_md, { editable: editable(n) });
+}
+
 function loadEditor(n) {
   if (introTyping?.id === n.id) return;
   stopIntro?.();
@@ -957,7 +965,7 @@ function bindEvents() {
       const mine = state.notes.get(n.id);
       if (mine && n.version <= mine.version) continue;
       indexNote(n);
-      if (n.id === state.currentId && !state.dirty) loadEditor(n);
+      if (n.id === state.currentId && !state.dirty) refreshEditor(n);
     }
     pickCurrent();
     renderAll();
@@ -1058,7 +1066,7 @@ async function boot() {
     wsKey = key;
     if (spaceId() && !workspaceOf(spaceId())) { setSpace('personal'); return; }
     const n = current();
-    if (n && !state.dirty) loadEditor(n);
+    if (n && !state.dirty) refreshEditor(n);
     renderAll();
   });
   initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace })

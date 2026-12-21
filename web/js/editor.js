@@ -1,6 +1,6 @@
 // CodeMirror 6 editor: live decoration (markers hidden off the cursor line),
 // tag pills, clickable task boxes, floating bubble toolbar. No fixed toolbar.
-import { EditorState, EditorSelection, StateField, StateEffect } from '@codemirror/state';
+import { EditorState, EditorSelection, StateField, StateEffect, Transaction } from '@codemirror/state';
 import { EditorView, ViewPlugin, Decoration, WidgetType, keymap, placeholder, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { syntaxTree, LanguageSupport } from '@codemirror/language';
@@ -484,6 +484,35 @@ export function createEditor({ parent, bubble, onChange }) {
         doc: content,
         extensions: [...extensions(), EditorView.editable.of(editable), EditorState.readOnly.of(!editable)],
       }));
+      suppress = false;
+    },
+    // update shows a newer copy of the note that is already open (from sync or
+    // another tab) without moving the cursor or the scroll: unchanged text does
+    // nothing, and changed text is applied as one edit around the cursor, so
+    // the selection maps through it. Not added to undo history.
+    update(content, { editable = true } = {}) {
+      const doc = view.state.doc.toString();
+      if (view.state.readOnly === editable) {
+        // Editability changed: rebuild, but keep the selection where it was.
+        const { anchor, head } = view.state.selection.main;
+        const top = view.scrollDOM.scrollTop;
+        this.load(content, { editable });
+        const len = view.state.doc.length;
+        view.dispatch({ selection: { anchor: Math.min(anchor, len), head: Math.min(head, len) } });
+        view.scrollDOM.scrollTop = top;
+        return;
+      }
+      if (content === doc) return;
+      let from = 0;
+      const max = Math.min(doc.length, content.length);
+      while (from < max && doc.charCodeAt(from) === content.charCodeAt(from)) from++;
+      let end = 0;
+      while (end < max - from && doc.charCodeAt(doc.length - 1 - end) === content.charCodeAt(content.length - 1 - end)) end++;
+      suppress = true;
+      view.dispatch({
+        changes: { from, to: doc.length - end, insert: content.slice(from, content.length - end) },
+        annotations: Transaction.addToHistory.of(false),
+      });
       suppress = false;
     },
     focus(atEnd = false) {
