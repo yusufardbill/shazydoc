@@ -10,5 +10,5 @@ Calm **Markdown** notes, free and *100% local* in your browser. No login, no ser
 - [ ] Type #ideas or #work/backend to create nested tags
 - [ ] Press Ctrl/⌘ K to search notes, tags, and actions
 
-Back up regularly from the **Local-first** menu at the bottom left. #start
+Back up regularly from the **Local-first** menu at the bottom left. For a tour of every feature, open the **guide** tag in the sidebar. #start
 `;

@@ -9,6 +9,7 @@ import { makeNote, withChanges, tombstone, isLive, mergeLWW, historyEntry, parse
 import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, download, noteFilename, backupJson, backupZip, readZip } from './exporter.js';
 import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
+import { GUIDE_TAG, guideNotes } from './guide.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
@@ -28,6 +29,7 @@ const LS = {
 
 const state = {
   notes: new Map(), // id -> note (live and tombstones)
+  guides: new Map(guideNotes().map((n) => [n.id, n])), // built-in, read-only, never stored
   tags: new Map(), // id -> string[]
   view: 'all',
   tag: null,
@@ -65,7 +67,7 @@ function toast(msg, ms = 2600) {
 
 // ---------- data helpers ----------
 const live = () => [...state.notes.values()].filter(isLive);
-const current = () => (state.currentId ? state.notes.get(state.currentId) : null);
+const current = () => (state.currentId ? state.notes.get(state.currentId) ?? state.guides.get(state.currentId) : null);
 
 // ---------- spaces (M4): personal notes, or one shared workspace ----------
 // Roles only change what the UI offers; the server enforces them.
@@ -81,7 +83,7 @@ function roleIn(wsId) {
 }
 const canWrite = (wsId = spaceId()) => roleIn(wsId) !== 'viewer' && !(wsId && workspaceOf(wsId)?.read_only);
 const canDeleteForever = (n) => roleIn(n.workspace_id) === 'owner';
-const editable = (n) => !n.is_trashed && canWrite(n.workspace_id);
+const editable = (n) => !n.builtin && !n.is_trashed && canWrite(n.workspace_id);
 const readOnlyText = (wsId = spaceId()) => (workspaceOf(wsId)?.read_only
   ? 'This workspace\'s plan has ended, so its notes are read-only. You can still read and export them.'
   : 'You have view-only access to this workspace.');
@@ -99,7 +101,10 @@ function visibleNotes() {
     if (state.view === 'pinned') list = list.filter((n) => n.is_pinned);
     if (state.tag) list = list.filter((n) => state.tags.get(n.id).some((t) => t === state.tag || t.startsWith(`${state.tag}/`)));
   }
-  return list.sort((a, b) => (state.view === 'all' && b.is_pinned - a.is_pinned) || b.updated_at.localeCompare(a.updated_at));
+  list.sort((a, b) => (state.view === 'all' && b.is_pinned - a.is_pinned) || b.updated_at.localeCompare(a.updated_at));
+  // The built-in guide comes first, in reading order, under its own tag.
+  if (state.view !== 'trash' && state.tag === GUIDE_TAG) list.unshift(...state.guides.values());
+  return list;
 }
 
 async function persist(notes, history = []) {
@@ -112,7 +117,7 @@ async function persist(notes, history = []) {
 function applySynced(notes) {
   for (const n of notes) {
     indexNote(n);
-    if (n.id === state.currentId && !state.dirty && isLive(n)) editor.load(n.content_md, { editable: editable(n) });
+    if (n.id === state.currentId && !state.dirty && isLive(n)) loadEditor(n);
   }
   pickCurrent();
   renderAll();
@@ -169,6 +174,7 @@ function renderSidebar() {
     const all = new Set(state.tags.get(n.id).flatMap(expandTag));
     for (const t of all) counts.set(t, (counts.get(t) || 0) + 1);
   }
+  counts.set(GUIDE_TAG, (counts.get(GUIDE_TAG) || 0) + state.guides.size);
   const tree = $('#tag-tree');
   tree.replaceChildren();
   const sorted = [...counts.keys()].sort((a, b) => a.localeCompare(b));
@@ -197,7 +203,7 @@ function renderList() {
   }
   const now = new Date();
   for (const n of list) {
-    const tags = state.tags.get(n.id);
+    const tags = n.builtin ? [GUIDE_TAG] : state.tags.get(n.id);
     box.append(el('div', {
       class: `note${n.id === state.currentId ? ' active' : ''}`, role: 'option', tabindex: '0',
       'aria-selected': String(n.id === state.currentId), dataset: { id: n.id },
@@ -213,6 +219,9 @@ function renderPane() {
   $('#empty').hidden = !!n;
   $('#editor').hidden = !n;
   $('#trash-banner').hidden = !(n && n.is_trashed);
+  const ss = $('#save-state');
+  if (n?.builtin) ss.textContent = 'Read-only guide';
+  else if (ss.textContent === 'Read-only guide') ss.textContent = '';
   if (n?.is_trashed) {
     $('[data-action="restore-current"]').hidden = !canWrite(n.workspace_id);
     $('[data-action="delete-current"]').hidden = !canDeleteForever(n);
@@ -270,6 +279,14 @@ async function renderStorage() {
 }
 
 // ---------- open / edit / save ----------
+// Reloads the editor with a note's saved text. While the welcome note is being
+// typed out its full text is already saved, so a reload would double it.
+function loadEditor(n) {
+  if (introTyping?.id === n.id) return;
+  stopIntro?.();
+  editor.load(n.content_md, { editable: editable(n) });
+}
+
 function openNote(id, { focus = false } = {}) {
   stopIntro?.(); // finishes the welcome text first so the save below keeps it
   flushSave();
@@ -396,7 +413,7 @@ function pickCurrent() {
   const list = visibleNotes();
   if (!current() || !isLive(current()) || !list.some((n) => n.id === state.currentId)) {
     state.currentId = list[0]?.id ?? null;
-    if (state.currentId) editor.load(current().content_md, { editable: editable(current()) });
+    if (state.currentId) loadEditor(current());
   }
 }
 
@@ -571,6 +588,12 @@ function openMenu(x, y, items) {
 function closeMenu() { $('#menu').hidden = true; }
 
 function noteMenuItems(n) {
+  const exportsOnly = [
+    { label: 'Export .md', run: () => exportNote(n, 'md') },
+    { label: 'Export .html', run: () => exportNote(n, 'html') },
+    { label: 'Export PDF', run: () => exportNote(n, 'pdf') },
+  ];
+  if (n.builtin) return exportsOnly;
   const write = canWrite(n.workspace_id);
   if (n.is_trashed) {
     return [
@@ -578,11 +601,7 @@ function noteMenuItems(n) {
       canDeleteForever(n) ? { label: 'Delete forever', danger: true, run: () => deleteForever(n.id) } : null,
     ].filter(Boolean);
   }
-  const exports = [
-    { label: 'Export .md', run: () => exportNote(n, 'md') },
-    { label: 'Export .html', run: () => exportNote(n, 'html') },
-    { label: 'Export PDF', run: () => exportNote(n, 'pdf') },
-  ];
+  const exports = exportsOnly;
   const targets = wsList().filter((w) => w.role !== 'viewer' && !w.read_only && w.id !== n.workspace_id);
   const copy = targets.length ? [{ label: 'Copy to workspace…', run: () => copyToMenu(n, targets) }] : [];
   const share = canShareNote(n) ? [{ label: 'Share link…', run: () => openShareDialog(n) }] : [];
@@ -623,7 +642,7 @@ const actions = () => [
   { label: 'Restore from backup', icon: 'bolt', run: () => $('#file-restore').click() },
   { label: 'Import .md files', icon: 'note', run: () => $('#file-import').click() },
   { label: 'Open Trash', icon: 'trash', run: () => setView('trash') },
-  ...(canShareNote(current()) ? [{ label: 'Share this note (link)', icon: 'link', run: () => openShareDialog(current()) }] : []),
+  ...(canShareNote(current()) && !current().builtin ? [{ label: 'Share this note (link)', icon: 'link', run: () => openShareDialog(current()) }] : []),
   ...(!$('#account-btn').hidden ? [{ label: 'See plans', icon: 'user', run: openPricing }] : []),
 ];
 
@@ -647,13 +666,14 @@ function renderSwitcher() {
   swItems = [];
   const groups = [];
   const notes = spaceNotes().filter((n) => !n.is_trashed);
+  const guides = [...state.guides.values()];
   if (q.startsWith('#')) {
     const tq = q.slice(1);
-    const tags = [...new Set(notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)))].filter((t) => t.includes(tq)).sort().slice(0, 10);
+    const tags = [...new Set([...notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)), GUIDE_TAG])].filter((t) => t.includes(tq)).sort().slice(0, 10);
     groups.push(['Tags', tags.map((t) => ({ label: `#${t}`, icon: 'hash', run: () => setView('all', t) }))]);
   } else {
     const scored = [];
-    for (const n of notes) {
+    for (const n of q ? [...notes, ...guides] : notes) {
       const title = n.title.toLowerCase();
       let s = 0;
       if (!q) s = 1;
@@ -664,9 +684,9 @@ function renderSwitcher() {
     }
     scored.sort((a, b) => b[0] - a[0] || b[1].updated_at.localeCompare(a[1].updated_at));
     groups.push([q ? 'Notes' : 'Recent', scored.slice(0, 8).map(([, n]) => ({
-      label: n.title || 'Untitled', hint: relativeTime(n.updated_at), icon: 'note', run: () => { setView('all'); openNote(n.id, { focus: true }); },
+      label: n.title || 'Untitled', hint: relativeTime(n.updated_at), icon: 'note', run: () => { setView('all', n.builtin ? GUIDE_TAG : null); openNote(n.id, { focus: !n.builtin }); },
     }))]);
-    const tags = [...new Set(notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)))].filter((t) => q && t.includes(q)).sort().slice(0, 5);
+    const tags = [...new Set([...notes.flatMap((n) => state.tags.get(n.id).flatMap(expandTag)), GUIDE_TAG])].filter((t) => q && t.includes(q)).sort().slice(0, 5);
     if (tags.length) groups.push(['Tags', tags.map((t) => ({ label: `#${t}`, icon: 'hash', run: () => setView('all', t) }))]);
     groups.push(['Actions', actions().filter((a) => !q || a.label.toLowerCase().includes(q))]);
   }
@@ -789,7 +809,8 @@ const actionHandlers = {
     const n = current();
     if (!n) return;
     const r = btn.getBoundingClientRect();
-    openMenu(r.right - 200, r.bottom + 4, [...noteMenuItems(n), '-', { label: 'Version history', run: () => showHistory(n, r.right - 220, r.bottom + 4) }]);
+    const history = n.builtin ? [] : ['-', { label: 'Version history', run: () => showHistory(n, r.right - 220, r.bottom + 4) }];
+    openMenu(r.right - 200, r.bottom + 4, [...noteMenuItems(n), ...history]);
   },
 };
 
@@ -924,7 +945,7 @@ function bindEvents() {
       const mine = state.notes.get(n.id);
       if (mine && n.version <= mine.version) continue;
       indexNote(n);
-      if (n.id === state.currentId && !state.dirty) editor.load(n.content_md, { editable: editable(n) });
+      if (n.id === state.currentId && !state.dirty) loadEditor(n);
     }
     pickCurrent();
     renderAll();
@@ -1025,7 +1046,7 @@ async function boot() {
     wsKey = key;
     if (spaceId() && !workspaceOf(spaceId())) { setSpace('personal'); return; }
     const n = current();
-    if (n && !state.dirty) editor.load(n.content_md, { editable: editable(n) });
+    if (n && !state.dirty) loadEditor(n);
     renderAll();
   });
   initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace })

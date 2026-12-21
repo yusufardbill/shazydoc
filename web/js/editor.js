@@ -192,6 +192,7 @@ const livePreview = ViewPlugin.fromClass(class {
     mousedown(e, view) {
       const t = e.target;
       if (!(t instanceof HTMLElement) || !t.classList.contains('md-check')) return false;
+      if (view.state.readOnly) { e.preventDefault(); return true; }
       const pos = Number(t.dataset.pos);
       const cur = view.state.doc.sliceString(pos, pos + 3);
       const next = /x/i.test(cur) ? '[ ]' : '[x]';
@@ -490,21 +491,31 @@ export function createEditor({ parent, bubble, onChange }) {
       view.focus();
     },
     format(name) { formats[name]?.(view); },
-    // Typewriter for first-visit landing: appends text in small chunks.
     refreshDiagrams() { view.dispatch({ effects: refreshDiagrams.of(null) }); },
-    typeIn(text, { speed = 14, onDone } = {}) {
+    // Typewriter for the first-visit welcome note, at a steady rate from
+    // requestAnimationFrame, so frames don't bunch up the
+    // way chained timers do; a short pause after each line break.
+    typeIn(text, { perSecond = 50, linePause = 200, onDone } = {}) {
       let i = 0;
       let stopped = false;
-      const step = () => {
+      let last = null;
+      let budget = 0; // ms owed to typing
+      const frame = (t) => {
         if (stopped) return;
-        const n = text[i] === '\n' ? 1 : 2;
-        const chunk = text.slice(i, i + n);
-        i += n;
-        view.dispatch({ changes: { from: view.state.doc.length, insert: chunk }, selection: { anchor: view.state.doc.length + chunk.length } });
-        if (i < text.length) setTimeout(step, chunk === '\n' ? speed * 6 : speed);
-        else onDone?.();
+        if (last !== null) budget += Math.min(t - last, 100);
+        last = t;
+        let chunk = '';
+        while (i < text.length && budget >= 1000 / perSecond) {
+          budget -= 1000 / perSecond;
+          chunk += text[i];
+          i += 1;
+          if (text[i - 1] === '\n') { budget -= linePause; break; }
+        }
+        if (chunk) view.dispatch({ changes: { from: view.state.doc.length, insert: chunk }, selection: { anchor: view.state.doc.length + chunk.length } });
+        if (i < text.length) requestAnimationFrame(frame);
+        else { stopped = true; onDone?.(); }
       };
-      step();
+      requestAnimationFrame(frame);
       return () => {
         if (stopped) return;
         stopped = true;

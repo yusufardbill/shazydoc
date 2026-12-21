@@ -1,0 +1,166 @@
+// Built-in guide notes. They live only in memory: never saved, synced,
+// exported in backups or counted in All Notes, and they open read-only.
+// They show under the #guide tag and in Ctrl/⌘ K search.
+import { makeNote } from './notes.js';
+
+export const GUIDE_TAG = 'guide';
+
+const PAGES = [
+  ['start', `# Guide: Start here
+
+Shazydoc is a calm Markdown notes app. Your notes live in this browser first, so it works with no account and no internet.
+
+These guide notes are read-only. Each one covers one part of the app:
+
+1. Writing in Markdown
+2. Tags and search
+3. Pin, Trash and export
+4. Your data: local-first and backups
+5. Account and cloud sync
+6. Version history
+7. Share links
+8. Team workspaces and roles
+9. Connect your AI tools (MCP)
+10. Role Lens and AI Context Pack
+
+Press **Ctrl/⌘ K** and type "Guide" to jump between them.
+`],
+  ['writing', `# Guide: Writing in Markdown
+
+Type plain Markdown. Marks like \`#\`, \`**\` and \`*\` hide when the cursor moves away, so the note reads like a finished page.
+
+- **Headings:** \`# Title\`, \`## Section\`
+- **Bold and italic:** \`**bold**\`, \`*italic*\`
+- **Tasks:** \`- [ ] todo\` and \`- [x] done\`; click the box to tick it
+- **Links:** \`[text](https://example.com)\`
+- **Code:** \`\`inline\`\` or a fenced block with three backticks
+- **Tables:** Markdown pipe tables show as a table
+- **Diagrams:** a \`\`\`mermaid block is drawn under its source
+
+Select text to bring up a small toolbar for bold, italic, code, link, tag, heading and task.
+
+## Shortcuts
+
+- **New note:** ⌘ N on Mac, Ctrl Alt N elsewhere
+- **Search and actions:** Ctrl/⌘ K
+- **Save now:** Ctrl/⌘ S (notes also save by themselves)
+- **Hide the sidebar:** Ctrl/⌘ \\
+- **Focus mode:** Ctrl/⌘ Shift Enter, Esc to leave
+`],
+  ['tags', `# Guide: Tags and search
+
+Type a tag anywhere in a note, like \`#ideas\`. Use a slash to nest them: \`#work/backend\` shows under \`#work\` in the sidebar.
+
+- A tag starts with a letter and may hold letters, digits, \`_\`, \`-\` and \`/\`.
+- Tags are case-insensitive.
+- Headings (\`# Title\`), code and hex colors like \`#fff\` are not tags.
+
+Click a tag in the sidebar to see its notes. Click it again to go back to All Notes.
+
+## Search
+
+Press **Ctrl/⌘ K** to search note titles and text, find tags (start with \`#\`) and run actions like export, backup or theme. Press Enter on an empty result to create a note with that title.
+`],
+  ['organize', `# Guide: Pin, Trash and export
+
+Open the note menu (the three dots at the top right of a note) to:
+
+- **Pin** a note so it stays at the top of All Notes.
+- **Move to Trash.** Trashed notes can be restored from Trash. Delete forever or Empty removes them for good.
+- **Export** a note as Markdown (.md), HTML (.html) or PDF (print).
+
+The **Export** button at the top has the same formats, plus the AI Context Pack for workspaces.
+`],
+  ['data', `# Guide: Your data
+
+Shazydoc is local-first. Notes are stored in this browser (IndexedDB), so they work offline and nothing leaves your device unless you turn on sync.
+
+Browser data can be cleared, so back up from the **Local-first** menu at the bottom left:
+
+- **Backup ZIP:** every note as a .md file, plus a backup file to restore from
+- **Backup JSON:** one file with every note
+- **Restore:** bring a backup back; a newer copy here is kept, and older versions go to history
+- **Import .md:** add Markdown files as new notes
+
+Anyone who uses this browser profile can open these notes.
+`],
+  ['sync', `# Guide: Account and cloud sync
+
+An account is optional. Open the account button at the top right and sign in with an email link or Google. One account can be signed in on up to 3 devices.
+
+**Turn on sync** copies this browser's notes to your account and keeps every device up to date. Before it uploads, it offers to download a backup first.
+
+- The footer shows the sync state: Synced, Syncing, Sync off or a problem.
+- If the same note changed in two places, the newest edit wins and the other version goes to the note's history.
+- Cloud notes are not end-to-end encrypted.
+
+Some cloud features need a paid plan. See the plans from the account menu.
+`],
+  ['history', `# Guide: Version history
+
+Open the note menu and pick **Version history** to see older versions of a note and restore one. Restoring saves the current text to history first.
+
+History keeps:
+
+- a version while you edit, at most one every 10 minutes, the newest 20 in this browser
+- the version that lost a sync conflict
+- the version an AI tool replaced, marked "before AI edit"
+`],
+  ['share', `# Guide: Share links
+
+With sync on and a plan that includes sharing, open the note menu and pick **Share link…**. Anyone with the link sees a read-only page of the note.
+
+- Pages are hidden from search engines unless you turn that off.
+- **Stop sharing** ends the link at once. Trashing the note or a plan ending stops it too.
+`],
+  ['workspaces', `# Guide: Team workspaces and roles
+
+A workspace is a shared set of notes for a team. Switch between personal notes and workspaces at the top of the sidebar.
+
+- **Owner:** manages members and roles, and verifies notes
+- **Editor:** writes and edits notes
+- **Viewer:** reads only
+
+Create a workspace or invite people under **Shared workspaces** in the account menu; click a workspace there to manage its members. Invited people need an account to join. Important changes show in the workspace's **Activity**.
+
+**Copy to workspace…** in the note menu copies a personal note into a workspace; the original stays where it was.
+`],
+  ['mcp', `# Guide: Connect your AI tools (MCP)
+
+Let your own AI tools read your notes through the personal MCP server.
+
+1. Turn on sync.
+2. Open the account menu, go to **AI access (MCP)**, and create a token. Pick **read-only** or **read & write**. The token is shown once.
+3. Add the server to a client that supports remote MCP with a header, for example Claude Code:
+
+\`\`\`
+claude mcp add --transport http shazydoc https://note.shaziadev.id/mcp --header "Authorization: Bearer <your token>"
+\`\`\`
+
+- **Read-only** tools list, read and search your synced personal notes.
+- **Read & write** can also create a note and replace a note's text. The old text goes to version history. No tool deletes, trashes or changes settings.
+- Tokens expire, and you can rotate or revoke them in the same place.
+
+Workspaces have their own AI tokens; see the Role Lens guide.
+`],
+  ['lens', `# Guide: Role Lens and AI Context Pack
+
+Workspaces can show each role only the notes meant for it.
+
+**Role Lens.** A note's frontmatter sets its \`status\` (draft, needs_review, verified, deprecated), the \`roles\` that see it and whether it is \`ai_safe\`. Blocks between \`<!-- role:backend-only -->\` and \`<!-- /role:backend-only -->\` show only to that lens. The owner sets each member's lens, and only the owner can mark a note verified.
+
+**AI Context Pack.** Export, then **AI Context Pack…**, builds one Markdown file for a lens, ready to paste into an AI chat. It warns you if it finds something that looks like a secret.
+
+**Workspace AI tokens.** A Read & Feedback token reads verified, AI-safe notes for your lens and can report a mismatch. A Developer token can also propose an update. Proposals and reports wait in the workspace's **AI review queue** (open the workspace from the account menu); the AI never writes a workspace note directly.
+`],
+];
+
+// Fixed ids and dates so the notes look the same on every load.
+export function guideNotes() {
+  const date = new Date('2026-12-21T00:00:00Z');
+  return PAGES.map(([slug, content], i) => ({
+    ...makeNote(`${content}\n#${GUIDE_TAG}\n`, date, `guide-${slug}`),
+    builtin: true,
+    order: i,
+  }));
+}
