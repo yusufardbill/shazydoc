@@ -351,8 +351,20 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 	if tokens == nil {
 		tokens = []Token{}
 	}
+	limits := map[string]any{"personal_tokens": q.MCPTokens, "calls_per_day": q.MCPCallsPerDay}
+	if q.MCPCallsPerDay > 0 {
+		now := h.now()
+		used, err := h.callsToday(r.Context(), id.UserID, now)
+		if err != nil {
+			h.fail(w, "mcp calls today", err)
+			return
+		}
+		_, next := utcDay(now)
+		limits["calls_today"] = used
+		limits["calls_reset_at"] = next
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "tokens": tokens, "endpoint": h.cfg.PublicURL + "/mcp",
-		"limits": map[string]int{"personal_tokens": q.MCPTokens, "calls_per_day": q.MCPCallsPerDay},
+		"limits": limits,
 		"endpoints": map[string]string{"read": h.cfg.PublicURL + "/mcp", "write": h.cfg.PublicURL + "/mcp", "feedback": h.cfg.PublicURL + "/mcp/feedback",
 			"developer": h.cfg.PublicURL + "/mcp/developer", "feed": h.cfg.PublicURL + "/feed"}})
 }

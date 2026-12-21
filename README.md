@@ -103,7 +103,7 @@ docker exec <container> /shazydoc plan end --email someone@example.com
 
 Plans: `pro_individual`, `pro_team`, `enterprise`. Periods: `monthly` (default), `yearly`, or `custom` with `--until YYYY-MM-DD`. The person must have signed in once. Granting the same plan again adds a period after the current one. When a plan ends the account is on Free again: its synced notes stay readable, editable and exportable, but it can't add notes past the Free quota, and its workspaces become read-only.
 
-The Free plan includes cloud sync for up to 50 notes or 1 MB on 1 device (3 devices if the account is in a paid team workspace) and personal MCP with 1 token and 100 tool calls a day. Paid plans get 20,000 notes, 200 MB and 3 devices with no daily MCP cap. The numbers are `FreeQuota` and `PaidQuota` in `internal/billing/billing.go`. The daily MCP count is kept in memory, so it resets when the server restarts. Set `REQUIRE_PLAN=true` once you rely on this. Pro prices on the pricing page show "Price coming soon" until you set them in `PRICES` in `web/js/planui.js`.
+The Free plan includes cloud sync for up to 50 notes or 1 MB on 1 device (3 devices if the account is in a paid team workspace) and personal MCP with 1 token and 100 tool calls a day. Paid plans get 20,000 notes, 200 MB and 3 devices with no daily MCP cap. The numbers are `FreeQuota` and `PaidQuota` in `internal/billing/billing.go`. The daily MCP count is stored in Postgres (`mcp_daily_calls`, migration 0009), so restarts and deploys don't reset it; it starts again at 00:00 UTC. Set `REQUIRE_PLAN=true` once you rely on this. Pro prices on the pricing page show "Price coming soon" until you set them in `PRICES` in `web/js/planui.js`.
 
 ### Share links and account data
 
@@ -173,7 +173,7 @@ Shazydoc has a personal MCP server at `https://note.shaziadev.id/mcp` for your o
 
 Migration `0006_mcp_write.sql` adds the new scope on the next deploy; there are no new environment variables.
 
-This works on every plan; Free includes 1 personal token and 100 tool calls a day (only `tools/call` counts), and notes an AI creates count toward the sync quota.
+This works on every plan; Free includes 1 personal token and 100 tool calls a day (only `tools/call` counts, reset at 00:00 UTC; Account, AI access shows today's count), and notes an AI creates count toward the sync quota.
 
 1. Turn on sync, then open the Account drawer, **AI access**, pick *read-only* or *read & write*, and create a token. It is shown once; copy it then.
 2. Add the server to your client. Claude Code:

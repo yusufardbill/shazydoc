@@ -211,9 +211,34 @@ func TestFreePlan(t *testing.T) {
 		t.Fatalf("tools/list doesn't count toward the cap: %s", names)
 	}
 	r = e.call(tok, "list_docs", map[string]any{})
-	if r.Result == nil || !r.Result.IsError || !strings.Contains(r.text(), "100 AI tool calls a day") {
+	if r.Result == nil || !r.Result.IsError || !strings.Contains(r.text(), "100 AI tool calls a day") ||
+		!strings.Contains(r.text(), "00:00 UTC") || !strings.Contains(r.text(), "Don't retry") {
 		t.Fatalf("call over the daily cap: %+v", r)
 	}
+	// The count lives in the database, so a restart or deploy doesn't reset it.
+	var stored int
+	if err := e.pool.QueryRow(context.Background(), `SELECT calls FROM mcp_daily_calls WHERE user_id = $1`, free).Scan(&stored); err != nil || stored != 100 {
+		t.Fatalf("stored count: %d %v", stored, err)
+	}
+	_, next := utcDay(e.now)
+	code, b = e.api(free, http.MethodGet, "/api/mcp/tokens", nil)
+	if code != http.StatusOK || !strings.Contains(string(b), `"calls_today":100`) ||
+		!strings.Contains(string(b), `"calls_reset_at":"`+next.Format(time.RFC3339)+`"`) {
+		t.Fatalf("list after the cap: %d %s", code, b)
+	}
+	// The next UTC day starts a new count and drops the old row.
+	e.now = next.Add(time.Minute)
+	if r := e.call(tok, "list_docs", map[string]any{}); r.Result == nil || r.Result.IsError {
+		t.Fatalf("first call of the next day: %+v", r)
+	}
+	var rows int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM mcp_daily_calls WHERE user_id = $1`, free).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("rows after a new day: %d %v", rows, err)
+	}
+	if code, b = e.api(free, http.MethodGet, "/api/mcp/tokens", nil); !strings.Contains(string(b), `"calls_today":1`) {
+		t.Fatalf("list on the next day: %d %s", code, b)
+	}
+	e.now = time.Now().UTC()
 	// Paid accounts have no daily cap.
 	me := e.user("me@example.com")
 	paid := e.createWriteToken(me)

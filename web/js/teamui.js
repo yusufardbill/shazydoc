@@ -518,6 +518,14 @@ export function aiSection() {
     const n = mcp.limits.personal_tokens;
     box.append(el('p', { class: 'acct-text muted' },
       `Your plan includes ${n === 1 ? '1 personal token' : `${n} personal tokens`} and ${mcp.limits.calls_per_day} tool calls a day. Upgrade for more.`));
+    const used = mcp.limits.calls_today ?? 0;
+    const max = mcp.limits.calls_per_day;
+    const reset = mcp.limits.calls_reset_at ? new Date(mcp.limits.calls_reset_at) : null;
+    const at = reset && !isNaN(reset) ? reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    const full = used >= max;
+    box.append(el('p', { class: `acct-text${full ? ' acct-warn' : ''}` },
+      `AI calls today: ${Math.min(used, max)} of ${max}${at ? ` · resets at ${at}` : ''}`
+      + (full ? '. Your AI app gets an error until then.' : '')));
   }
 
   if (secret) {

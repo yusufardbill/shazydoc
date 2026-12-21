@@ -74,7 +74,6 @@ type Handler struct {
 	callRL   *ratelimit.Limiter // per token
 	ipRL     *ratelimit.Limiter // per address, before auth
 	manageRL *ratelimit.Limiter // token management, per user
-	dayRL    *ratelimit.Limiter // tool calls per user per day, for plans with a daily cap
 	now      func() time.Time
 }
 
@@ -97,7 +96,6 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 		callRL:   ratelimit.New(callsPerMinute, time.Minute),
 		ipRL:     ratelimit.New(240, time.Minute),
 		manageRL: ratelimit.New(30, time.Minute),
-		dayRL:    ratelimit.New(billing.FreeQuota.MCPCallsPerDay, 24*time.Hour),
 		now:      time.Now,
 	}
 	h.mux.HandleFunc("POST /mcp", h.handleMCP)
@@ -268,9 +266,19 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.serveRPC(w, r, srv, func(ctx context.Context, name string, args json.RawMessage) (toolResult, error) {
 		// The daily cap counts tool calls only, not initialize or tools/list.
-		if q.MCPCallsPerDay > 0 && !h.dayRL.Allow(owner.User.UserID) {
-			return toolError(fmt.Sprintf("Your plan includes %d AI tool calls a day, and today's are used up. "+
-				"They reset within 24 hours, or upgrade for more.", q.MCPCallsPerDay)), nil
+		if q.MCPCallsPerDay > 0 {
+			now := h.now()
+			ok, err := h.takeCall(ctx, owner.User.UserID, q.MCPCallsPerDay, now)
+			if err != nil {
+				return toolResult{}, err
+			}
+			if !ok {
+				_, next := utcDay(now)
+				return toolError(fmt.Sprintf("Daily limit reached: this Shazydoc account's plan includes %d AI tool calls a day, "+
+					"and all of today's are used. Calls start again at %s (00:00 UTC). "+
+					"Don't retry before then; tell the user, who can upgrade their plan in Shazydoc for more.",
+					q.MCPCallsPerDay, next.Format(time.RFC3339))), nil
+			}
 		}
 		switch name {
 		case "list_docs":

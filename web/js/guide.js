@@ -133,7 +133,7 @@ Create a workspace or invite people under **Shared workspaces** in the account m
 `],
   ['mcp', `# Guide: Connect your AI tools (MCP)
 
-Let your own AI tools read and write your notes through the personal MCP server. It works on every plan: the Free plan includes 1 personal token and 100 tool calls a day.
+Let your own AI tools read and write your notes through the personal MCP server. It works on every plan: the Free plan includes 1 personal token and 100 tool calls a day. Account, AI access shows how many you've used today and when the count starts again (00:00 UTC). Once they're used up, your AI app gets an error until then.
 
 1. Turn on sync.
 2. Open the account menu, go to **AI access (MCP)**, and create a token. Pick **read-only** or **read & write**. The token is shown once.
