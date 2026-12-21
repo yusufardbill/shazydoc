@@ -45,16 +45,40 @@ func TestViewerLensAndVerifyLock(t *testing.T) {
 	if r := push(editor, change("note-drf1", draft, e.now, 1, 0)); r.Status != Applied {
 		t.Fatalf("editor draft: %+v", r)
 	}
-	// Editors may edit a verified note, but not its last_verified date or ai_safe.
+	// Editors may edit a verified note, but it goes back to needs_review until
+	// the owner verifies it again, and the verified version is kept.
 	edited := strings.Replace(doc, "public", "public, edited", 1)
-	if r := push(editor, change("note-ver1", edited, e.now.Add(1e9), 2, 1)); r.Status != Applied {
+	r := push(editor, change("note-ver1", edited, e.now.Add(1e9), 2, 1))
+	if r.Status != Applied || !strings.Contains(r.Note.ContentMD, "status: needs_review\n") || !strings.Contains(r.Note.ContentMD, "public, edited") || r.Note.Title != "Checkout" {
 		t.Fatalf("editor edit: %+v", r)
 	}
-	if r := push(editor, change("note-ver1", strings.Replace(edited, "status: verified", "status: verified\nai_safe: true", 1), e.now.Add(2e9), 3, 2)); r.Status != Rejected {
+	code, b := e.do(owner, http.MethodGet, "/api/sync/history?note=note-ver1&workspace="+ws, nil)
+	if code != http.StatusOK || !strings.Contains(string(b), `"reason":"verified"`) || !strings.Contains(string(b), "status: verified") {
+		t.Fatalf("verified version in history: %d %s", code, b)
+	}
+	// A second edit while it waits for review keeps no extra copy as "verified".
+	edited2 := strings.Replace(r.Note.ContentMD, "end", "end.", 1)
+	if r := push(editor, change("note-ver1", edited2, e.now.Add(15e8), 3, 2)); r.Status != Applied || strings.Count(r.Note.ContentMD, "needs_review") != 1 {
+		t.Fatalf("editor second edit: %+v", r)
+	}
+	// Editors can't set it back to verified, change last_verified or turn on ai_safe.
+	if r := push(editor, change("note-ver1", strings.Replace(edited2, "needs_review", "verified", 1), e.now.Add(16e8), 4, 3)); r.Status != Rejected {
+		t.Fatalf("editor re-verifying: %+v", r)
+	}
+	if r := push(editor, change("note-ver1", strings.Replace(edited2, "status: needs_review", "status: needs_review\nai_safe: true", 1), e.now.Add(2e9), 4, 3)); r.Status != Rejected {
 		t.Fatalf("editor ai_safe: %+v", r)
 	}
+	// Until the owner verifies it again, viewers don't get it.
+	code, b = e.do(viewer, http.MethodGet, "/api/sync/pull?cursor=0&workspace="+ws, nil)
+	if code != http.StatusOK || strings.Contains(string(b), "public, edited") {
+		t.Fatalf("viewer pull before re-verify: %d %s", code, b)
+	}
+	// The owner's own edits never change the status.
+	if r := push(owner, change("note-ver1", strings.Replace(edited2, "needs_review", "verified", 1), e.now.Add(3e9), 5, 4)); r.Status != Applied || !strings.Contains(r.Note.ContentMD, "status: verified\n") {
+		t.Fatalf("owner re-verify: %+v", r)
+	}
 
-	code, b := e.do(viewer, http.MethodGet, "/api/sync/pull?cursor=0&workspace="+ws, nil)
+	code, b = e.do(viewer, http.MethodGet, "/api/sync/pull?cursor=0&workspace="+ws, nil)
 	if code != http.StatusOK {
 		t.Fatalf("viewer pull: %d %s", code, b)
 	}

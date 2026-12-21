@@ -176,3 +176,22 @@ func TestLensNeverLeaksOtherRoles(t *testing.T) {
 		t.Fatalf("leaked: %q", got)
 	}
 }
+
+func TestSetStatus(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"---\nstatus: verified\nlast_verified: 2026-12-01\n---\n# A\nstatus: verified\n", "---\nstatus: draft\nlast_verified: 2026-12-01\n---\n# A\nstatus: verified\n"},
+		{"---\r\nStatus: verified\r\nstatus: verified # last wins\r\n---\r\nbody", "---\r\nStatus: verified\r\nstatus: draft\r\n---\r\nbody"},
+		{"---\nroles: [a]\n---\nno status", "---\nroles: [a]\n---\nno status"},
+		{"# No frontmatter\nstatus: verified", "# No frontmatter\nstatus: verified"},
+		{"---\nstatus:verified\n  status: verified\n---\n", "---\nstatus:verified\n  status: verified\n---\n"},
+	}
+	for _, c := range cases {
+		got := SetStatus(c.in, StatusDraft)
+		if got != c.want {
+			t.Errorf("SetStatus(%q) = %q, want %q", c.in, got, c.want)
+		}
+		if ParseMeta(c.in).Status == StatusVerified && ParseMeta(got).Status != StatusDraft {
+			t.Errorf("SetStatus(%q) still reads %q", c.in, ParseMeta(got).Status)
+		}
+	}
+}

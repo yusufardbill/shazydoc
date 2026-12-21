@@ -113,7 +113,7 @@ With sync on and a plan that includes sharing, open the note menu and pick **Sha
 - Pages are hidden from search engines unless you turn that off.
 - **Stop sharing** ends the link at once. Trashing the note or a plan ending stops it too.
 
-Workspace notes can be shared too. The workspace owner picks **Who can share links** in the workspace's settings: owners only (the default), or owners and editors. Viewers never can.
+Workspace notes can be shared too, with the workspace's plan: your own plan and personal sync don't matter there. The workspace owner picks **Who can share links** in the workspace's settings: owners only (the default), or owners and editors. Viewers never can.
 
 - Each note has one link. Its page leaves out role-only blocks.
 - A link stops when the person who made it leaves the workspace or can no longer share there, when the note goes to Trash, or when the workspace's plan ends.
@@ -153,7 +153,7 @@ Workspaces have their own AI tokens; see the Role Lens guide.
 
 Workspaces can show each role only the notes meant for it.
 
-**Role Lens.** A note's frontmatter sets its \`status\` (draft, needs_review, verified, deprecated), the \`roles\` that see it and whether it is \`ai_safe\`. Blocks between \`<!-- role:backend-only -->\` and \`<!-- /role:backend-only -->\` show only to that lens. The owner sets each member's lens, and only the owner can mark a note verified.
+**Role Lens.** A note's frontmatter sets its \`status\` (draft, needs_review, verified, deprecated), the \`roles\` that see it and whether it is \`ai_safe\`. Blocks between \`<!-- role:backend-only -->\` and \`<!-- /role:backend-only -->\` show only to that lens. The owner sets each member's lens, and only the owner can mark a note verified. When an editor changes a verified note (or accepts an AI proposal for it), it goes back to needs_review until the owner verifies it again, and the verified version stays in its history.
 
 **AI Context Pack.** Export, then **AI Context Pack…**, builds one Markdown file for a lens, ready to paste into an AI chat. It warns you if it finds something that looks like a secret.
 

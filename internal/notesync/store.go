@@ -68,6 +68,10 @@ type Change struct {
 	HistoryReason string `json:"-"`
 }
 
+// HistoryVerified marks the verified version that an edit by a non-owner
+// replaced (the note went back to needs_review).
+const HistoryVerified = "verified"
+
 // Result statuses.
 const (
 	Applied   = "applied"    // the client's version is now the server's
@@ -419,6 +423,14 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 		}
 	}
 
+	if found && ex.DeletedAt != nil && c.DeletedAt == nil {
+		// Deleted forever always wins: an old copy pushed later (an offline
+		// device, a stale tab) never brings the note back, whatever its
+		// timestamp or version. Its text isn't kept either; the client drops
+		// its copy when it gets the tombstone.
+		res.Conflict, res.Status, res.Note = true, ServerWon, &ex
+		return res, nil
+	}
 	if found {
 		res.Conflict = c.BaseVersion != ex.Version
 		if res.Conflict && !incomingWins(c.Note, ex) {
@@ -430,6 +442,19 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 			}
 			res.Status, res.Note = ServerWon, &ex
 			return res, nil
+		}
+	}
+
+	// An edit by anyone but the owner sends a verified note back to review
+	// until the owner verifies it again, and keeps the verified version in
+	// history. That covers AI proposals an editor accepts too.
+	reverify := false
+	if s.workspace && role != RoleOwner && found && ex.DeletedAt == nil && c.DeletedAt == nil &&
+		c.ContentMD != ex.ContentMD && core.ParseMeta(ex.ContentMD).Status == core.StatusVerified {
+		reverify = true
+		if core.ParseMeta(c.ContentMD).Status == core.StatusVerified {
+			c.ContentMD = core.SetStatus(c.ContentMD, core.StatusNeedsReview)
+			c.Title, c.Snippet = core.DeriveMeta(c.ContentMD)
 		}
 	}
 
@@ -477,6 +502,9 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 			reason := c.HistoryReason
 			if res.Conflict {
 				reason = "conflict"
+			}
+			if reverify {
+				reason = HistoryVerified
 			}
 			if reason != "" {
 				if err := saveHistory(ctx, tx, s, ex, reason); err != nil {

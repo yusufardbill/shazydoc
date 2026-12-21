@@ -272,6 +272,13 @@ func TestRolesOnWorkspaceSync(t *testing.T) {
 	if acts[len(acts)-1] != "note.delete_forever" {
 		t.Fatalf("audit: %v", acts)
 	}
+	// An editor's old offline copy pushed after that doesn't bring it back.
+	if _, r := e.push(editor, ws.ID, change(noteA, "plan, edited offline", now.Add(time.Minute), 5, 1)); r.Results[0].Status != notesync.ServerWon || r.Results[0].Note.DeletedAt == nil {
+		t.Fatalf("stale copy after delete forever: %+v", r.Results[0])
+	}
+	if _, p := e.pull(viewer, ws.ID); len(p.Notes) != 1 || p.Notes[0].DeletedAt == nil {
+		t.Fatalf("viewer still sees the delete: %+v", p.Notes)
+	}
 
 	// Removing a member ends their access at once.
 	e.must(http.StatusOK, owner, http.MethodDelete, "/api/workspaces/"+ws.ID+"/members/"+editor, nil, nil)

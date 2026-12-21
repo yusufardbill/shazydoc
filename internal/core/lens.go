@@ -384,6 +384,37 @@ func frontOf(text string) (front, body string) {
 	return text[:len(text)-len(b)], b
 }
 
+// SetStatus rewrites the status line of a note's frontmatter (the last one,
+// which is the one ParseMeta reads), keeping everything else as written. A
+// note without frontmatter or without a status line comes back unchanged.
+func SetStatus(text, status string) string {
+	front, body := frontOf(text)
+	if front == "" {
+		return text
+	}
+	lines := strings.Split(front, "\n")
+	at := -1
+	for i := 1; i < len(lines); i++ {
+		raw := strings.TrimSuffix(lines[i], "\r")
+		if raw == "" || raw[0] == ' ' || raw[0] == '\t' {
+			continue
+		}
+		j := strings.IndexByte(raw, ':')
+		if j > 0 && strings.EqualFold(raw[:j], "status") && (j+1 == len(raw) || raw[j+1] == ' ' || raw[j+1] == '\t') {
+			at = i
+		}
+	}
+	if at < 0 {
+		return text
+	}
+	cr := ""
+	if strings.HasSuffix(lines[at], "\r") {
+		cr = "\r"
+	}
+	lines[at] = "status: " + status + cr
+	return strings.Join(lines, "\n") + body
+}
+
 // FilterLens returns the note as a reader with lens sees it: the frontmatter
 // as written, then the body without role blocks for other roles.
 func FilterLens(text, lens string) string {

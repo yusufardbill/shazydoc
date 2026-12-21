@@ -209,6 +209,18 @@ func TestWorkspaceAI(t *testing.T) {
 	if version != 2 || !strings.Contains(content, "hourly") || !strings.Contains(content, "spinner") || strings.Contains(content, "hidden-block") {
 		t.Fatalf("accepted note: v%d %q", version, content)
 	}
+	// An editor accepted it, so the note waits for the owner to verify it again
+	// and drops out of the feed meanwhile.
+	if !strings.Contains(content, "status: needs_review\n") {
+		t.Fatalf("editor-accepted note still verified: %q", content)
+	}
+	if _, text := e.feed(fb); strings.Contains(text, "one-click") {
+		t.Fatalf("unverified note in feed: %s", text)
+	}
+	content = strings.Replace(content, "status: needs_review", "status: verified", 1)
+	if _, err := e.pool.Exec(ctx, `UPDATE workspace_notes SET content_md = $2 WHERE workspace_id = $1 AND id = 'doc-checkout'`, ws, content); err != nil {
+		t.Fatal(err)
+	}
 	if code, _ := e.aiAPI(editor, http.MethodPost, "/api/review/"+ws+"/"+updateID+"/reject", nil); code != http.StatusConflict {
 		t.Fatalf("deciding twice: %d", code)
 	}

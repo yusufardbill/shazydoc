@@ -291,6 +291,25 @@ func TestTombstones(t *testing.T) {
 	if code, b := e.do(alice, http.MethodGet, "/api/sync/status", nil); code != 200 || !strings.Contains(string(b), `"notes":0`) {
 		t.Fatalf("tombstones don't count toward usage: %d %s", code, b)
 	}
+
+	// Deleted forever always wins: an offline copy pushed later, even with a
+	// newer timestamp and a higher version, never brings the note back.
+	cursor = p.Cursor
+	for _, stale := range []Change{
+		change(noteA, "# Offline edit", t0.Add(time.Hour), 9, 1),
+		change(noteA, "# Offline edit", t0.Add(time.Hour), 9, 3),
+	} {
+		r = e.push(alice, stale)
+		if r[0].Status != ServerWon || r[0].Note == nil || r[0].Note.DeletedAt == nil || r[0].Note.ContentMD != "" {
+			t.Fatalf("stale copy after delete forever: %+v", r[0])
+		}
+	}
+	if p := e.pull(alice, cursor); len(p.Notes) != 0 {
+		t.Fatalf("a stale push changes nothing others pull: %+v", p.Notes)
+	}
+	if h := e.history(alice, noteA); len(h) != 0 {
+		t.Fatalf("a stale push keeps no text after delete forever: %+v", h)
+	}
 }
 
 func TestUsersAreIsolated(t *testing.T) {

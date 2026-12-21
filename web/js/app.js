@@ -133,6 +133,7 @@ function removeNotes(ids) {
 }
 
 function setSpace(id) {
+  stopIntro?.();
   flushSave();
   state.space = id === 'personal' || workspaceOf(id) ? id : 'personal';
   LS.set('space', state.space);
@@ -246,6 +247,10 @@ function updateMeta() {
   chip.textContent = label + (m.ai_safe ? ' · AI-safe' : '');
   chip.dataset.status = s.stale ? 'stale' : m.status;
   chip.title = s.stale ? s.reason : (m.roles.length ? `Roles: ${m.roles.join(', ')}` : 'All roles');
+  // A member's edit sends a verified note back to review (decided on the server).
+  if (m.status === 'verified' && n.workspace_id && roleIn(n.workspace_id) === 'editor') {
+    chip.title += '. Your edits send it back to Needs review until the owner verifies it again.';
+  }
 }
 
 function renderAll() { renderSidebar(); renderList(); renderPane(); renderStorage(); }
@@ -302,24 +307,31 @@ function openNote(id, { focus = false } = {}) {
 }
 
 function onEditorChange(text) {
+  // While the welcome note is typed out, nothing the animation writes is
+  // saved: the full welcome text is already stored, and the current note may
+  // already be another one (switching space finishes the animation after the
+  // new note is picked).
+  if (introTyping) return;
   const n = current();
   if (!n || !editable(n)) return;
-  if (introTyping?.id === n.id) return; // the full welcome text is already saved
   state.dirty = true;
   $('#save-state').textContent = 'Saving…';
   updateMeta();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => flushSave(text), 400);
+  saveTimer = setTimeout(() => flushSave(text, n.id), 400);
 }
 
 const EDIT_SNAPSHOT_MS = 10 * 60 * 1000;
 const HISTORY_KEEP = 20; // versions kept per note in this browser, as on the server
 const editSnapshots = new Map(); // note id -> when its last edit version was kept
 
-function flushSave(text) {
+// forId, when given, is the note the text was typed into: a save never lands
+// on another note.
+function flushSave(text, forId) {
   clearTimeout(saveTimer);
   const n = current();
   if (!state.dirty || !n) return;
+  if (forId && n.id !== forId) { state.dirty = false; return; }
   const content = text ?? editor.view.state.doc.toString();
   state.dirty = false;
   if (content === n.content_md) { $('#save-state').textContent = ''; return; }
@@ -553,7 +565,7 @@ async function showHistory(n, x, y) {
   const items = mergeHistory(await db.historyFor(n.id), await remoteHistory(n.id, n.workspace_id));
   if (!items.length) { toast('No version history for this note yet.'); return; }
   openMenu(x, y, items.slice(0, 15).map((h) => ({
-    label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}${h.reason === 'ai_edit' ? ' · before AI edit' : ''}`,
+    label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}${h.reason === 'ai_edit' ? ' · before AI edit' : h.reason === 'verified' ? ' · verified version' : ''}`,
     run: async () => {
       if (!canWrite(n.workspace_id)) { toast(readOnlyText(n.workspace_id)); return; }
       if (!confirm('Restore this version? The current content will be saved to history.')) return;

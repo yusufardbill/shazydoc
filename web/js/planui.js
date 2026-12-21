@@ -179,9 +179,11 @@ function stopSharing(l, btn) {
 // (the owner decides: owners only, or owners and editors).
 export function canShareNote(n) {
   const s = syncStatus();
-  if (!n || n.is_trashed || !s.on || !s.available) return false;
+  if (!n || n.is_trashed || !s.signedIn) return false;
+  // Workspace notes go by the workspace's plan and its "Who can share links"
+  // setting, not by the member's own plan or personal sync.
   if (n.workspace_id) return !!s.workspaces.find((w) => w.id === n.workspace_id)?.can_share;
-  return !!plan?.features?.share;
+  return s.on && s.available && !!plan?.features?.share;
 }
 
 let shareOverlay = null;

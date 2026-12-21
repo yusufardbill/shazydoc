@@ -36,7 +36,7 @@ const st = {
   checked: false, // setSession has run, so `on` is the real answer, not a startup default
 };
 
-export const syncStatus = () => ({ ...st, on: isOn() });
+export const syncStatus = () => ({ ...st, on: isOn(), signedIn: !!session });
 export const onSyncStatus = (fn) => listeners.add(fn);
 const emit = () => listeners.forEach((fn) => fn(syncStatus()));
 const isOn = () => !!session && (st.available || st.readOnly) && st.linkedTo === session.email;
