@@ -27,6 +27,7 @@ const (
 	MemberRemove          = "member.remove"
 	MemberLeave           = "member.leave"
 	NoteDeleteForever     = "note.delete_forever"
+	NoteLargeEdit         = "note.large_edit"
 	DeviceRevoke          = "device.revoke"
 	MCPTokenCreate        = "mcp_token.create"
 	MCPTokenRotate        = "mcp_token.rotate"

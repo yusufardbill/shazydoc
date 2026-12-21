@@ -22,6 +22,8 @@ Paste a screenshot or drop a picture into a note. The browser resizes it (longes
 
 Version history (note menu → Version history) keeps an older version while you edit, at most one every 10 minutes per note and the newest 20 in this browser, plus versions that lost a sync conflict and ones replaced by an AI edit.
 
+In a workspace, when anyone but the owner empties a note or removes more than half of it, the server keeps the old text in the note's history ("before large edit") and the Activity log shows who did it, so the owner can restore it.
+
 ## Share links and account data
 
 Pro users can share a synced note from the note menu (**Share link…**). The link `https://shazydoc.cloud/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). A workspace link leaves out role-only blocks, stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.

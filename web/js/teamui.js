@@ -312,6 +312,7 @@ const ACTIONS = {
   'member.remove': 'removed',
   'member.leave': 'left',
   'note.delete_forever': 'deleted a note forever',
+  'note.large_edit': 'removed most of a note',
   'member.lens_change': 'changed the lens of',
   'ai.proposal_create': 'sent an AI proposal or report',
   'ai.proposal_decide': 'handled an AI proposal',
@@ -326,6 +327,9 @@ function describe(a) {
   const verb = ACTIONS[a.action] || a.action;
   if (a.action === 'workspace.share_setting') {
     return `${a.actor || 'Someone'} ${verb} to ${a.detail?.share_role === 'editor' ? 'owners and editors' : 'owners only'}`;
+  }
+  if (a.action === 'note.large_edit' && a.detail?.title) {
+    return `${a.actor || 'Someone'} ${verb}: ${a.detail.title} (old text kept in history)`;
   }
   const target = a.target && !['invite.accept', 'member.leave', 'invite.decline'].includes(a.action) ? ` ${a.target}` : '';
   const role = a.detail?.to ? ` to ${roleName(a.detail.to).toLowerCase()}` : a.detail?.role ? ` as ${roleName(a.detail.role).toLowerCase()}` : '';

@@ -72,7 +72,7 @@ export function historyEntry(note, reason, now = new Date()) {
     version: note.version,
     updated_at: note.updated_at,
     saved_at: iso(now),
-    reason, // 'conflict' | 'restore' | 'edit' | 'ai_edit' | 'verified' (the last two server only)
+    reason, // 'conflict' | 'restore' | 'edit' | 'ai_edit' | 'verified' | 'large_edit' (the last three server only)
   };
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -73,6 +74,10 @@ type Change struct {
 // HistoryVerified marks the verified version that an edit by a non-owner
 // replaced (the note went back to needs_review).
 const HistoryVerified = "verified"
+
+// HistoryLargeEdit marks the version a non-owner's edit mostly removed (the
+// new text is less than half as long), so the owner can always get it back.
+const HistoryLargeEdit = "large_edit"
 
 // Result statuses.
 const (
@@ -321,13 +326,18 @@ func (st *Store) Pull(ctx context.Context, s Scope, cursor int64) ([]Note, int64
 	return notes, cursor, more, nil
 }
 
+// MaxVersion caps the version a client may send. The column is int4, and
+// a version near its top would make the server's ex.Version+1 overflow, so
+// every later edit or delete of that note failed with a 500.
+const MaxVersion = 1 << 30
+
 // validate checks and normalizes a pushed note. It returns a message for
 // the client when the note can't be stored.
 func validate(c *Change, s Scope, now time.Time) string {
 	switch {
 	case !idRe.MatchString(c.ID):
 		return "invalid note id"
-	case c.Version < 1 || c.BaseVersion < 0:
+	case c.Version < 1 || c.BaseVersion < 0 || c.Version > MaxVersion || c.BaseVersion > math.MaxInt32:
 		return "invalid version"
 	case c.UpdatedAt.IsZero():
 		return "invalid updated_at"
@@ -472,6 +482,12 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 		}
 	}
 
+	// An edit by anyone but the owner that removes most of a note (or empties
+	// it) keeps the old text in history and the audit log, so one bad editor
+	// can't wipe a workspace's notes for good.
+	largeEdit := s.workspace && role != RoleOwner && found && ex.DeletedAt == nil && c.DeletedAt == nil &&
+		ex.ContentMD != "" && len(c.ContentMD) < len(ex.ContentMD)/2
+
 	// Quotas only stop changes that grow usage, so shrinking or deleting
 	// always works.
 	newLive := c.DeletedAt == nil
@@ -535,13 +551,24 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 			if reverify {
 				reason = HistoryVerified
 			}
+			if reason == "" && largeEdit {
+				reason = HistoryLargeEdit
+			}
 			if reason != "" {
 				if err := saveHistory(ctx, tx, s, ex, reason); err != nil {
 					return res, err
 				}
 			}
+			if largeEdit && !res.Conflict {
+				if err := audit.Log(ctx, tx, audit.Entry{WorkspaceID: s.id, ActorID: s.userID,
+					Action: audit.NoteLargeEdit, Detail: map[string]any{"note_id": c.ID, "title": ex.Title,
+						"before_bytes": len(ex.ContentMD), "after_bytes": len(c.ContentMD)}}); err != nil {
+					return res, err
+				}
+			}
 		}
-		version = max(c.Version, ex.Version+1)
+		// min keeps a row stored before the cap (up to int4's top) writable.
+		version = min(max(c.Version, ex.Version+1), math.MaxInt32)
 	}
 	var deleted *time.Time
 	if c.DeletedAt != nil {
