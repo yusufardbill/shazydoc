@@ -40,4 +40,8 @@ The code in this repository is the open core of Shazydoc. You can run it yoursel
 
 ## License
 
-License to be added.
+Copyright (C) 2026 the Shazydoc authors.
+
+Shazydoc is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You can use, change and self-host it. If you change it and let other people use it over a network, you must offer them your changed source code under the same license.
+
+The license doesn't cover the Shazydoc name or logo; see [TRADEMARKS.md](TRADEMARKS.md).

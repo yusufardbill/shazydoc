@@ -8,3 +8,5 @@ Thanks for helping. Keep changes small and focused.
 - Open an issue before a big change, so we can agree on the approach.
 
 Security problems go through [SECURITY.md](SECURITY.md), not public issues.
+
+By sending a contribution, you agree that it is licensed under the same license as the project ([AGPL-3.0](LICENSE)).
