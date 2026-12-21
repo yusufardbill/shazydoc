@@ -54,7 +54,7 @@ type asset struct {
 	gz    []byte // nil when compression doesn't help
 	etag  string
 	ctype string
-	raw   []byte // the file as embedded, before SetContact
+	raw   []byte // the file as embedded, before placeholders are filled
 }
 
 func compress(b []byte, ctype string) []byte {
@@ -74,15 +74,22 @@ func compress(b []byte, ctype string) []byte {
 // Handler serves files from root with ETags, plus /healthz. Requests under
 // /api/, /auth/, /p/ (public share links), /mcp, /mcp/* and /feed go to the api handler.
 type Handler struct {
-	assets map[string]asset
-	api    http.Handler
+	assets    map[string]asset
+	api       http.Handler
+	contact   string // the contact line's HTML
+	publicURL string
 }
 
-// legalPages are served at clean URLs (/privacy, /terms). Their
-// contactPlaceholder is replaced by SetContact.
+// legalPages are served at clean URLs (/privacy, /terms).
 var legalPages = map[string]string{"/privacy": "/privacy.html", "/terms": "/terms.html"}
 
-var contactPlaceholder = []byte("<!--contact-->")
+// Placeholders filled in when the server starts: contactPlaceholder (on the
+// Privacy and Terms pages) by SetContact, publicURLPlaceholder (in the link
+// preview tags) by SetPublicURL.
+var (
+	contactPlaceholder   = []byte("<!--contact-->")
+	publicURLPlaceholder = []byte("__PUBLIC_URL__")
+)
 
 // SetContact fills the contact line of the Privacy and Terms pages with a
 // link to contact (an https:// or mailto: address, already checked by the
@@ -96,12 +103,26 @@ func (h *Handler) SetContact(contact string) {
 		}
 		line = `<a href="` + html.EscapeString(contact) + `" rel="noopener noreferrer">` + html.EscapeString(text) + `</a>`
 	}
-	for _, p := range legalPages {
-		a, ok := h.assets[p]
-		if !ok {
+	h.contact = line
+	h.fill()
+}
+
+// SetPublicURL sets the origin used in link preview tags (og:url, og:image),
+// which need absolute URLs. Empty (local mode) leaves them relative.
+func (h *Handler) SetPublicURL(u string) {
+	h.publicURL = strings.TrimSuffix(u, "/")
+	h.fill()
+}
+
+// fill rebuilds every asset that has a placeholder from its embedded bytes.
+func (h *Handler) fill() {
+	for p, a := range h.assets {
+		if !bytes.Contains(a.raw, contactPlaceholder) && !bytes.Contains(a.raw, publicURLPlaceholder) {
 			continue
 		}
-		h.assets[p] = newAsset(bytes.ReplaceAll(a.raw, contactPlaceholder, []byte(line)), a.ctype, a.raw)
+		b := bytes.ReplaceAll(a.raw, contactPlaceholder, []byte(h.contact))
+		b = bytes.ReplaceAll(b, publicURLPlaceholder, []byte(html.EscapeString(h.publicURL)))
+		h.assets[p] = newAsset(b, a.ctype, a.raw)
 	}
 }
 

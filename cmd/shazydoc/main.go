@@ -11,9 +11,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
 	"os"
@@ -37,6 +39,16 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/workspace"
 	"github.com/yusufardbill/shazydoc/web"
 )
+
+// publicURL is PUBLIC_URL when it looks like an origin, else "" (local
+// mode), for link preview tags. Accounts check it strictly on their own.
+func publicURL() string {
+	u := strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
+	if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+		return ""
+	}
+	return u
+}
 
 func port() string {
 	if p := os.Getenv("PORT"); p != "" {
@@ -115,6 +127,8 @@ func main() {
 		legal = contact
 	}
 	h.SetContact(legal)
+	// Link previews (WhatsApp, Slack, X) need absolute URLs.
+	h.SetPublicURL(publicURL())
 	srv := &http.Server{
 		Addr:              ":" + port(),
 		Handler:           h,
@@ -151,6 +165,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 				})
 				id := identify(svc)
 				page, perr := web.FS.ReadFile("share.html")
+				page = bytes.ReplaceAll(page, []byte("__PUBLIC_URL__"), []byte(html.EscapeString(cfg.PublicURL)))
 				if perr != nil {
 					log.Error("load share page", "err", perr)
 					os.Exit(1)

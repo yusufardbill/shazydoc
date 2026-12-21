@@ -196,3 +196,30 @@ func TestLegalPages(t *testing.T) {
 		t.Fatalf("/privacy/x: %d", rec.Code)
 	}
 }
+
+// Link preview tags get absolute URLs from PUBLIC_URL; local mode leaves
+// them relative, and the placeholder never reaches a page.
+func TestPublicURLInPreviewTags(t *testing.T) {
+	page := []byte(`<meta property="og:url" content="__PUBLIC_URL__/"><meta property="og:image" content="__PUBLIC_URL__/og.png"><meta name="csp-nonce" content="__CSP_NONCE__">`)
+	h, err := New(fstest.MapFS{"index.html": {Data: page}, "terms.html": {Data: []byte(`<meta content="__PUBLIC_URL__/terms"><!--contact-->`)}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := get(h, "GET", "/", nil).Body.String(); !strings.Contains(body, `content="/og.png"`) || strings.Contains(body, "__PUBLIC_URL__") {
+		t.Fatalf("local mode: %s", body)
+	}
+	h.SetPublicURL("https://shazydoc.cloud/")
+	body := get(h, "GET", "/", nil).Body.String()
+	if !strings.Contains(body, `content="https://shazydoc.cloud/og.png"`) || strings.Contains(body, "__CSP_NONCE__") {
+		t.Fatalf("index: %s", body)
+	}
+	h.SetContact("mailto:hi@example.com")
+	body = get(h, "GET", "/terms", nil).Body.String()
+	if !strings.Contains(body, `content="https://shazydoc.cloud/terms"`) || !strings.Contains(body, "hi@example.com") {
+		t.Fatalf("terms: %s", body)
+	}
+	h.SetPublicURL(`https://x.example/"><script>`)
+	if body := get(h, "GET", "/", nil).Body.String(); strings.Contains(body, "<script>") {
+		t.Fatalf("not escaped: %s", body)
+	}
+}

@@ -25,7 +25,7 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | Variable | Required | Value |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Internal Connection URL from step 2. Setting it turns accounts on. |
-| `PUBLIC_URL` | yes | `https://shazydoc.cloud` (no trailing path). Used for links in emails, the OAuth redirect and the CSRF origin check. |
+| `PUBLIC_URL` | yes | `https://shazydoc.cloud` (no trailing path). Used for links in emails, the OAuth redirect, the CSRF origin check and link previews (`og:image`). |
 | `TRUST_PROXY` | yes behind Traefik | `true`, so rate limits use the client IP from `X-Forwarded-For`. Leave unset if the app is reachable without the proxy. |
 | `SMTP_HOST` | for real emails | Your SMTP server. Without it, sign-in links only appear in the logs (fine for testing, nobody else can sign in). |
 | `SMTP_PORT` | no | Default `587` (STARTTLS) or `465` when `SMTP_TLS=tls`. |
