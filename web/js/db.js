@@ -1,5 +1,5 @@
-// IndexedDB storage. Stores: notes (keyPath id), history (losing versions
-// from last-write-wins merges and restores, indexed by note_id), and for
+// IndexedDB storage. Stores: notes (keyPath id), history (older versions:
+// edits, last-write-wins losers and restores, indexed by note_id), and for
 // cloud sync: sync (per note: base = last server version seen, synced =
 // local version that matches the server) and meta (linked account, cursor).
 // Workspace notes (M4) live in the same notes store with workspace_id set;
@@ -139,6 +139,16 @@ export async function historyFor(noteId) {
   const db = await openDB();
   const items = await req(db.transaction('history').objectStore('history').index('note_id').getAll(noteId));
   return items.sort((a, b) => b.saved_at.localeCompare(a.saved_at));
+}
+
+// Keep only the newest `keep` versions of a note.
+export async function pruneHistory(noteId, keep) {
+  const items = await historyFor(noteId);
+  if (items.length <= keep) return undefined;
+  const db = await openDB();
+  const tx = db.transaction('history', 'readwrite');
+  for (const h of items.slice(keep)) tx.objectStore('history').delete(h.id);
+  return done(tx);
 }
 
 export async function deleteHistoryFor(noteId) {

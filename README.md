@@ -80,7 +80,9 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Individual (sync and share links) without a subscription. Unset means every signed-in account, unless `REQUIRE_PLAN=true`. |
 | `TEAM_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Team (team workspaces, 10 members) without a subscription. Unset means everyone, unless `REQUIRE_PLAN=true`. Invited members only need an account. |
 
-Cloud sync needs no extra service: it uses the same database. The migration adds the `notes` and `note_history` tables on the next deploy. In the app, open the Account drawer and press **Turn on sync**; it downloads a backup of this browser's notes before uploading them.
+Cloud sync needs no extra service: it uses the same database. The migration adds the `notes` and `note_history` tables on the next deploy. In the app, open the Account drawer and press **Turn on sync**; it offers to download a backup of this browser's notes before uploading them.
+
+Version history (note menu → Version history) keeps an older version while you edit, at most one every 10 minutes per note and the newest 20 in this browser, plus versions that lost a sync conflict and ones replaced by an AI edit.
 
 Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (without SMTP the invite link is only in the logs, but the invited person also sees the invite in their Account drawer).
 

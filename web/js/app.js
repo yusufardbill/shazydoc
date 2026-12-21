@@ -244,7 +244,11 @@ function renderAll() { renderSidebar(); renderList(); renderPane(); renderStorag
 async function renderStorage() {
   const persisted = await db.isPersisted();
   $('#storage-dot').classList.toggle('ok', persisted);
-  $('#storage-label').textContent = 'Local-first • Sync Off';
+  const sync = syncStatus();
+  const syncWord = !sync.on ? 'Off'
+    : !sync.available ? 'Read-only'
+      : { syncing: 'Syncing…', offline: 'Offline', error: 'Problem' }[sync.state] || 'On';
+  $('#storage-label').textContent = `Local-first • Sync ${syncWord}`;
   $('.storage-status').title = persisted ? 'Stored persistently in this browser' : 'This browser may clear the data automatically. Back up regularly.';
   const hint = $('#backup-hint');
   const last = Number(LS.get('lastBackup') || 0);
@@ -281,6 +285,10 @@ function onEditorChange(text) {
   saveTimer = setTimeout(() => flushSave(text), 400);
 }
 
+const EDIT_SNAPSHOT_MS = 10 * 60 * 1000;
+const HISTORY_KEEP = 20; // versions kept per note in this browser, as on the server
+const editSnapshots = new Map(); // note id -> when its last edit version was kept
+
 function flushSave(text) {
   clearTimeout(saveTimer);
   const n = current();
@@ -290,7 +298,16 @@ function flushSave(text) {
   if (content === n.content_md) { $('#save-state').textContent = ''; return; }
   const next = withChanges(n, { content_md: content });
   indexNote(next);
-  persist([next]).then(() => {
+  // Manual edits leave a version in history too, at most one per note every
+  // EDIT_SNAPSHOT_MS, so a writing session doesn't fill it with keystrokes.
+  const snap = [];
+  const now = Date.now();
+  if (n.content_md.trim() && now - (editSnapshots.get(n.id) || 0) > EDIT_SNAPSHOT_MS) {
+    editSnapshots.set(n.id, now);
+    snap.push(historyEntry(n, 'edit'));
+  }
+  persist([next], snap).then(() => {
+    if (snap.length) db.pruneHistory(n.id, HISTORY_KEEP).catch(() => {});
     $('#save-state').textContent = 'Saved';
     maybePersistStorage();
   }).catch((e) => { $('#save-state').textContent = 'Save failed'; toast(`Save failed: ${e.message}`); });
@@ -504,7 +521,7 @@ async function importMarkdown(files) {
   toast(`${plural(notes.length, 'note')} imported.`);
 }
 
-// ---------- history (versions that lost a last-write-wins merge) ----------
+// ---------- history (edits every 10 minutes, merge losers, restores, AI edits) ----------
 async function showHistory(n, x, y) {
   const items = mergeHistory(await db.historyFor(n.id), await remoteHistory(n.id, n.workspace_id));
   if (!items.length) { toast('No version history for this note yet.'); return; }
@@ -989,6 +1006,7 @@ async function boot() {
   // open note can be edited.
   let wsKey = '';
   onSyncStatus((s) => {
+    renderStorage();
     const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only]));
     if (key === wsKey) return;
     wsKey = key;

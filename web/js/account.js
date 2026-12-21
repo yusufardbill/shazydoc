@@ -69,7 +69,7 @@ export function refreshAccount() { return refresh().catch(() => {}); }
 export function toggleAccount() { if (isAccountOpen()) closeAccount(); else openAccount(); }
 
 function localCard() {
-  return el('div', { class: 'acct-card' },
+  return el('div', { class: 'acct-card acct-sync' },
     el('div', { class: 'acct-card-head' },
       el('span', { class: 'acct-card-title' }, el('span', { class: 'dot accent' }), 'Local-first (Free)'),
       me.user ? el('span', { class: 'badge' }, 'Active')
@@ -165,7 +165,10 @@ async function stopSync() {
   render();
 }
 
+let formTouched = false; // something was typed or picked since the last full redraw
+
 function render() {
+  formTouched = false;
   const body = $('#account-body');
   body.replaceChildren(...(me.user ? (me.pending ? pendingView() : signedInView()) : signedOutView()).filter(Boolean));
 }
@@ -307,10 +310,23 @@ export async function initAccount(helpers) {
       render();
     },
   });
-  onSyncStatus(() => {
+  // Sync status changes after every sync run. Redraw only the sync card, so
+  // a half-filled form in the panel (a new AI token, an invite) keeps what
+  // was typed; the whole panel redraws only when the workspace list changes
+  // and nothing in it has been typed into.
+  let wsKey = '';
+  onSyncStatus((s) => {
     renderButton();
-    if (isAccountOpen() && me.user && !me.pending) render();
+    const key = JSON.stringify([s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only, w.members]), s.invites.length, s.canCreate]);
+    const wsChanged = key !== wsKey;
+    wsKey = key;
+    if (!isAccountOpen() || !me.user || me.pending) return;
+    const card = $('#account-body .acct-sync');
+    if ((wsChanged && !formTouched) || !card) { render(); return; }
+    if (!card.contains(document.activeElement)) card.replaceWith(syncCard());
   });
+  $('#account-drawer').addEventListener('input', () => { formTouched = true; });
+  $('#account-drawer').addEventListener('change', () => { formTouched = true; });
   $('#account-drawer .account-close').replaceChildren(icon('close'));
   const params = new URLSearchParams(location.search);
   const result = params.get('account');

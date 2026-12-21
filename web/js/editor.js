@@ -96,6 +96,9 @@ function buildDecorations(view) {
             const linkNode = node.node;
             const act = isActive(node.from);
             const url = linkNode.getChild('URL');
+            // "[text]" with no "(url)" or "[ref]" after it is plain text: we
+            // have no reference definitions, and the exports render it as text.
+            if (!url && !linkNode.getChild('LinkLabel')) return undefined;
             const marks = linkNode.getChildren('LinkMark');
             if (!act && marks.length >= 2) {
               decos.push([marks[0].from, marks[0].to, HIDE]);
