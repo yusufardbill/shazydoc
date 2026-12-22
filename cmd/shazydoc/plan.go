@@ -89,7 +89,7 @@ func planCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "granted %s (%s) to %s: %s → %s\n", sub.Plan, sub.Period, *email,
 			sub.StartsAt.UTC().Format(time.DateTime), sub.EndsAt.UTC().Format(time.DateTime))
 	case "end":
-		n, err := plans.EndPlans(ctx, *email)
+		n, err := plans.EndPlans(ctx, *email, "")
 		if err != nil {
 			return fail(err)
 		}

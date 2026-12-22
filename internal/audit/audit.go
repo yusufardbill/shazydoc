@@ -34,6 +34,8 @@ const (
 	MCPTokenRevoke        = "mcp_token.revoke"
 	PlanGrant             = "plan.grant"
 	PlanEnd               = "plan.end"
+	AdminRevokeMCPTokens  = "admin.revoke_mcp_tokens"
+	AdminSignOut          = "admin.sign_out"
 	ShareCreate           = "share.create"
 	ShareUpdate           = "share.update"
 	ShareRevoke           = "share.revoke"

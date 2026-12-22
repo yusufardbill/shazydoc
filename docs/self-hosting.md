@@ -37,6 +37,7 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `REQUIRE_PLAN` | **yes, once you start granting plans** | `true` makes the big sync quota, share links and team workspaces need a plan (granted with `shazydoc plan grant`) or a listed email; everyone else gets the Free quota. Without it, empty `SYNC_ALLOWED_EMAILS` / `TEAM_ALLOWED_EMAILS` still mean everyone gets Pro Team features. |
 | `ADMIN_CONTACT_URL` | no | `https://…` or `mailto:…` for the Enterprise "Chat with Admin" button and the "Report" link on shared pages. Unset disables the button and hides the link. |
 | `LEGAL_CONTACT_URL` | before Google verification | `mailto:…` or `https://…` shown as the contact on `/privacy` and `/terms`. Falls back to `ADMIN_CONTACT_URL`; with neither, the pages say no contact is published yet. |
+| `ADMIN_EMAILS` | no | Comma-separated emails of server admins, who can use the admin API (`/api/admin/*`). Empty turns the admin API off (every route answers 404). |
 | `SYNC_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Individual (sync and share links) without a subscription. Unset means every signed-in account, unless `REQUIRE_PLAN=true`. |
 | `TEAM_ALLOWED_EMAILS` | no | Comma-separated emails that get Pro Team (team workspaces, 10 members) without a subscription. Unset means everyone, unless `REQUIRE_PLAN=true`. Invited members only need an account. |
 
@@ -62,6 +63,20 @@ docker exec <container> /shazydoc plan end --email someone@example.com
 Plans: `pro_individual`, `pro_team`, `enterprise`. Periods: `monthly` (default), `yearly`, or `custom` with `--until YYYY-MM-DD`. The person must have signed in once. Granting the same plan again adds a period after the current one. When a plan ends the account is on Free again: its synced notes stay readable, editable and exportable, but it can't add notes past the Free quota, and its workspaces become read-only.
 
 The Free plan includes cloud sync for up to 50 notes or 1 MB on 1 device (3 devices if the account is in a paid team workspace) and personal MCP with 1 token and 100 tool calls a day. Images in notes count apart from that: 10 MB of synced images on Free, 500 MB on paid plans, and 500 MB per workspace (`ImageBytes`, `MaxScopeImageBytes`). Paid plans get 20,000 notes, 200 MB and 3 devices with no daily MCP cap. The numbers are `FreeQuota` and `PaidQuota` in `internal/billing/billing.go`. The daily MCP count is stored in Postgres (`mcp_daily_calls`, migration 0009), so restarts and deploys don't reset it; it starts again at 00:00 UTC. Set `REQUIRE_PLAN=true` once you rely on this. Pro prices on the pricing page show "Price coming soon" until you set them in `PRICES` in `web/js/planui.js`.
+
+## Admin API
+
+Accounts listed in `ADMIN_EMAILS` can call these with their normal signed-in session (same origin; `POST` needs the `X-CSRF-Token` header set to `csrf_token` from `GET /api/me`). Everyone else gets 404. Responses never include note content. Every change is in `audit_log` with the admin as actor.
+
+| Route | What it does |
+|---|---|
+| `GET /api/admin/summary` | Counts: users, users with synced notes, active devices, active plans, workspaces |
+| `GET /api/admin/users?q=&syncing=true&offset=` | Accounts, last seen first, 50 a page: plan now, synced notes and bytes, last sync, devices, MCP tokens |
+| `GET /api/admin/subscriptions?email=` | Plan records, like `plan list` |
+| `POST /api/admin/plans/grant` | `{"email","plan","period","from","until","note"}`, like `plan grant` |
+| `POST /api/admin/plans/end` | `{"email"}`, like `plan end` |
+| `POST /api/admin/users/{id}/revoke-mcp-tokens` | Revokes all of the account's MCP tokens |
+| `POST /api/admin/users/{id}/sign-out` | Ends all of the account's sessions and frees its devices |
 
 ## Database roles (least privilege)
 

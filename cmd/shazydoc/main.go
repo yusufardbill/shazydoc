@@ -27,6 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/account"
+	"github.com/yusufardbill/shazydoc/internal/admin"
 	"github.com/yusufardbill/shazydoc/internal/aidocs"
 	"github.com/yusufardbill/shazydoc/internal/auth"
 	"github.com/yusufardbill/shazydoc/internal/billing"
@@ -188,6 +189,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 						Page: page, ReportURL: cfg.AdminContact, Log: log,
 					}),
 					account: account.New(pool, account.Config{Auth: id, ClearSession: auth.ClearSession, Log: log}),
+					admin:   admin.New(pool, admin.Config{Auth: id, Admins: billing.ParseEmails(os.Getenv("ADMIN_EMAILS")), Plans: plans, Log: log}),
 				}))
 				go svc.RunCleanup(ctx)
 				go plans.RunReconcile(ctx, log, time.Hour)
@@ -225,7 +227,7 @@ func migrate(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool) error {
 }
 
 type routes struct {
-	notes, workspaces, mcp, billing, shares, account, ai http.Handler
+	notes, workspaces, mcp, billing, shares, account, ai, admin http.Handler
 }
 
 // apiMux sends each API area to its handler and everything else to accounts.
@@ -249,6 +251,7 @@ func apiMux(accounts http.Handler, r routes) http.Handler {
 	m.Handle("/p/", r.shares)
 	m.Handle("/api/account", r.account)
 	m.Handle("/api/account/", r.account)
+	m.Handle("/api/admin/", r.admin)
 	m.Handle("/", accounts)
 	return m
 }
@@ -273,7 +276,8 @@ func planFallback() billing.Fallback {
 
 func logAccountMode(log *slog.Logger, cfg auth.Config) {
 	log.Info("accounts on", "public_url", cfg.PublicURL, "google", cfg.GoogleEnabled(), "smtp", cfg.SMTP.Host != "",
-		"plans_without_subscription", fallbackMode(planFallback()), "admin_contact", cfg.AdminContact != "")
+		"plans_without_subscription", fallbackMode(planFallback()), "admin_contact", cfg.AdminContact != "",
+		"admins", len(billing.ParseEmails(os.Getenv("ADMIN_EMAILS"))))
 	if cfg.SMTP.Host == "" {
 		log.Warn("SMTP_HOST is not set: sign-in links are written to this log instead of emailed (dev only)")
 	}

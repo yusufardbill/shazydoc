@@ -37,6 +37,12 @@ func (s Subscription) Status(now time.Time) string {
 	return "active"
 }
 
+// InputError is a grant that can't be recorded as asked (bad plan, period
+// or dates); its text is meant for the admin.
+type InputError string
+
+func (e InputError) Error() string { return string(e) }
+
 // ErrNoAccount means no account has the email; the person signs in once to
 // create it.
 var ErrNoAccount = errors.New("no account with that email yet; ask them to sign in once first")
@@ -49,6 +55,8 @@ type Grant struct {
 	From   *time.Time // default: now, or right after the same plan's current period
 	Until  *time.Time // required for custom
 	Note   string
+	// ActorID is the admin account recording it ("" from the CLI).
+	ActorID string
 }
 
 // AddPeriod returns the end of one period starting at t.
@@ -59,7 +67,7 @@ func AddPeriod(t time.Time, period string) (time.Time, error) {
 	case "yearly":
 		return t.AddDate(1, 0, 0), nil
 	}
-	return time.Time{}, fmt.Errorf("period must be monthly, yearly or custom")
+	return time.Time{}, InputError("period must be monthly, yearly or custom")
 }
 
 func (p *Plans) userByEmail(ctx context.Context, tx pgx.Tx, email string) (string, error) {
@@ -75,13 +83,13 @@ func (p *Plans) userByEmail(ctx context.Context, tx pgx.Tx, email string) (strin
 // when the current period ends, so periods stack instead of overlapping.
 func (p *Plans) GrantPlan(ctx context.Context, g Grant) (Subscription, error) {
 	if !Valid(g.Plan) {
-		return Subscription{}, fmt.Errorf("plan must be pro_individual, pro_team or enterprise")
+		return Subscription{}, InputError("plan must be pro_individual, pro_team or enterprise")
 	}
 	if g.Period == "custom" && g.Until == nil {
-		return Subscription{}, fmt.Errorf("a custom period needs --until")
+		return Subscription{}, InputError("a custom period needs an end date (--until)")
 	}
 	if len(g.Note) > 200 {
-		return Subscription{}, fmt.Errorf("note is too long (max. 200 characters)")
+		return Subscription{}, InputError("note is too long (max. 200 characters)")
 	}
 	now := p.now()
 	var s Subscription
@@ -115,7 +123,7 @@ func (p *Plans) GrantPlan(ctx context.Context, g Grant) (Subscription, error) {
 			return err
 		}
 		if !end.After(start) {
-			return fmt.Errorf("the period must end after it starts (%s)", start.Format(time.RFC3339))
+			return InputError(fmt.Sprintf("the period must end after it starts (%s)", start.Format(time.RFC3339)))
 		}
 		s = Subscription{Email: strings.ToLower(strings.TrimSpace(g.Email)), Plan: g.Plan, Period: g.Period, StartsAt: start, EndsAt: end, Note: g.Note}
 		if err := tx.QueryRow(ctx, `INSERT INTO subscriptions (user_id, plan, period, starts_at, ends_at, note)
@@ -123,7 +131,7 @@ func (p *Plans) GrantPlan(ctx context.Context, g Grant) (Subscription, error) {
 			userID, g.Plan, g.Period, start, end, g.Note).Scan(&s.ID, &s.CreatedAt); err != nil {
 			return err
 		}
-		return audit.Log(ctx, tx, audit.Entry{Action: audit.PlanGrant, TargetUserID: userID, TargetEmail: s.Email,
+		return audit.Log(ctx, tx, audit.Entry{ActorID: g.ActorID, Action: audit.PlanGrant, TargetUserID: userID, TargetEmail: s.Email,
 			Detail: map[string]any{"plan": g.Plan, "period": g.Period, "starts_at": start, "ends_at": end}})
 	})
 	if err != nil {
@@ -134,8 +142,9 @@ func (p *Plans) GrantPlan(ctx context.Context, g Grant) (Subscription, error) {
 }
 
 // EndPlans cancels every active and upcoming subscription of email now. The
-// account drops to Free (or its allowlist plan) right away.
-func (p *Plans) EndPlans(ctx context.Context, email string) (int, error) {
+// account drops to Free (or its allowlist plan) right away. actorID is the
+// admin account doing it ("" from the CLI).
+func (p *Plans) EndPlans(ctx context.Context, email, actorID string) (int, error) {
 	now := p.now()
 	var n int
 	var userID string
@@ -153,7 +162,7 @@ func (p *Plans) EndPlans(ctx context.Context, email string) (int, error) {
 		if n == 0 {
 			return nil
 		}
-		return audit.Log(ctx, tx, audit.Entry{Action: audit.PlanEnd, TargetUserID: userID,
+		return audit.Log(ctx, tx, audit.Entry{ActorID: actorID, Action: audit.PlanEnd, TargetUserID: userID,
 			TargetEmail: strings.ToLower(strings.TrimSpace(email)), Detail: map[string]any{"subscriptions": n}})
 	})
 	if err != nil || n == 0 {

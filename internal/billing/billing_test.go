@@ -148,7 +148,7 @@ func TestPlans(t *testing.T) {
 	}
 
 	// End cancels it now.
-	if n, err := p.EndPlans(ctx, "alice@x.io"); err != nil || n != 1 {
+	if n, err := p.EndPlans(ctx, "alice@x.io", ""); err != nil || n != 1 {
 		t.Fatalf("end: %d %v", n, err)
 	}
 	_ = pool.QueryRow(ctx, `SELECT plan FROM workspaces WHERE id = $1`, wsID).Scan(&plan)
