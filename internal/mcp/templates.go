@@ -37,7 +37,10 @@ var templateTools = []map[string]any{
 // templatesHint tells agents that templates exist.
 const templatesHint = "A note whose frontmatter has template: <id> follows that built-in template; " +
 	"get_template explains its sections. When asked to write an ADR, PRD, Gherkin feature, architecture overview, RFC, " +
-	"bug report, meeting notes or API contract, start from the matching template. "
+	"bug report, meeting notes or API contract, start from the matching template. " +
+	"When asked to spec a project before coding, use the Spec before code pack (the spec-* templates): one note per step, " +
+	"start with spec-state and keep it current, carry REQ IDs from the BRD into the SRD, plan and verification, " +
+	"and don't write application code until the BRD, SRD and plan are approved. If a spec-state note exists, read it first and continue from its current step. "
 
 func withTemplates(tools []map[string]any) []map[string]any {
 	return append(append([]map[string]any{}, tools...), templateTools...)
@@ -50,7 +53,11 @@ func templateTool(name string, raw json.RawMessage, decode func(json.RawMessage,
 	case "list_templates":
 		var b strings.Builder
 		for _, t := range templates.List() {
-			fmt.Fprintf(&b, "- %s: %s. %s\n", t.ID, t.Name, t.Description)
+			pack := ""
+			if t.Pack == "spec" {
+				pack = " (Spec before code pack)"
+			}
+			fmt.Fprintf(&b, "- %s: %s%s. %s\n", t.ID, t.Name, pack, t.Description)
 		}
 		return textResult(b.String()), true, nil
 	case "get_template":

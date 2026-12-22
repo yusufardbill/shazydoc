@@ -10,7 +10,7 @@ import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, 
 import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { GUIDE_TAG, guideNotes } from './guide.js';
-import { TEMPLATES, titleRange } from './templates.js';
+import { TEMPLATES, PACKS, titleRange } from './templates.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
@@ -424,9 +424,14 @@ async function createFromTemplate(t) {
   editor.view.dispatch({ selection: { anchor, head }, scrollIntoView: true });
 }
 
-function templateMenu(x, y) {
+function templateMenu(x, y, pack = '') {
   if (!canWrite()) { toast(readOnlyText()); return; }
-  openMenu(x, y, TEMPLATES.map((t) => ({ label: t.name, run: () => createFromTemplate(t) })));
+  const items = TEMPLATES.filter((t) => t.pack === pack).map((t) => ({ label: t.name, run: () => createFromTemplate(t) }));
+  if (!pack) {
+    const packs = Object.entries(PACKS).map(([id, name]) => ({ label: `${name}…`, run: () => setTimeout(() => templateMenu(x, y, id)) }));
+    if (packs.length) items.push('-', ...packs);
+  }
+  openMenu(x, y, items);
 }
 
 async function updateNote(id, changes, msg) {
@@ -764,7 +769,7 @@ function copyToMenu(n, targets) {
 const actions = () => [
   { label: 'New note', hint: `${MOD}${IS_MAC ? '⌥N' : 'Alt N'}`, icon: 'plus', run: () => createNote() },
   { label: 'New from template…', icon: 'template', run: () => setTimeout(() => templateMenu(window.innerWidth / 2 - 120, 120)) },
-  ...TEMPLATES.map((t) => ({ label: `Template: ${t.name}`, icon: 'template', run: () => createFromTemplate(t), searchOnly: true })),
+  ...TEMPLATES.map((t) => ({ label: `Template: ${t.pack ? `${PACKS[t.pack]}, ` : ''}${t.name}`, icon: 'template', run: () => createFromTemplate(t), searchOnly: true })),
   { label: 'Toggle light/dark theme', icon: 'moon', run: toggleTheme },
   { label: 'Focus mode', hint: 'Esc to exit', icon: 'expand', run: () => toggleFocus(true) },
   { label: 'Export this note (.md)', icon: 'download', run: () => exportNote(current(), 'md') },

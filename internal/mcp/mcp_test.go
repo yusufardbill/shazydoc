@@ -293,7 +293,8 @@ func TestProtocol(t *testing.T) {
 		t.Fatalf("tools: %v", names)
 	}
 	// Templates: listed, readable, unknown ids are a tool error, extra args are refused.
-	if l := e.call(tok, "list_templates", map[string]any{}).text(); !strings.Contains(l, "- adr: Architecture Decision Record.") || !strings.Contains(l, "- gherkin:") {
+	if l := e.call(tok, "list_templates", map[string]any{}).text(); !strings.Contains(l, "- adr: Architecture Decision Record.") || !strings.Contains(l, "- gherkin:") ||
+		!strings.Contains(l, "- spec-state: Spec state (Spec before code pack).") {
 		t.Fatalf("list_templates: %s", l)
 	}
 	if g := e.call(tok, "get_template", map[string]any{"id": "prd"}).text(); !strings.Contains(g, "How to fill it:") || !strings.Contains(g, "---\ntemplate: prd\n---\n# PRD:") {

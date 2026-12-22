@@ -7,8 +7,20 @@ import (
 
 func TestTemplates(t *testing.T) {
 	list := List()
-	if len(list) != 8 {
+	if len(list) != 16 {
 		t.Fatalf("got %d templates", len(list))
+	}
+	spec := 0
+	for _, l := range list {
+		if l.Pack == "spec" {
+			spec++
+			if !strings.HasPrefix(l.ID, "spec-") {
+				t.Fatalf("%s: spec pack ids start with spec-", l.ID)
+			}
+		}
+	}
+	if spec != 8 {
+		t.Fatalf("spec pack has %d templates", spec)
 	}
 	seen := map[string]bool{}
 	for _, l := range list {

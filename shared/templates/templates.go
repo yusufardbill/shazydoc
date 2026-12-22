@@ -18,7 +18,10 @@ type Template struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Guide       string `json:"guide"`
-	Body        string `json:"body,omitempty"`
+	// Pack groups templates meant to be used together, in order ("spec" is
+	// the Spec before code pack); empty for a standalone template.
+	Pack string `json:"pack,omitempty"`
+	Body string `json:"body,omitempty"`
 }
 
 var all []Template

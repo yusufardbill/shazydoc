@@ -83,6 +83,19 @@ Start a note from a ready-made layout. Click the template button next to **+** a
 - **RFC:** a proposal for review, with alternatives and rollout
 - **Bug report**, **Meeting notes** and **API contract**
 
+At the bottom of the menu, **Spec before code** holds 8 templates for planning a project before anyone writes code, one note per step:
+
+1. **Spec state:** start here. It tracks the current step, links the other notes and holds the next step.
+2. **Discovery:** the problem, users, data and the MVP target.
+3. **Recon:** what already exists. Skip it when there is nothing.
+4. **Business requirements (BRD):** goals and the MVP scope as REQ-01, REQ-02 and so on.
+5. **Software requirements (SRD):** how each REQ is built, as SYS IDs.
+6. **Implementation plan:** small tasks in waves, each with a command that proves it's done.
+7. **Verification report:** each REQ checked on the running build, with the real output.
+8. **Handoff:** demo script, how to run it, and what production still needs.
+
+Ask an AI tool to "spec this project before coding" and it follows the same steps.
+
 The new note opens with its title selected, so you can type over it. Replace the *italic prompts* with your own text. The first lines (\`template: adr\` between \`---\` lines) say which template the note came from; keep them so AI tools know the layout.
 
 AI tools connected over MCP can read the same templates (\`list_templates\` and \`get_template\`), so when you ask one for an ADR or a PRD it writes in the same layout.

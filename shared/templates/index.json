@@ -46,5 +46,61 @@
     "name": "API contract",
     "description": "One endpoint's request, response, errors and auth, agreed between the teams that use it.",
     "guide": "One endpoint per note, or one service with a section per endpoint. Keep the field tables and the JSON examples in step: every field in an example appears in a table. List every error status a caller should handle. Note breaking changes with a new version, never silently."
+  },
+  {
+    "id": "spec-state",
+    "name": "Spec state",
+    "description": "The tracker for a Spec before code project: current step, links to each spec note, decisions and the next step.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Create this note first and keep it current: tick a step and link its note when it's done, move Current step on, and always leave one concrete Next step. Record decisions with a date. Read this note before continuing someone else's work, then pick up at Current step. Don't start application code until BRD, SRD and plan are ticked.",
+    "pack": "spec"
+  },
+  {
+    "id": "spec-discovery",
+    "name": "Discovery",
+    "description": "Step 1: the problem, users, data, pain in numbers and the MVP target, from raw notes or meetings.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Work from the sources the user gives (meeting notes, transcripts, tickets) and list them under Sources. Keep facts separate from guesses. Give numbers with where they came from. The MVP target is one end-to-end slice buildable in 2 to 4 weeks. If you know fewer than three concrete facts about users, data or constraints, ask at most five numbered questions and stop until they're answered.",
+    "pack": "spec"
+  },
+  {
+    "id": "spec-recon",
+    "name": "Recon",
+    "description": "Step 2: what already exists (systems, domain model, data quirks, integration limits), before writing requirements.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Skip this step and say so in the state note when there is no existing system or data. Describe what you actually looked at, not what you expect. Write the domain model in the team's own names. Record limits that will shape the design: rate limits, duplicates, permissions. List env var names only, never secret values.",
+    "pack": "spec"
+  },
+  {
+    "id": "spec-brd",
+    "name": "Business requirements (BRD)",
+    "description": "Step 3: goals, metrics, users and an MVP scope with REQ-01 style IDs, plus what is out of scope.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Keep it plain and short enough for a stakeholder to read in five minutes (about 500 words). Base it on the discovery and recon notes. Give every in-scope capability its own ID: REQ-01, REQ-02 and so on. Write capabilities in business terms, not tables or endpoints. Out of scope is required; it stops scope creep.",
+    "pack": "spec"
+  },
+  {
+    "id": "spec-srd",
+    "name": "Software requirements (SRD)",
+    "description": "Step 4: how the system meets each REQ: traceability to SYS IDs, stack, specs, data model, API and limits.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Every REQ ID in the BRD must appear in the Traceability table with at least one SYS ID and a way to verify it. Each SYS spec states input, rule and output exactly enough to code and test. Prefer the simplest stack that works. Spell out rate limits, retries, deduplication keys and audit logging. Keep the diagram in the mermaid code block, or link an HLA note.",
+    "pack": "spec"
+  },
+  {
+    "id": "spec-plan",
+    "name": "Implementation plan",
+    "description": "Step 5: the SRD split into waves of small tasks, each with its SYS ID, files and a command that proves it's done.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Use about three waves of three to five tasks; each wave can be built and checked on its own. Every task names its SYS ID, the files it touches, and a concrete command that passes when it's done (a test, a curl, a script). Size tasks for one sitting or one fresh AI session. Only start coding once this plan is approved.",
+    "pack": "spec"
+  },
+  {
+    "id": "spec-verification",
+    "name": "Verification report",
+    "description": "Step 7: each REQ and SYS checked against the running build, with the command, input and real output.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Never mark PASS without running the check and pasting what you observed. Cover every REQ ID from the BRD. Name the build (commit or tag) and where it ran. Record failures honestly with the follow-up; the handoff waits until no check is FAIL.",
+    "pack": "spec"
+  },
+  {
+    "id": "spec-handoff",
+    "name": "Handoff",
+    "description": "Step 8: what was delivered, a 3-minute demo script, how to run it, MVP versus production and known issues.",
+    "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Write it after the verification note has no FAIL. The demo script lists exact steps a stranger can follow in about three minutes. Link every spec note and the code under Deliverables. Be explicit about what the MVP stubs and what production still needs. Mark the spec state note done.",
+    "pack": "spec"
   }
 ]

@@ -7,7 +7,7 @@ Shazydoc has a personal MCP server at `https://shazydoc.cloud/mcp` for your own 
 - **Read-only:** `list_docs`, `get_doc` and `search`. It can't change anything. Tokens made before read & write existed stay read-only.
 - **Read & write:** the same, plus `create_doc` (a new note from Markdown) and `update_doc` (replace a note's whole content). The version an edit replaces is saved to the note's history (shown as "before AI edit"), so you can restore it from the note's menu. No tool deletes, trashes or pins a note or changes a setting. Notes over 100 KB can't be edited this way.
 
-Every MCP endpoint (personal, read & feedback and developer) also has `list_templates` and `get_template`, so an agent can write an ADR, PRD, Gherkin feature or other note in the same layout as the app's templates.
+Every MCP endpoint (personal, read & feedback and developer) also has `list_templates` and `get_template`, so an agent can write an ADR, PRD, Gherkin feature or other note in the same layout as the app's templates. For a project spec, the server instructions point agents to the Spec before code pack (`spec-*`): start with `spec-state`, write one note per step, and continue from the spec state note when one exists.
 
 Migration `0006_mcp_write.sql` adds the new scope on the next deploy; there are no new environment variables.
 
