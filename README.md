@@ -11,7 +11,7 @@ Notes live in your browser and the app works without an account. Sign in to sync
 - **Templates:** 8 built-in templates (ADR, PRD, Gherkin feature, HLA, RFC, bug report, meeting notes, API contract) plus the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff), free on every plan.
 - **Sync and sharing:** cloud sync with last-write-wins (the losing version goes to history) and read-only share links.
 - **Team workspaces:** owner, editor and viewer roles, Role Lens to show each role only what it needs, and an audit log.
-- **AI access:** a personal MCP server (read-only or read & write), workspace MCP servers that propose changes into a review queue, an AI Context Pack and a CLI.
+- **AI access:** a personal MCP server (read-only, propose only or read & write), workspace MCP servers that propose changes into a review queue, an AI Context Pack and a CLI.
 
 ## Quick start
 

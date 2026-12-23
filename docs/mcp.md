@@ -6,10 +6,11 @@ Shazydoc has a personal MCP server at `https://shazydoc.cloud/mcp` for your own 
 
 - **Read-only:** `list_docs`, `get_doc` and `search`. It can't change anything. Tokens made before read & write existed stay read-only.
 - **Read & write:** the same, plus `create_doc` (a new note from Markdown) and `update_doc` (replace a note's whole content). The version an edit replaces is saved to the note's history (shown as "before AI edit"), so you can restore it from the note's menu. No tool deletes, trashes or pins a note or changes a setting. Notes over 100 KB can't be edited this way.
+- **Propose only:** read like read-only, plus `propose_new_doc` (suggest a new note), `propose_update` (suggest a new version of a note) and `flag_mismatch` (report a note that looks wrong or out of date). Nothing changes until you accept. Proposals and reports wait under **AI review** in the sidebar, which shows for your personal notes once you have a Propose only token or open items; the count updates live. Accept applies the change (a replaced version goes to the note's history), Reject drops it, and a report is marked done with **Resolve**. If the note changed after the AI proposed an edit, Accept marks the proposal stale instead of overwriting your work. Limits: 200 open items per account, 20 proposals and 30 reports per token per hour. This scope is on every plan, Free included.
 
 Every MCP endpoint (personal, read & feedback and developer) also has `list_templates` and `get_template`, so an agent can write an ADR, PRD, Gherkin feature or other note in the same layout as the app's templates. For a project spec, the server instructions point agents to the Spec before code pack (`spec-*`): start with `spec-state`, write one note per step, and continue from the spec state note when one exists.
 
-Migrations `0006_mcp_write.sql` (write scope) and `0013_mcp_oauth.sql` (OAuth sign-in) run on deploy; there are no new environment variables. OAuth needs `PUBLIC_URL` set to the site's https address.
+Migrations `0006_mcp_write.sql` (write scope), `0013_mcp_oauth.sql` (OAuth sign-in), `0014_oauth_redirect_uris.sql` and `0015_mcp_propose.sql` (Propose only) run on deploy; there are no new environment variables. OAuth needs `PUBLIC_URL` set to the site's https address.
 
 This works on every plan; Free includes 1 personal token and 100 tool calls a day (only `tools/call` counts, reset at 00:00 UTC; Account, AI access shows today's count), and notes an AI creates count toward the sync quota.
 
@@ -20,7 +21,7 @@ Clients that sign in with OAuth only need the server URL; no token to paste.
 1. Turn on sync in Shazydoc.
 2. In claude.ai, open **Settings**, **Connectors**, **Add custom connector**, and enter `https://shazydoc.cloud/mcp` (no client ID or secret needed).
 3. Select **Connect**. A Shazydoc page opens; sign in if asked (Google or an email link opened in the same browser).
-4. Pick **Read-only** or **Read & write** and select **Allow**.
+4. Pick **Read-only**, **Propose only** or **Read & write** and select **Allow**.
 
 The Gemini app works the same way: in gemini.google.com, open **Connectors**, add a custom MCP server with `https://shazydoc.cloud/mcp`, leave Client ID and Client secret empty, and select **Next**.
 
@@ -28,24 +29,45 @@ Claude Code signs in the same way: run `claude mcp add --transport http shazydoc
 
 The app then shows under Account, **AI access** as a connected app, with the same scopes, daily calls and limits as a token (on Free it uses the 1 personal token, so disconnect a pasted token first). **Disconnect** removes its access right away. Access tokens last an hour and the app renews them on its own; the connection ends after 90 days without use.
 
-How it works, for other clients: Shazydoc is its own OAuth 2.1 authorization server. A request without a token gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`. Authorization server metadata is at `/.well-known/oauth-authorization-server`. It supports the authorization code grant with PKCE (S256 only), refresh tokens, dynamic client registration at `/oauth/register` (up to 10 redirect URIs), and client ID metadata documents (an `https` URL as `client_id`). Redirect URIs must be `https` or a loopback address and match exactly. A public client's refresh token rotates on every use (a reused one ends the connection); a client with a secret keeps its refresh token, as Gemini expects. The consent form's answer goes back to the client through a page that moves on by itself instead of a redirect, because some clients' callbacks (Gemini's) redirect again to another origin, which a browser blocks after a form post. Refused registrations are logged with the reason and the redirect URIs. Scopes are `notes:read` and `notes:write`; the user can still choose read-only on the consent page. Workspace endpoints only take pasted tokens.
+How it works, for other clients: Shazydoc is its own OAuth 2.1 authorization server. A request without a token gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`. Authorization server metadata is at `/.well-known/oauth-authorization-server`. It supports the authorization code grant with PKCE (S256 only), refresh tokens, dynamic client registration at `/oauth/register` (up to 10 redirect URIs), and client ID metadata documents (an `https` URL as `client_id`). Redirect URIs must be `https` or a loopback address and match exactly. A public client's refresh token rotates on every use (a reused one ends the connection); a client with a secret keeps its refresh token, as Gemini expects. The consent form's answer goes back to the client through a page that moves on by itself instead of a redirect, because some clients' callbacks (Gemini's) redirect again to another origin, which a browser blocks after a form post. Refused registrations are logged with the reason and the redirect URIs. Scopes are `notes:read`, `notes:propose` and `notes:write`; the user can still choose less access on the consent page. Workspace endpoints only take pasted tokens.
 
 ### Connect with a pasted token
 
-1. Turn on sync, then open the Account drawer, **AI access**, pick *read-only* or *read & write*, and create a token. It is shown once; copy it then.
+1. Turn on sync, then open the Account drawer, **AI access**, pick *read-only*, *propose only* or *read & write*, and create a token. It is shown once; copy it then.
 2. Add the server to your client. Claude Code:
 
    ```sh
    claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp --header "Authorization: Bearer shz_mcp_..."
    ```
 
-   Other clients that support remote Streamable HTTP servers with custom headers usually take JSON like:
+   Cursor, in `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project; keep the token out of git):
 
    ```json
-   { "mcpServers": { "shazydoc": { "url": "https://shazydoc.cloud/mcp", "headers": { "Authorization": "Bearer shz_mcp_..." } } } }
+   {
+     "mcpServers": {
+       "shazydoc": {
+         "url": "https://shazydoc.cloud/mcp",
+         "headers": { "Authorization": "Bearer ${env:SHAZYDOC_TOKEN}" }
+       }
+     }
+   }
    ```
 
+   Codex, in `~/.codex/config.toml`, with the token in the `SHAZYDOC_TOKEN` environment variable:
+
+   ```toml
+   [mcp_servers.shazydoc]
+   url = "https://shazydoc.cloud/mcp"
+   bearer_token_env_var = "SHAZYDOC_TOKEN"
+   ```
+
+   Both can also sign in with OAuth instead of a token: in Cursor leave out `headers`; in Codex leave out `bearer_token_env_var` and run `codex mcp login shazydoc`. Other clients that support remote Streamable HTTP servers usually take the same `url` and `headers` JSON as Cursor.
+
 Tokens expire (7 to 365 days), can be rotated or revoked any time in the same drawer, and are deleted with the account. Note content in responses sits between `<<<BEGIN UNTRUSTED NOTE DATA …>>>` markers so the AI treats it as data, not instructions.
+
+### Prompts for AI agents
+
+After you create a token, and any time under **AI access**, **Prompts for AI agents**, Shazydoc shows three prompts with a **Copy** button: **Document this project**, **Check code against the docs** and **Update docs after this session**. Paste one into your coding agent (Claude Code, Cursor, Codex or another); each names the `shazydoc` server and the tools to use, so it works the same in any client. They are also in the guide note "Guide: Prompts for AI agents". With a Propose only token, the agent's changes arrive under **AI review**.
 
 ## Workspace AI
 

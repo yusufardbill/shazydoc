@@ -25,7 +25,7 @@ Write only what the code shows. Put guesses and gaps under "Open questions". Nev
 
 1. Call list_docs and search to find the spec notes for this project (architecture, requirements, API contracts, decisions). Read each with get_doc.
 2. Compare them with the code as it is now: endpoints, data model, config, behavior and anything the docs promise.
-3. For each difference, call flag_mismatch on that note with a short, specific message: what the note says, what the code does, and the file and line. If you can't call flag_mismatch but can call propose_update, propose the corrected text instead.
+3. For each difference, call flag_mismatch on that note with a short, specific message: what the note says, what the code does, and the file and line. If you can't call flag_mismatch, propose the corrected text with propose_update; if you have neither, just list the differences for me.
 4. Don't change code, and don't edit notes directly.
 
 Report only real differences, not style. When you're done, give me a short list of what you flagged and anything you couldn't check.`,
