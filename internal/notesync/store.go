@@ -62,6 +62,9 @@ type Note struct {
 type Change struct {
 	Note
 	BaseVersion int `json:"base_version"`
+	// MetaOnly says the text hasn't changed since BaseVersion (a pin, a move
+	// to Trash), so the server's text stays whatever version it is at.
+	MetaOnly bool `json:"meta_only,omitempty"`
 	// RequireBase rejects the change unless the server copy is still at
 	// BaseVersion (accepting an AI proposal). Never set by clients.
 	RequireBase bool `json:"-"`
@@ -79,6 +82,10 @@ const HistoryVerified = "verified"
 // new text is less than half as long), so the owner can always get it back.
 const HistoryLargeEdit = "large_edit"
 
+// HistoryAIEdit marks the version an AI edit replaced: a write through MCP or
+// an accepted proposal.
+const HistoryAIEdit = "ai_edit"
+
 // Result statuses.
 const (
 	Applied   = "applied"    // the client's version is now the server's
@@ -91,6 +98,7 @@ type Result struct {
 	ID       string `json:"id"`
 	Status   string `json:"status"`
 	Conflict bool   `json:"conflict,omitempty"`
+	Kept     bool   `json:"kept,omitempty"` // conflict between two texts; the one that lost is in history
 	Error    string `json:"error,omitempty"`
 	Limit    bool   `json:"limit,omitempty"` // rejected by a quota; it may sync once there's room
 	Note     *Note  `json:"note,omitempty"`
@@ -436,12 +444,25 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 		res.Status, res.Error = Rejected, ErrStaleBase.Error()
 		return res, nil
 	}
+	if c.MetaOnly && found && ex.DeletedAt == nil && c.DeletedAt == nil {
+		c.Title, c.Snippet, c.ContentMD = ex.Title, ex.Snippet, ex.ContentMD
+	}
+	staleVerified := false // the edit started from a copy that was verified then
 	if s.workspace && role != RoleOwner && c.DeletedAt == nil {
 		var old *Note
 		if found {
 			old = &ex
 		}
-		if msg := verifyLock(old, c.ContentMD); msg != "" {
+		msg := verifyLock(old, c.ContentMD)
+		if msg != "" && found && c.BaseVersion != ex.Version && core.ParseMeta(c.ContentMD).Status == core.StatusVerified {
+			// The note changed since this copy was made, so its "verified" may
+			// just be old. Store the edit as needs_review instead of refusing it.
+			staleVerified = true
+			c.ContentMD = core.SetStatus(c.ContentMD, core.StatusNeedsReview)
+			c.Title, c.Snippet = core.DeriveMeta(c.ContentMD)
+			msg = verifyLock(old, c.ContentMD)
+		}
+		if msg != "" {
 			res.Status, res.Error = Rejected, msg
 			return res, nil
 		}
@@ -463,6 +484,7 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 				if err := saveHistory(ctx, tx, s, c.Note, "conflict"); err != nil {
 					return res, err
 				}
+				res.Kept = true
 			}
 			res.Status, res.Note = ServerWon, &ex
 			return res, nil
@@ -558,6 +580,17 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 				if err := saveHistory(ctx, tx, s, ex, reason); err != nil {
 					return res, err
 				}
+			}
+			res.Kept = res.Conflict && c.DeletedAt == nil
+			if res.Kept && staleVerified {
+				// Someone who kept typing while the server sent their first edit
+				// back to review replaces their own text: no conflict to report.
+				var mine bool
+				if err := tx.QueryRow(ctx, `SELECT coalesce(updated_by = $3, false) FROM `+s.notes+` WHERE `+s.key+` = $1 AND id = $2`,
+					s.id, c.ID, s.userID).Scan(&mine); err != nil {
+					return res, err
+				}
+				res.Kept = !mine
 			}
 			if largeEdit && !res.Conflict {
 				if err := audit.Log(ctx, tx, audit.Entry{WorkspaceID: s.id, ActorID: s.userID,

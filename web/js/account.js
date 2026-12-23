@@ -5,7 +5,7 @@
 // User strings only ever reach the DOM through text nodes.
 import { relativeTime, plural } from './notes.js';
 import { icon } from './icons.js';
-import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, refreshSyncStatus } from './sync.js';
+import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, unsentWorkspaceNotes, refreshSyncStatus } from './sync.js';
 import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut, queueReview } from './teamui.js';
 import { initPlanUI, loadPlanData, resetPlanUI, planCard, sharesSection, dataSection, openPricing } from './planui.js';
 
@@ -92,6 +92,16 @@ const mb = (bytes) => (bytes < MB / 10 && bytes > 0 ? '0.1' : (bytes / MB).toFix
 
 function syncCard() {
   const s = syncStatus();
+  const card = personalSyncCard(s);
+  // Workspace notes sync even when personal sync is off or read-only.
+  if ((!s.on || !s.available) && s.workspaces.length && s.error) {
+    const retry = el('button', { class: 'btn', onclick: async () => { retry.disabled = true; await syncNow(); render(); } }, 'Sync now');
+    card.append(el('p', { class: 'acct-text acct-warn' }, `Workspace notes: ${s.error}`), el('div', { class: 'acct-row' }, retry));
+  }
+  return card;
+}
+
+function personalSyncCard(s) {
   if (s.on && !s.available) {
     // The plan ended: synced notes stay, nothing new is uploaded.
     return el('div', { class: 'acct-card acct-sync' },
@@ -277,6 +287,7 @@ function pendingView() {
 async function revokeDevice(d, btn) {
   btn.disabled = true;
   try {
+    if (d.id === me.device_id && !(await okToSignOut())) { btn.disabled = false; return; }
     await api('DELETE', `/api/devices/${encodeURIComponent(d.id)}`);
     if (d.id === me.device_id) {
       me = { user: null };
@@ -297,8 +308,19 @@ async function revokeDevice(d, btn) {
   }
 }
 
+// Signing out deletes the cached workspace notes, so ask first when some of
+// their changes couldn't be sent.
+async function okToSignOut() {
+  const notes = await unsentWorkspaceNotes();
+  if (!notes.length) return true;
+  const names = notes.slice(0, 3).map((n) => `"${n.title || 'Untitled'}"`).join(', ') + (notes.length > 3 ? ` and ${notes.length - 3} more` : '');
+  const why = syncStatus().error;
+  return confirm(`${plural(notes.length, 'workspace note')} ${notes.length === 1 ? 'has' : 'have'} changes that didn't sync: ${names}.${why ? `\n\n${why}` : ''}\n\nSigning out deletes these changes. To keep them, press Cancel and export or copy the notes first. Sign out anyway?`);
+}
+
 async function signOut() {
   try {
+    if (!(await okToSignOut())) return;
     await api('POST', '/api/auth/logout');
     me = { user: null };
     await setSession(null);

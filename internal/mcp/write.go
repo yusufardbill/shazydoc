@@ -22,9 +22,6 @@ import (
 // is capped at maxRequestBytes.
 const maxWriteBytes = maxRequestBytes - 4<<10
 
-// historyReasonAI marks history entries an MCP edit replaced.
-const historyReasonAI = "ai_edit"
-
 var writeTool = map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
 
 var writeTools = []map[string]any{
@@ -162,7 +159,7 @@ func (h *Handler) updateDoc(ctx context.Context, o tokenOwner, raw json.RawMessa
 	r, err := h.push(ctx, o, notesync.Change{
 		Note: notesync.Note{ID: a.ID, Title: title, Snippet: snippet, ContentMD: a.Content, IsPinned: cur.pinned,
 			UpdatedAt: notesync.Time{Time: now}, Version: cur.version + 1},
-		BaseVersion: cur.version, RequireBase: true, HistoryReason: historyReasonAI,
+		BaseVersion: cur.version, RequireBase: true, HistoryReason: notesync.HistoryAIEdit,
 	})
 	if err != nil {
 		return toolResult{}, err

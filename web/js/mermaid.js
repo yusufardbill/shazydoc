@@ -12,6 +12,7 @@ let frame = null;
 let nextId = 0;
 const pending = new Map(); // id -> {resolve, reject, timer}
 const cache = new Map(); // theme + source -> Promise<svg string>
+const MAX_CACHED = 100;
 
 function onMessage(e) {
   if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
@@ -33,7 +34,10 @@ function ensureFrame() {
     frame.setAttribute('aria-hidden', 'true');
     frame.tabIndex = -1;
     frame.className = 'mermaid-frame';
-    const timer = setTimeout(() => reject(new Error('Diagram renderer failed to load.')), TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      window.removeEventListener('message', ready);
+      reject(new Error('Diagram renderer failed to load.'));
+    }, TIMEOUT_MS);
     const ready = (e) => {
       if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.ready !== true) return;
       window.removeEventListener('message', ready);
@@ -63,12 +67,19 @@ const currentTheme = () => (document.documentElement.dataset.theme === 'dark' ? 
 // Returns a sanitized SVG string for the given source and theme.
 export function renderMermaidSvg(src, theme = currentTheme()) {
   if (src.length > MAX_SOURCE) return Promise.reject(new Error('Diagram is too large.'));
-  const key = `${theme}\u0000${src}`;
-  if (!cache.has(key)) {
-    cache.set(key, draw(src, theme));
-    if (cache.size > 100) cache.delete(cache.keys().next().value);
+  return remember(cache, `${theme}\u0000${src}`, () => draw(src, theme));
+}
+
+// The promise kept under key, or a new one from make. A failed one isn't
+// kept: the renderer may only have been offline or slow to load.
+export function remember(map, key, make, max = MAX_CACHED) {
+  if (!map.has(key)) {
+    const p = make();
+    map.set(key, p);
+    p.catch(() => { if (map.get(key) === p) map.delete(key); });
+    if (map.size > max) map.delete(map.keys().next().value);
   }
-  return cache.get(key);
+  return map.get(key);
 }
 
 export function svgBlobUrl(svg) {

@@ -69,3 +69,12 @@ test('slugify', () => {
   assert.equal(slugify('Arsitektur Sistem Local-First!'), 'arsitektur-sistem-local-first');
   assert.equal(slugify('   '), 'note');
 });
+
+test('text_version follows the text, and backups leave it out', () => {
+  const n = { ...makeNote('# A', T0), version: 4 };
+  const pinned = withChanges(n, { is_pinned: true }, T1);
+  assert.equal(pinned.text_version, 4);
+  assert.equal(withChanges(pinned, { content_md: '# A' }, T1).text_version, 4);
+  assert.equal(withChanges(pinned, { content_md: '# B' }, T1).text_version, 6);
+  assert.equal('text_version' in buildBackup([pinned]).notes[0], false);
+});

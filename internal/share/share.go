@@ -11,8 +11,9 @@
 // when it is revoked, when the note is trashed or deleted, or while the
 // owner's plan doesn't include sharing. A workspace link also stops when its
 // maker leaves the workspace or may no longer share there, or while the
-// workspace's plan doesn't include sharing; its page leaves out role-only
-// blocks. All of those answer the same 404, so a slug can't be probed.
+// workspace's plan doesn't include sharing, or while the note isn't verified
+// or is limited to some roles. Pages leave out role-only blocks and the
+// frontmatter. All of those answer the same 404, so a slug can't be probed.
 // Slugs are 128-bit random.
 package share
 
@@ -32,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yusufardbill/shazydoc/internal/audit"
+	"github.com/yusufardbill/shazydoc/internal/core"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/ratelimit"
 )
@@ -142,6 +144,8 @@ type Link struct {
 	Title     string    `json:"title"`
 	NoIndex   bool      `json:"noindex"`
 	CreatedAt time.Time `json:"created_at"`
+	// Paused says why a workspace link is paused because of its note, "" otherwise.
+	Paused string `json:"paused,omitempty"`
 	// Live is false while the note is trashed or deleted (the page answers
 	// 404 until it is restored), and for a workspace link also while its
 	// maker may not share or the workspace's plan doesn't include sharing.
@@ -405,6 +409,14 @@ type public struct {
 	wsID      *string // set for a workspace note
 }
 
+// show fills in what a public reader gets: no role-only blocks (a reader has
+// no role) and no frontmatter, with the title taken from what is left.
+func (p *public) show(content string) {
+	content = core.Body(core.FilterLens(content, ""))
+	p.Title, _ = core.DeriveMeta(content)
+	p.ContentMD = content
+}
+
 // lookup finds a slug that may be shown now. withContent false skips the
 // note body (for the HTML shell).
 func (h *Handler) lookup(ctx context.Context, slug string, withContent bool) (public, bool, error) {
@@ -429,13 +441,14 @@ func (h *Handler) lookup(ctx context.Context, slug string, withContent bool) (pu
 	}
 	p.ownerID, p.wsID = maker.UserID, wsID
 	if wsID != nil {
-		return h.lookupWorkspace(ctx, p, slug, withContent)
+		return h.lookupWorkspace(ctx, p, slug)
 	}
-	err = h.db.QueryRow(ctx, `SELECT n.title, `+content+`, n.updated_at
+	var text string
+	err = h.db.QueryRow(ctx, `SELECT `+content+`, n.updated_at
 		FROM share_links l JOIN notes n ON n.user_id = l.user_id AND n.id = l.note_id
 		WHERE l.slug = $1 AND l.revoked_at IS NULL AND l.workspace_id IS NULL
 		  AND n.deleted_at IS NULL AND NOT n.is_trashed`, slug).
-		Scan(&p.Title, &p.ContentMD, &p.UpdatedAt)
+		Scan(&text, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, false, nil
 	}
@@ -446,6 +459,7 @@ func (h *Handler) lookup(ctx context.Context, slug string, withContent bool) (pu
 	if err != nil || !can {
 		return p, false, err
 	}
+	p.show(text)
 	p.ReportURL = h.cfg.ReportURL
 	return p, true, nil
 }

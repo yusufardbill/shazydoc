@@ -266,7 +266,7 @@ function manageView() {
       el('label', { class: 'acct-row' }, el('span', { class: 'acct-text' }, 'Who can share links'), who),
       el('p', { class: 'acct-text muted' }, w.read_only
         ? 'This workspace\'s plan has ended, so its links are paused.'
-        : 'Viewers can\'t share. A link stops when the person who made it leaves or can no longer share. Role-only blocks never show on a shared page.'));
+        : 'Only verified notes can be shared, and viewers can\'t share. A link pauses while its note isn\'t verified, and stops when the person who made it leaves or can no longer share. Role-only blocks and the frontmatter never show on a shared page.'));
     if (shares.length) {
       box.append(el('ul', { class: 'devices' }, shares.map((l) => {
         const stop = el('button', { class: 'text-btn danger', onclick: () => {
@@ -279,7 +279,7 @@ function manageView() {
         return el('li', { class: 'device' },
           el('div', { class: 'device-main' },
             el('a', { class: 'device-name', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.title || 'Untitled'),
-            el('span', { class: 'device-meta' }, l.live ? `${l.created_by} · ${fmtDate(l.created_at)}` : `${l.created_by} · paused`)), stop);
+            el('span', { class: 'device-meta' }, l.live ? `${l.created_by} · ${fmtDate(l.created_at)}` : `${l.created_by} · paused${l.paused ? `: ${l.paused}` : ''}`)), stop);
       })));
     }
 

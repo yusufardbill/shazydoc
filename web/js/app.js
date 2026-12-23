@@ -14,8 +14,8 @@ import { TEMPLATES, PACKS, titleRange } from './templates.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount, openReviewQueue } from './account.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
-import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, fetchImage } from './sync.js';
-import { mergeHistory } from './syncplan.js';
+import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, rejectedReason, fetchImage } from './sync.js';
+import { mergeHistory, historyLabel } from './syncplan.js';
 import { openPackDialog, isPackOpen } from './packui.js';
 import { linkTargets, linkedFrom } from './links.js';
 import { prepareImage, altFromName, imageMarkdown, imageIds, sha256Hex } from './images.js';
@@ -60,9 +60,11 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
-function toast(msg, ms = 2600) {
+// action, when given, is a button in the toast: { label, run }.
+function toast(msg, ms = 2600, action = null) {
   const t = $('#toast');
   t.textContent = msg;
+  if (action) t.append(el('button', { onclick: () => { t.hidden = true; action.run(); } }, action.label));
   t.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { t.hidden = true; }, ms);
@@ -229,7 +231,9 @@ function renderList() {
     },
     el('div', { class: 'note-title' }, n.is_pinned ? icon('pin') : null, el('span', {}, n.title || 'Untitled')),
     el('div', { class: 'note-snippet' }, n.snippet),
-    el('div', { class: 'note-foot' }, el('span', { class: 'note-tag' }, tags[0] ? `#${tags[0]}` : ''), el('span', { class: 'note-time' }, relativeTime(n.updated_at, now)))));
+    el('div', { class: 'note-foot' }, el('span', { class: 'note-tag' }, tags[0] ? `#${tags[0]}` : ''), rejectedReason(n.id)
+      ? el('span', { class: 'note-refused', title: rejectedReason(n.id) }, 'Not synced')
+      : el('span', { class: 'note-time' }, relativeTime(n.updated_at, now)))));
   }
 }
 
@@ -268,8 +272,16 @@ function renderPane() {
     $('[data-action="restore-current"]').hidden = !canWrite(n.workspace_id);
     $('[data-action="delete-current"]').hidden = !canDeleteForever(n);
   }
+  renderRefused();
   updateMeta();
   renderBacklinks();
+}
+
+// The open note was refused by the server: say so next to it.
+function renderRefused() {
+  const why = state.currentId && rejectedReason(state.currentId);
+  $('#sync-refused').hidden = !why;
+  $('#sync-refused').title = why || '';
 }
 
 function updateMeta() {
@@ -308,7 +320,12 @@ async function renderStorage() {
   if (syncKnown) LS.set('syncOn', sync.on ? '1' : '');
   let label; let tone = '';
   if (!syncKnown && LS.get('syncOn')) label = 'Connecting…';
-  else if (!sync.on) label = 'Local-first • Sync off';
+  else if (sync.state !== 'syncing' && sync.state !== 'offline' && sync.rejected.length > sync.overLimit) {
+    label = `${plural(sync.rejected.length, 'note')} not synced`; tone = 'accent';
+  } else if (!sync.on && sync.workspaces.length && sync.error && sync.state !== 'syncing') {
+    // Personal sync is off, but workspace notes still sync.
+    label = sync.state === 'offline' ? 'Sync offline' : 'Sync problem'; tone = 'accent';
+  } else if (!sync.on) label = 'Local-first • Sync off';
   else if (!sync.available) label = 'Sync read-only';
   else if (sync.state === 'offline' || sync.state === 'error') { label = sync.state === 'offline' ? 'Sync offline' : 'Sync problem'; tone = 'accent'; }
   else if (sync.overLimit && sync.state !== 'syncing') { label = 'Sync limit reached'; tone = 'accent'; }
@@ -316,7 +333,7 @@ async function renderStorage() {
   $('#storage-dot').classList.toggle('ok', tone === 'ok');
   $('#storage-dot').classList.toggle('accent', tone === 'accent');
   $('#storage-label').textContent = label;
-  $('.storage-status').title = `${label}. ${persisted ? 'Notes are stored persistently in this browser.' : 'This browser may clear its data automatically. Back up regularly.'}`;
+  $('.storage-status').title = `${label}. ${tone === 'accent' && sync.error ? `${sync.error} ` : ''}${persisted ? 'Notes are stored persistently in this browser.' : 'This browser may clear its data automatically. Back up regularly.'}`;
   const hint = $('#backup-hint');
   const last = Number(LS.get('lastBackup') || 0);
   const first = Number(LS.get('firstUse') || Date.now());
@@ -701,7 +718,7 @@ async function showHistory(n, x, y) {
   const items = mergeHistory(await db.historyFor(n.id), await remoteHistory(n.id, n.workspace_id));
   if (!items.length) { toast('No version history for this note yet.'); return; }
   openMenu(x, y, items.slice(0, 15).map((h) => ({
-    label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}${h.reason === 'ai_edit' ? ' · before AI edit' : h.reason === 'verified' ? ' · verified version' : h.reason === 'large_edit' ? ' · before large edit' : ''}`,
+    label: `${new Date(h.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · v${h.version}${historyLabel(h.reason) && ` · ${historyLabel(h.reason)}`}`,
     run: async () => {
       if (!canWrite(n.workspace_id)) { toast(readOnlyText(n.workspace_id)); return; }
       if (!confirm('Restore this version? The current content will be saved to history.')) return;
@@ -715,6 +732,15 @@ async function showHistory(n, x, y) {
       toast('Version restored.');
     },
   })));
+}
+
+// Sync put a version of this note in its history: open the note with it.
+function showConflict(id) {
+  const n = state.notes.get(id);
+  if (!n || !isLive(n)) return;
+  if (!inSpace(n)) setSpace(n.workspace_id || 'personal');
+  openNote(id);
+  showHistory(n, window.innerWidth / 2 - 120, 120);
 }
 
 // ---------- menus ----------
@@ -930,6 +956,7 @@ const actionHandlers = {
   'new-from-template': (e, btn) => { const r = btn.getBoundingClientRect(); templateMenu(r.left, r.bottom + 4); },
   'open-switcher': openSwitcher,
   'open-data': openData,
+  'sync-refused': () => toast(`This note isn't synced: ${rejectedReason(state.currentId)}`, 8000),
   'close-dialog': () => { $('#data-dialog').hidden = true; },
   'open-account': () => { app.classList.remove('sidebar-open'); toggleAccount(); },
   'open-review': () => {
@@ -1200,15 +1227,22 @@ async function boot() {
     removed: (ids) => { removeNotes(ids); channel?.postMessage({ type: 'removed', ids }); },
     changed: () => channel?.postMessage({ type: 'changed' }),
     signedOut: () => { toast('You were signed out, so sync stopped. Your notes stay in this browser.', 5000); refreshAccount(); },
+    conflict: (c) => toast(c.text, 12000, c.id && { label: 'See versions', run: () => showConflict(c.id) }),
   });
   // Workspaces or roles changed: refresh the space picker and whether the
   // open note can be edited.
   let wsKey = '';
+  let refusedKey = '';
   setTimeout(() => { if (!syncKnown) { syncKnown = true; renderStorage(); } }, 15000); // offline or no accounts
   onSyncStatus((s) => {
     if (s.checked) syncKnown = true;
     renderStorage();
     renderReviewNav();
+    if (s.rejected.join() !== refusedKey) {
+      refusedKey = s.rejected.join();
+      renderList();
+      renderRefused();
+    }
     const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only]));
     if (key === wsKey) return;
     wsKey = key;

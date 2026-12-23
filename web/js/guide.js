@@ -144,7 +144,9 @@ An account is optional. Open the account button at the top right and sign in wit
 **Turn on sync** copies this browser's notes to your account and keeps every device up to date. Before it uploads, it offers to download a backup first.
 
 - The footer shows the sync state: Synced, Syncing, Sync off or a problem.
-- If the same note changed in two places, the newest edit wins and the other version goes to the note's history.
+- If the same note changed in two places, the newest edit wins and the other version goes to the note's history. A message tells you, with a button to see the versions.
+- Pinning a note or moving it to Trash never changes its text, even from a device with an old copy.
+- A note the server refuses is marked **Not synced**; select the mark in the editor to see why. Signing out asks first when workspace notes have changes that didn't sync, because it removes those notes from this browser.
 - Cloud notes are not end-to-end encrypted.
 
 **Plans.** The Free plan syncs up to 50 notes or 1 MB on 1 device, plus 10 MB of images. Pro Individual syncs up to 20,000 notes and 200 MB on up to 3 devices, plus 500 MB of images, with share links. If you're in a paid team workspace, you get 3 devices on any plan. Over a limit nothing is lost: synced notes stay readable, editable and deletable, you just can't add more until you upgrade or make room. Notes kept only in this browser have no limit. See the plans from the account menu.
@@ -156,19 +158,21 @@ Open the note menu and pick **Version history** to see older versions of a note 
 History keeps:
 
 - a version while you edit, at most one every 10 minutes, the newest 20 in this browser
-- the version that lost a sync conflict
-- the version an AI tool replaced, marked "before AI edit"
+- the version that lost a sync conflict, marked "replaced by a newer edit"
+- the version an AI edit replaced, marked "before AI edit"
 `],
   ['share', `# Guide: Share links
 
 With sync on and a plan that includes sharing, open the note menu and pick **Share link…**. Anyone with the link sees a read-only page of the note.
 
 - Pages are hidden from search engines unless you turn that off.
+- The page leaves out the frontmatter and role-only blocks.
 - **Stop sharing** ends the link at once. Trashing the note or a plan ending stops it too.
 
 Workspace notes can be shared too, with the workspace's plan: your own plan and personal sync don't matter there. The workspace owner picks **Who can share links** in the workspace's settings: owners only (the default), or owners and editors. Viewers never can.
 
-- Each note has one link. Its page leaves out role-only blocks.
+- Only **verified** notes that aren't limited to some \`roles\` can be shared. When an editor changes the note, its link pauses until the owner verifies it again.
+- Each note has one link.
 - A link stops when the person who made it leaves the workspace or can no longer share there, when the note goes to Trash, or when the workspace's plan ends.
 - The owner sees every link of the workspace in its settings and can stop any of them.
 `],

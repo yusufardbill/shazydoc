@@ -114,6 +114,7 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .note-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 14px; color: var(--text-muted); font-weight: 500; }
 .note-foot .note-tag { color: var(--on-accent-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-foot .note-time { font-variant-numeric: tabular-nums; flex: none; }
+.note-foot .note-refused { color: var(--accent); flex: none; }
 .list-empty { padding: 24px 16px; font-size: 13px; color: var(--text-faint); }
 .fab { display: none; }
 
@@ -125,6 +126,8 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .text-btn .ico { width: 16px; height: 16px; }
 .text-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 .text-btn.danger { color: var(--accent); }
+#sync-refused { flex: none; }
+#sync-refused[hidden] { display: none; }
 .mobile-only { display: none !important; }
 .trash-banner { display: flex; align-items: center; gap: 8px; margin: 0 24px; padding: 6px 12px; border: 1px solid var(--border-hairline); border-radius: var(--r); font-size: 13px; color: var(--text-muted); }
 .trash-banner span { flex: 1; }
@@ -240,6 +243,8 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
   position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px);
   padding: 8px 16px; border-radius: var(--r); background: var(--floating-bg); color: var(--on-floating); font-size: 13px; animation: pop var(--t-enter);
 }
+
+.toast button { margin-left: 12px; font-weight: 600; text-decoration: underline; color: inherit; }
 
 /* ---------- Account drawer (M2) ---------- */
 .foot-actions { display: flex; align-items: center; gap: 2px; flex: none; }

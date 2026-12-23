@@ -191,15 +191,43 @@ export function expandTag(tag) {
 const WORD_END = /[\p{L}\p{N}]$/u;
 const WORD_START = /^[\p{L}\p{N}]/u;
 
+// Replaces [text](url) with text; open is '[' for links or '![' for images.
+// A regex would rescan the line from every unclosed bracket (O(n^2)).
+function stripLinks(s, open) {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const from = s.indexOf(open, pos);
+    const close = from === -1 ? -1 : s.indexOf(']', from + open.length);
+    if (close === -1) break;
+    if (s[close + 1] !== '(') { out += s.slice(pos, close + 1); pos = close + 1; continue; }
+    const end = s.indexOf(')', close + 2);
+    if (end === -1) break;
+    out += s.slice(pos, from) + s.slice(from + open.length, close);
+    pos = end + 1;
+  }
+  return out + s.slice(pos);
+}
+
+function stripHtmlTags(s) {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const from = s.indexOf('<', pos);
+    const end = from === -1 ? -1 : s.indexOf('>', from);
+    if (end === -1) break;
+    out += s.slice(pos, from);
+    pos = end + 1;
+  }
+  return out + s.slice(pos);
+}
+
 function stripInline(s) {
-  return s
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const text = stripLinks(stripLinks(s, '!['), '[')
     .replace(/[*~`]+/g, '')
     // Underscores inside a word (aws_access_key_id) are text, not emphasis.
-    .replace(/_+/g, (m, at, str) => (WORD_END.test(str.slice(0, at)) && WORD_START.test(str.slice(at + m.length)) ? m : ''))
-    .replace(/<[^>]*>/g, '')
-    .trim();
+    .replace(/_+/g, (m, at, str) => (WORD_END.test(str.slice(0, at)) && WORD_START.test(str.slice(at + m.length)) ? m : ''));
+  return stripHtmlTags(text).trim();
 }
 
 // Title: first heading, else first non-empty line. Snippet: the next prose.

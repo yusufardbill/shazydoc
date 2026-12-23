@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeNote, withChanges, tombstone } from './notes.js';
-import { isDirty, pendingChanges, batches, planPushResult, planPulled, mergeHistory, workspacesToDrop } from './syncplan.js';
+import { isDirty, pendingChanges, batches, planPushResult, planPulled, mergeHistory, workspacesToDrop, conflictNotice, unsyncedInWorkspaces, rejectedText, historyLabel } from './syncplan.js';
 
 const t0 = new Date('2026-12-20T10:00:00.000Z');
 const later = (min) => new Date(t0.getTime() + min * 60_000);
@@ -138,4 +138,72 @@ test('workspacesToDrop lists cached workspaces the account lost', () => {
   ];
   assert.deepEqual(workspacesToDrop(notes, ['w1']), ['w2']);
   assert.deepEqual(workspacesToDrop(notes, ['w1', 'w2']), []);
+});
+
+test('a pin on a synced note says the text did not change', () => {
+  const synced = { ...makeNote('# A', t0, 'aaaaaaaa-0000-4000-8000-000000000000'), version: 5 };
+  const records = new Map([[synced.id, { id: synced.id, base: 5, synced: 5 }]]);
+  const sent = (n) => pendingChanges([n], records)[0];
+  const pinned = withChanges(synced, { is_pinned: true }, later(1));
+  assert.equal(sent(pinned).meta_only, true);
+  assert.equal('text_version' in sent(pinned), false);
+  assert.equal(sent(withChanges(pinned, { is_trashed: true }, later(2))).meta_only, true);
+
+  const edited = withChanges(pinned, { content_md: '# A2' }, later(2));
+  assert.equal('meta_only' in sent(edited), false);
+  assert.equal('meta_only' in sent(withChanges(edited, { is_pinned: false }, later(3))), false, 'an edit before the pin still counts');
+  // Edited by an older version of the app, which kept no text_version.
+  const old = { ...synced, content_md: '# old edit', version: 6 };
+  assert.equal('meta_only' in sent(withChanges(old, { is_pinned: true }, later(1))), false);
+  assert.equal('meta_only' in sent(tombstone(synced, later(1))), false);
+  assert.equal('meta_only' in pendingChanges([pinned], new Map())[0], false, 'never synced');
+});
+
+test('a lost pin keeps no version in history', () => {
+  const local = withChanges({ ...makeNote('# Old', t0, 'aaaaaaaa-0000-4000-8000-000000000000'), version: 5 }, { is_pinned: true }, later(1));
+  const sent = pendingChanges([local], new Map([[local.id, { id: local.id, base: 5, synced: 5 }]]))[0];
+  const server = { ...sent, content_md: '# New', version: 6 };
+  assert.equal(planPushResult(sent, local, undefined, { status: 'server_won', note: server }).history, undefined);
+});
+
+test('typing on while the server stored another text keeps the old base', () => {
+  const local = withChanges(makeNote('# A', t0, 'aaaaaaaa-0000-4000-8000-000000000000'), { content_md: '# A2' }, later(1));
+  const sent = pendingChanges([local], new Map())[0];
+  const typing = withChanges(local, { content_md: '# A3' }, later(2));
+  // Claiming the new version as the base would overwrite a text nobody here has seen.
+  assert.deepEqual(planPushResult(sent, typing, undefined, { status: 'applied', note: { ...sent, content_md: '# Theirs', version: 9 } }), {});
+});
+
+test('conflict notices name one note or count several', () => {
+  const won = { status: 'applied', kept: true, note: { id: 'a', title: 'Plan', deleted_at: null } };
+  const lost = { status: 'server_won', kept: true, note: { id: 'b', title: '', deleted_at: null } };
+  assert.equal(conflictNotice([]), null);
+  assert.deepEqual(conflictNotice([won]), { id: 'a', text: '"Plan" was also changed somewhere else. Your newer edit was kept; the other version is in its history.' });
+  assert.deepEqual(conflictNotice([lost]), { id: 'b', text: '"Untitled" has a newer edit from somewhere else, so that one is shown. Your version is in its history.' });
+  assert.deepEqual(conflictNotice([won, lost]), { id: null, text: '2 notes were also changed somewhere else. The newest edits were kept; the other versions are in each note\'s history.' });
+});
+
+test('unsyncedInWorkspaces lists workspace notes that would be lost', () => {
+  const ws = (id, w, v) => ({ ...makeNote('# x', t0, id), workspace_id: w, version: v });
+  const notes = [ws('aaaaaaaa-1', 'w1', 2), ws('aaaaaaaa-2', 'w1', 1), ws('aaaaaaaa-3', 'w2', 2), makeNote('# mine', t0, 'aaaaaaaa-4')];
+  const rec = (id) => [id, { id, base: 1, synced: 1 }];
+  const records = new Map([rec('aaaaaaaa-1'), rec('aaaaaaaa-2'), rec('aaaaaaaa-3')]);
+  const spaces = [{ id: 'w1', role: 'editor' }, { id: 'w2', role: 'viewer' }];
+  assert.deepEqual(unsyncedInWorkspaces(notes, records, spaces).map((n) => n.id), ['aaaaaaaa-1']);
+});
+
+test('rejected notes are summed up in one line', () => {
+  assert.equal(rejectedText([]), null);
+  assert.equal(rejectedText(['Too large.']), "A note couldn't sync: Too large.");
+  assert.equal(rejectedText(['Too large.', 'Full.']), "2 notes couldn't sync: Too large.");
+});
+
+test('history labels say why a version was kept', () => {
+  assert.equal(historyLabel('conflict'), 'replaced by a newer edit');
+  assert.equal(historyLabel('restore'), 'before restore');
+  assert.equal(historyLabel('ai_edit'), 'before AI edit');
+  assert.equal(historyLabel('verified'), 'verified version');
+  assert.equal(historyLabel('large_edit'), 'before large edit');
+  assert.equal(historyLabel('edit'), '');
+  assert.equal(historyLabel(undefined), '');
 });

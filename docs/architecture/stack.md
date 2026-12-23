@@ -45,6 +45,8 @@ Keeps 10 required fields so moving from local to cloud is smooth, with no big ch
 * `deleted_at` (timestamp, null unless *soft deleted*)
 * `version` (integer, starts at `1`, must be sent as `base_version` on update)
 
+IndexedDB also keeps `text_version`, the version whose text the note still has. It never leaves the browser (not in pushes, backups or exports); sync uses it to tell a pin or a move to Trash from an edit.
+
 ### B. YAML Frontmatter Contract (Phase 2 anchor)
 The parser reads this structure from Phase 1 on (stored as-is inside `content_md`):
 ```yaml
@@ -74,5 +76,6 @@ Used exactly the same way for local backup restore (M1) and cloud sync (M3):
 2. If `updated_at` is equal, the higher `version` wins.
 3. If still equal, the existing copy is kept.
 4. The losing version is **saved to history** when its content differs, never silently dropped. Deletes are recorded as tombstones (`deleted_at`).
+5. Cloud sync only: a change that didn't touch the text (pin, Trash) is pushed with `meta_only: true`, and the server keeps its own `title`, `snippet` and `content_md`. Its `updated_at` still decides whether the pin or Trash state applies.
 
-`history` store (IndexedDB) / `note_history` table (PostgreSQL): `id`, `note_id`, `title`, `content_md`, `version`, `updated_at`, `saved_at`, `reason` (`conflict` | `restore`).
+`history` store (IndexedDB) / `note_history` table (PostgreSQL): `id`, `note_id`, `title`, `content_md`, `version`, `updated_at`, `saved_at`, `reason` (`conflict` | `restore` | `edit` in the browser only | `ai_edit` | `verified` | `large_edit`; the last two only for workspace notes).

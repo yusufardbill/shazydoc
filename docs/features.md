@@ -22,13 +22,13 @@ Paste a screenshot or drop a picture into a note. The browser resizes it (longes
 
 ## Version history
 
-Version history (note menu → Version history) keeps an older version while you edit, at most one every 10 minutes per note and the newest 20 in this browser, plus versions that lost a sync conflict and ones replaced by an AI edit.
+Version history (note menu → Version history) keeps an older version while you edit, at most one every 10 minutes per note and the newest 20 in this browser, plus versions that lost a sync conflict ("replaced by a newer edit") and ones replaced by an AI edit, including a proposal accepted in the review queue ("before AI edit"). When a sync puts a version in history, the app says so with a button that opens the versions.
 
 In a workspace, when anyone but the owner empties a note or removes more than half of it, the server keeps the old text in the note's history ("before large edit") and the Activity log shows who did it, so the owner can restore it.
 
 ## Share links and account data
 
-Pro users can share a synced note from the note menu (**Share link…**). The link `https://shazydoc.cloud/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). A workspace link leaves out role-only blocks, stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
+Pro users can share a synced note from the note menu (**Share link…**). The link `https://shazydoc.cloud/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). Shared pages leave out role-only blocks and the frontmatter. In a workspace only verified notes without a `roles` list can be shared; the link pauses while the note isn't verified (for example after an editor's change) and works again once the owner verifies it. A workspace link stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
 
 ## Privacy and Terms pages
 

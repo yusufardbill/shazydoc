@@ -50,3 +50,9 @@ test('parseTable reads cells and alignment', () => {
   assert.deepEqual(t.rows, [['1', 'x | y']]);
   assert.equal(parseTable('| only header |'), null);
 });
+
+test('deriveMeta stays fast on one huge line', () => {
+  const start = performance.now();
+  for (const piece of ['[', '![', '[](', '[a]', '<', '_a']) deriveMeta(`# T\n${piece.repeat(200_000)}`);
+  assert.ok(performance.now() - start < 3000);
+});

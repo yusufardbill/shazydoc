@@ -101,9 +101,11 @@ func TestWorkspaceShareLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	note("wsnote-0001", "# Plan\n\nPublic part.\n<!-- role:backend-only -->\nDB password rotation\n<!-- /role:backend-only -->\nEnd.")
-	note("wsnote-0002", "# Two")
-	note("wsnote-0003", "# Three")
+	note("wsnote-0001", "---\nstatus: verified\nowner: internal-name\n---\n# Plan\n\nPublic part.\n<!-- role:backend-only -->\nDB password rotation\n<!-- /role:backend-only -->\nEnd.")
+	note("wsnote-0002", "---\nstatus: verified\n---\n# Two")
+	note("wsnote-0003", "---\nstatus: verified\n---\n# Three")
+	note("wsnote-0004", "# Draft")
+	note("wsnote-0005", "---\nstatus: verified\nroles: [backend]\n---\n# Backend only")
 	create := func(user, id string) (int, share.Link) {
 		t.Helper()
 		code, b := do(user, "POST", "/api/shares", map[string]any{"note_id": id, "workspace_id": w.ID})
@@ -134,6 +136,48 @@ func TestWorkspaceShareLinks(t *testing.T) {
 	code, body := public(link.Slug)
 	if code != 200 || !strings.Contains(body, "Public part.") || strings.Contains(body, "password") || !strings.Contains(body, `"title":"Plan"`) {
 		t.Fatalf("public: %d %s", code, body)
+	}
+	if strings.Contains(body, "internal-name") || strings.Contains(body, "status:") {
+		t.Fatalf("frontmatter is public: %s", body)
+	}
+
+	// Only verified notes that aren't limited to some roles can be shared.
+	for id, want := range map[string]string{"wsnote-0004": "verified", "wsnote-0005": "roles"} {
+		code, b := do(owner, "POST", "/api/shares", map[string]any{"note_id": id, "workspace_id": w.ID})
+		if code != 409 || !strings.Contains(string(b), want) {
+			t.Fatalf("share %s: %d %s", id, code, b)
+		}
+	}
+	// A link pauses while its note isn't verified, page and pictures too, and
+	// comes back with the next verification.
+	img := strings.Repeat("c", 64)
+	if _, err := pool.Exec(ctx, `INSERT INTO workspace_images (workspace_id, id, mime, size, data) VALUES ($1, $2, 'image/gif', 7, 'GIF89a!')`, w.ID, img); err != nil {
+		t.Fatal(err)
+	}
+	setStatus := func(from, to string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE workspace_notes SET content_md = replace(content_md, $1, $2) WHERE id = 'wsnote-0001'`, from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setStatus("End.", "![p](img:"+img+")")
+	paths := []string{"/api/p/" + link.Slug, "/p/" + link.Slug, "/api/p/" + link.Slug + "/images/" + img}
+	for _, st := range []struct {
+		from, to string
+		code     int
+	}{{"status: verified", "status: needs_review", 404}, {"status: needs_review", "status: verified", 200},
+		{"status: verified", "status: verified\nroles: [backend]", 404}, {"\nroles: [backend]", "", 200}} {
+		setStatus(st.from, st.to)
+		for _, p := range paths {
+			if code, _ := do("", "GET", p, nil); code != st.code {
+				t.Fatalf("%q: %s is %d, want %d", st.to, p, code, st.code)
+			}
+		}
+		// The members see why: sharing again returns the same link.
+		code, l := create(owner, "wsnote-0001")
+		if code != 200 || l.Slug != link.Slug || l.Live != (st.code == 200) || (l.Paused == "") != l.Live {
+			t.Fatalf("%q: link %d %+v", st.to, code, l)
+		}
 	}
 
 	// Only the owner changes the setting; viewers never share.

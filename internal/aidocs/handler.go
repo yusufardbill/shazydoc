@@ -240,20 +240,13 @@ func (h *Handler) handleDocs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	docs, err := h.store.Docs(r.Context(), c)
+	docs, err := h.store.DocViews(r.Context(), c)
 	if err != nil {
 		h.answer(w, "ai docs", err)
 		return
 	}
 	out := make([]docJSON, 0, len(docs))
 	for _, d := range docs {
-		if c.Scope == ScopeDeveloper {
-			full, err := h.store.Doc(r.Context(), c, d.ID, true)
-			if err != nil {
-				continue // changed meanwhile
-			}
-			d = full
-		}
 		out = append(out, docJSON{ID: d.ID, Title: d.Title, Version: d.Version, Status: d.Meta.Status, AISafe: d.Meta.AISafe,
 			Roles: d.Meta.Roles, LastVerified: d.Meta.LastVerified, Stale: d.Stale, UpdatedAt: d.UpdatedAt, Content: d.Content})
 	}

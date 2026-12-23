@@ -36,8 +36,12 @@ export function makeNote(content = '', now = new Date(), id = uuid()) {
 }
 
 // Every saved change bumps version (sent as base_version once sync exists).
+// text_version, kept in this browser only, is the version whose text the note
+// still has: sync uses it to tell a pin or a move to Trash from an edit.
 export function withChanges(note, changes, now = new Date()) {
   const next = { ...note, ...changes, updated_at: iso(now), version: note.version + 1 };
+  const edited = 'content_md' in changes && changes.content_md !== note.content_md;
+  next.text_version = edited ? next.version : note.text_version ?? note.version;
   if ('content_md' in changes) Object.assign(next, deriveMeta(next.content_md));
   return next;
 }
@@ -81,7 +85,7 @@ export function buildBackup(notes, now = new Date()) {
     app: 'shazydoc',
     format: BACKUP_FORMAT,
     exported_at: iso(now),
-    notes: notes.filter(isLive),
+    notes: notes.filter(isLive).map(({ text_version, ...n }) => n),
   };
 }
 

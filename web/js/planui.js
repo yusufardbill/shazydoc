@@ -226,8 +226,8 @@ export async function openShareDialog(n) {
       await refresh();
       showLink();
     }) }, 'Create link');
-    const extra = ws ? ' Role-only blocks are left out. The link stops if you leave the workspace or can no longer share there.' : '';
-    draw(el('p', { class: 'dialog-text' }, `Anyone with the link can read this note. It shows the last synced version and updates as you edit. Scripts and raw HTML never run on the page.${extra}`),
+    const extra = ws ? ' Only verified notes can be shared: when an editor changes the note, the link pauses until the owner verifies it again. The link stops if you leave the workspace or can no longer share there.' : '';
+    draw(el('p', { class: 'dialog-text' }, `Anyone with the link can read this note. It shows the last synced version and updates as you edit. Scripts and raw HTML never run on the page. Role-only blocks and the frontmatter are left out.${extra}`),
       el('div', { class: 'dialog-actions' }, create));
     create.focus();
     return;
@@ -236,10 +236,11 @@ export async function openShareDialog(n) {
 
   function showLink() {
     const url = el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: link.url, 'aria-label': 'Share link', onfocus: (e) => e.target.select() }), copyButton(link.url));
+    const paused = link.live ? '' : `This link is paused${link.paused ? `: ${link.paused}` : ''}. Nobody can open it now. `;
     const open = el('a', { class: 'btn', href: link.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open');
     // Someone else's link in a workspace: the maker or the owner manages it.
     if (link.workspace_id && !link.can_manage) {
-      draw(el('p', { class: 'dialog-text' }, `${link.created_by} shared this note. Anyone with the link can read it. Only they or the workspace owner can stop it.`),
+      draw(el('p', { class: 'dialog-text' }, `${link.created_by} shared this note. ${paused || 'Anyone with the link can read it. '}Only they or the workspace owner can stop it.`),
         url, el('div', { class: 'dialog-actions' }, open));
       return;
     }
@@ -256,7 +257,7 @@ export async function openShareDialog(n) {
       }, 'Link stopped.');
     } }, 'Stop sharing');
     const by = link.workspace_id && link.created_by && link.created_by !== ctx.email() ? ` ${link.created_by} shared it.` : '';
-    draw(el('p', { class: 'dialog-text' }, `Anyone with this link can read the note.${by}`), url,
+    draw(el('p', { class: 'dialog-text' }, `${paused ? paused.trim() : 'Anyone with this link can read the note.'}${by}`), url,
       el('label', { class: 'check-row' }, noindex, ' Hide from search engines'),
       el('div', { class: 'dialog-actions' }, open, stop));
   }

@@ -203,10 +203,10 @@ func (s *Store) rawNotes(ctx context.Context, q interface {
 func (s *Store) toDoc(n rawNote, lens string, view bool) Doc {
 	m := core.ParseMeta(n.content)
 	content := core.FilterLens(n.content, lens)
+	title, _ := core.DeriveMeta(content)
 	if view {
 		content = core.LensView(n.content, lens)
 	}
-	title, _ := core.DeriveMeta(core.FilterLens(n.content, lens))
 	_, why := core.Stale(m, n.updated, s.now())
 	return Doc{ID: n.id, Title: title, Version: n.version, UpdatedAt: n.updated.UTC(), Meta: m, Content: content, Stale: why}
 }
@@ -216,8 +216,18 @@ func (s *Store) Docs(ctx context.Context, c Caller) ([]Doc, error) {
 	return s.DocsFor(ctx, c.WorkspaceID, c.Policy())
 }
 
+// DocViews is Docs with every document as Doc(view) returns it: developers
+// get the editable lens view.
+func (s *Store) DocViews(ctx context.Context, c Caller) ([]Doc, error) {
+	return s.docs(ctx, c.WorkspaceID, c.Policy(), c.Scope == ScopeDeveloper)
+}
+
 // DocsFor lists a workspace's documents that pass a policy.
 func (s *Store) DocsFor(ctx context.Context, wsID string, p core.Policy) ([]Doc, error) {
+	return s.docs(ctx, wsID, p, false)
+}
+
+func (s *Store) docs(ctx context.Context, wsID string, p core.Policy, view bool) ([]Doc, error) {
 	notes, err := s.rawNotes(ctx, s.db, wsID, "")
 	if err != nil {
 		return nil, err
@@ -225,7 +235,7 @@ func (s *Store) DocsFor(ctx context.Context, wsID string, p core.Policy) ([]Doc,
 	out := []Doc{}
 	for _, n := range notes {
 		if core.Visible(core.ParseMeta(n.content), p) {
-			out = append(out, s.toDoc(n, p.Lens, false))
+			out = append(out, s.toDoc(n, p.Lens, view))
 		}
 	}
 	return out, nil
@@ -528,7 +538,7 @@ func (s *Store) Decide(ctx context.Context, wsID, userID, id, action string, ack
 		res, err := s.notes.Push(ctx, notesync.Workspace(wsID, userID), []notesync.Change{{
 			Note: notesync.Note{ID: p.noteID, Title: title, Snippet: snippet, ContentMD: p.content, IsPinned: cur.pinned,
 				IsTrashed: cur.trashed, UpdatedAt: notesync.Time{Time: now}, Version: p.base + 1},
-			BaseVersion: p.base, RequireBase: true,
+			BaseVersion: p.base, RequireBase: true, HistoryReason: notesync.HistoryAIEdit,
 		}}, now)
 		if err != nil {
 			return err

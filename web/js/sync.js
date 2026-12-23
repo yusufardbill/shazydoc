@@ -8,7 +8,7 @@
 // and change. Cached workspace notes are deleted when the account loses
 // access, signs out or another account signs in.
 import * as db from './db.js';
-import { pendingChanges, batches, planPushResult, planPulled, workspacesToDrop } from './syncplan.js';
+import { pendingChanges, batches, planPushResult, planPulled, workspacesToDrop, conflictNotice, unsyncedInWorkspaces, rejectedText } from './syncplan.js';
 import { imageIds } from './images.js';
 
 const INTERVAL = 60_000;
@@ -17,10 +17,12 @@ const EDIT_DELAY = 2_000;
 let app = null; // callbacks from app.js
 let session = null; // { email, csrf }
 let timer = null;
-let running = false;
+let running = null; // the sync in progress, as a promise
 let again = false;
 const rejected = new Map(); // id -> version the server refused
+const reasons = new Map(); // id -> why it was refused
 const overLimit = new Set(); // ids refused only because of the plan's quota
+let kept = []; // this run's push results where another version went to history
 const listeners = new Set();
 
 const st = {
@@ -38,7 +40,14 @@ const st = {
   checked: false, // setSession has run, so `on` is the real answer, not a startup default
 };
 
-export const syncStatus = () => ({ ...st, on: isOn(), signedIn: !!session, overLimit: overLimit.size });
+export const syncStatus = () => ({ ...st, on: isOn(), signedIn: !!session, overLimit: overLimit.size, rejected: refused() });
+// Why the server refused this note, or null.
+export const rejectedReason = (id) => reasons.get(id) ?? null;
+// Refused notes that are still here.
+const refused = () => [...reasons.keys()].filter((id) => { const n = app?.getNote(id); return n && !n.deleted_at; });
+function forgetRejected(ids = [...rejected.keys()]) {
+  for (const id of ids) { rejected.delete(id); reasons.delete(id); overLimit.delete(id); }
+}
 export const onSyncStatus = (fn) => listeners.add(fn);
 const emit = () => { updateEvents(); listeners.forEach((fn) => fn(syncStatus())); };
 const isOn = () => !!session && (st.available || st.readOnly) && st.linkedTo === session.email;
@@ -57,7 +66,7 @@ async function api(method, path, body) {
   return data;
 }
 
-// app: { allNotes(), getNote(id), isEditing(id), beforeSync(), apply(notes), removed(ids), changed(), signedOut() }
+// app: { allNotes(), getNote(id), isEditing(id), beforeSync(), apply(notes), removed(ids), changed(), signedOut(), conflict(notice) }
 export function initSync(callbacks) {
   app = callbacks;
   // Workspaces known from the last sync, so the app works offline.
@@ -74,6 +83,8 @@ export function initSync(callbacks) {
 export async function setSession(s) {
   session = s;
   if (!s) {
+    forgetRejected();
+    st.error = null;
     st.available = false;
     st.readOnly = false;
     st.state = 'off';
@@ -128,8 +139,7 @@ export async function refreshSyncStatus() {
 export async function turnOnSync() {
   if (!session || !st.available) throw new Error('Cloud sync isn\'t available for this account.');
   await db.resetSync(session.email);
-  rejected.clear();
-  overLimit.clear();
+  forgetRejected();
   st.linkedTo = session.email;
   st.state = 'idle';
   emit();
@@ -140,6 +150,8 @@ export async function turnOnSync() {
 
 export async function turnOffSync() {
   await db.resetSync(null);
+  forgetRejected([...rejected.keys()].filter((id) => !app.getNote(id)?.workspace_id));
+  st.error = problem();
   st.linkedTo = null;
   st.state = 'off';
   emit();
@@ -153,11 +165,23 @@ export function scheduleSync(delay = EDIT_DELAY) {
 
 export async function syncNow() {
   clearTimeout(timer);
-  // Try notes the quota refused again: there may be room now.
-  for (const id of overLimit) rejected.delete(id);
-  overLimit.clear();
+  // Try refused notes again: there may be room now, or a new role.
+  rejected.clear();
   await runSync();
   await refreshSyncStatus();
+}
+
+// Before signing out: workspace notes whose changes the server doesn't have,
+// after one more try to send them. Signing out deletes them from this browser.
+export async function unsentWorkspaceNotes() {
+  const unsent = async () => unsyncedInWorkspaces(app.allNotes(), (await db.syncState()).wrecords, st.workspaces);
+  app.beforeSync();
+  if (!session || !(await unsent()).length) return [];
+  clearTimeout(timer);
+  while (running) await running;
+  rejected.clear();
+  await runSync();
+  return unsent();
 }
 
 // Versions of a note that lost a conflict on the server.
@@ -180,7 +204,15 @@ function withLock(fn) {
 async function runSync() {
   if (!session) return;
   if (running) { again = true; return; }
-  running = true;
+  running = syncOnce();
+  await running;
+}
+
+// What still needs the user's attention after a sync that went through.
+const problem = () => wsError || rejectedText(refused().map((id) => reasons.get(id))) || imageError;
+
+async function syncOnce() {
+  kept = [];
   imageError = null;
   st.state = 'syncing';
   emit();
@@ -203,12 +235,14 @@ async function runSync() {
     });
     st.lastSync = Date.now();
     st.state = isOn() ? 'idle' : 'off';
-    if (!rejected.size && !wsError) st.error = imageError;
+    st.error = problem();
   } catch (e) {
     handleError(e);
   } finally {
-    running = false;
+    running = null;
     emit();
+    const notice = conflictNotice(kept);
+    if (notice) app.conflict(notice);
     if (again) { again = false; scheduleSync(500); }
   }
 }
@@ -226,7 +260,6 @@ async function syncWorkspaces(wrecords, meta) {
   } catch (e) {
     if (!(e instanceof HttpError) || e.status === 401) throw e;
     wsError = e.message;
-    st.error = wsError;
     return;
   }
   st.workspaces = list.workspaces || [];
@@ -260,7 +293,6 @@ async function syncWorkspaces(wrecords, meta) {
         await db.putMeta([{ key: 'workspaces', value: st.workspaces }]);
       } else {
         wsError = `${w.name}: ${e.message}`;
-        st.error = wsError;
       }
     }
   }
@@ -269,7 +301,7 @@ async function syncWorkspaces(wrecords, meta) {
 async function drop(wsIds) {
   if (!wsIds.length) return;
   const ids = await db.dropWorkspaces(wsIds);
-  for (const id of ids) { rejected.delete(id); overLimit.delete(id); }
+  forgetRejected(ids);
   if (ids.length) { app.removed(ids); app.changed(); }
 }
 
@@ -320,7 +352,6 @@ const inScope = (scope) => (n) => (n.workspace_id || null) === scope.ws;
 
 async function push(scope) {
   const changes = pendingChanges(app.allNotes().filter(inScope(scope)), scope.records, rejected);
-  const errors = [];
   for (const batch of batches(changes)) {
     const { results } = await api('POST', `/api/sync/push${scopeOf(scope.ws)}`, { notes: batch });
     const sent = new Map(batch.map((c) => [c.id, c]));
@@ -331,18 +362,16 @@ async function push(scope) {
       const plan = planPushResult(c, current(r.id), scope.records.get(r.id), r);
       if (plan.error) {
         rejected.set(r.id, c.version);
+        reasons.set(r.id, plan.error);
         if (r.limit) overLimit.add(r.id); else overLimit.delete(r.id);
-        errors.push(plan.error);
       } else {
-        rejected.delete(r.id);
-        overLimit.delete(r.id);
+        forgetRejected([r.id]);
         plans.push(plan);
+        // An empty plan waits for the next push, which tells the user then.
+        if (r.kept && plan.sync) kept.push(r);
       }
     }
     await commit(plans, scope);
-  }
-  if (errors.length) {
-    st.error = errors.length === 1 ? `A note couldn't sync: ${errors[0]}` : `${errors.length} notes couldn't sync: ${errors[0]}`;
   }
   await pushImages(scope, changes);
 }
@@ -401,7 +430,6 @@ async function pushImages(scope, changes) {
     imageError = e instanceof HttpError ? e.message : null; // offline: try next time
   }
   await db.putMeta([{ key, value: [...known] }]);
-  if (imageError) st.error = imageError;
 }
 
 // Downloads a picture this browser doesn't have, from the note's space.

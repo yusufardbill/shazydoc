@@ -29,6 +29,18 @@
       "name": "bullet fence skipped",
       "snippet": "text",
       "title": "Title"
+    },
+    {
+      "input": "# T\n![alt](i.png) [[a](b) [x] (y) [z][w](u) ![](e) <b>bold</b> end",
+      "name": "links and images",
+      "snippet": "alt [a [x] (y) [z]w  bold end",
+      "title": "T"
+    },
+    {
+      "input": "# T\n[a](b) [c](d and [e] 1 < 2",
+      "name": "unclosed link and angle bracket",
+      "snippet": "a [c](d and [e] 1 < 2",
+      "title": "T"
     }
   ],
   "hidden_cases": [

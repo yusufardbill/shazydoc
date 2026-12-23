@@ -20,6 +20,23 @@ import (
 // losing the role stops the member's links for good (the workspace package
 // revokes them); the checks here make sure a link never outlives its maker's
 // rights even so.
+//
+// Only a verified note that isn't limited to some roles is public: what the
+// workspace hides from its own viewers must not be on the internet. When a
+// note stops qualifying (an editor's change sends it back to review), its
+// link pauses until the owner verifies it again.
+
+// pausedBy says why a note's content may not be public, "" when it may.
+func pausedBy(content string) string {
+	m := core.ParseMeta(content)
+	switch {
+	case !core.Visible(m, core.Policy{VerifiedOnly: true}):
+		return "the note isn't verified"
+	case !core.Visible(m, core.Policy{StrictRoles: true}):
+		return "the note is limited to some roles"
+	}
+	return ""
+}
 
 // makerMayShare is true when the link l's maker may share in its workspace w.
 const makerMayShare = `EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = l.workspace_id
@@ -27,7 +44,7 @@ const makerMayShare = `EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspa
 
 const wsLinkCols = `l.slug, l.note_id, l.workspace_id::text, coalesce(n.title, ''), l.noindex, l.created_at,
 	coalesce(n.deleted_at IS NULL AND NOT n.is_trashed, false) AND ` + makerMayShare + `,
-	u.email, w.plan, l.user_id::text`
+	u.email, w.plan, l.user_id::text, coalesce(n.content_md, '')`
 
 const wsLinkFrom = ` FROM share_links l
 	JOIN workspaces w ON w.id = l.workspace_id
@@ -36,10 +53,13 @@ const wsLinkFrom = ` FROM share_links l
 
 func (h *Handler) scanWSLink(row pgx.Row, caller string, owner bool) (Link, error) {
 	var l Link
-	var plan, maker string
-	err := row.Scan(&l.Slug, &l.NoteID, &l.WorkspaceID, &l.Title, &l.NoIndex, &l.CreatedAt, &l.Live, &l.CreatedBy, &plan, &maker)
+	var plan, maker, content string
+	err := row.Scan(&l.Slug, &l.NoteID, &l.WorkspaceID, &l.Title, &l.NoIndex, &l.CreatedAt, &l.Live, &l.CreatedBy, &plan, &maker, &content)
 	l.URL = h.url(l.Slug)
-	l.Live = l.Live && billing.FeaturesOf(plan).Share
+	if l.Live = l.Live && billing.FeaturesOf(plan).Share; l.Live {
+		l.Paused = pausedBy(content)
+		l.Live = l.Paused == ""
+	}
 	l.CanManage = owner || maker == caller
 	return l, err
 }
@@ -111,6 +131,7 @@ func (h *Handler) listWorkspace(w http.ResponseWriter, r *http.Request, id ident
 var (
 	errNoShareRole = errors.New("role may not share")
 	errNoSharePlan = errors.New("plan doesn't share")
+	errNotPublic   = errors.New("note may not be public")
 )
 
 // createWorkspace makes (or returns) the one active link for a workspace note.
@@ -121,6 +142,7 @@ func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request, id ide
 	}
 	var link Link
 	var m wsMember
+	var paused string
 	created := false
 	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
 		created = false
@@ -142,8 +164,9 @@ func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request, id ide
 			return err
 		}
 		var live bool
-		err = tx.QueryRow(r.Context(), `SELECT deleted_at IS NULL AND NOT is_trashed FROM workspace_notes WHERE workspace_id = $1 AND id = $2`,
-			wsID, noteID).Scan(&live)
+		var content string
+		err = tx.QueryRow(r.Context(), `SELECT deleted_at IS NULL AND NOT is_trashed, content_md FROM workspace_notes WHERE workspace_id = $1 AND id = $2`,
+			wsID, noteID).Scan(&live, &content)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !live) {
 			return pgx.ErrNoRows
 		}
@@ -158,6 +181,9 @@ func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request, id ide
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		if paused = pausedBy(content); paused != "" {
+			return errNotPublic
 		}
 		var n int
 		if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM share_links WHERE workspace_id = $1 AND revoked_at IS NULL`, wsID).Scan(&n); err != nil {
@@ -190,6 +216,8 @@ func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request, id ide
 		jsonError(w, http.StatusForbidden, msg)
 	case errors.Is(err, errNoSharePlan):
 		jsonError(w, http.StatusForbidden, "This workspace's plan doesn't include share links.")
+	case errors.Is(err, errNotPublic):
+		jsonError(w, http.StatusConflict, "This note can't be shared: "+paused+". Only verified notes for every role can be public.")
 	case errors.Is(err, pgx.ErrNoRows):
 		jsonError(w, http.StatusNotFound, "Sync this note first, then share it.")
 	case errors.Is(err, errLimit):
@@ -207,9 +235,8 @@ func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request, id ide
 
 var errNotMember = errors.New("not a member")
 
-// lookupWorkspace finds a workspace link that may be shown now. Role-only
-// blocks are left out, since a public reader has no role.
-func (h *Handler) lookupWorkspace(ctx context.Context, p public, slug string, withContent bool) (public, bool, error) {
+// lookupWorkspace finds a workspace link that may be shown now.
+func (h *Handler) lookupWorkspace(ctx context.Context, p public, slug string) (public, bool, error) {
 	var plan, content string
 	err := h.db.QueryRow(ctx, `SELECT w.plan, n.content_md, n.updated_at
 		FROM share_links l
@@ -223,11 +250,10 @@ func (h *Handler) lookupWorkspace(ctx context.Context, p public, slug string, wi
 	if err != nil || !billing.FeaturesOf(plan).Share {
 		return p, false, err
 	}
-	content = core.FilterLens(content, "")
-	p.Title, _ = core.DeriveMeta(content)
-	if withContent {
-		p.ContentMD = content
+	if pausedBy(content) != "" {
+		return p, false, nil
 	}
+	p.show(content)
 	p.ReportURL = h.cfg.ReportURL
 	return p, true, nil
 }

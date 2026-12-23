@@ -126,6 +126,23 @@ func TestShareLinks(t *testing.T) {
 		t.Fatalf("public JSON leaks owner: %s", b)
 	}
 
+	// Role-only blocks (and their pictures) and the frontmatter stay private.
+	hidden := strings.Repeat("d", 64)
+	if _, err := pool.Exec(ctx, `UPDATE notes SET title = 'SECRET', content_md = $3 WHERE user_id = $1 AND id = $2`, alice, "note-aaaa-1",
+		"---\nowner: internal-name\n---\n<!-- role:backend-only -->\n# SECRET\n![x](img:"+hidden+")\n<!-- /role:backend-only -->\n# Hello\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO images (user_id, id, mime, size, data) VALUES ($1, $2, 'image/gif', 7, 'GIF89a!')`, alice, hidden); err != nil {
+		t.Fatal(err)
+	}
+	code, _, b = do("", "GET", "/api/p/"+link.Slug, nil)
+	if code != 200 || !strings.Contains(string(b), `"title":"Hello"`) || strings.Contains(string(b), "SECRET") || strings.Contains(string(b), "internal-name") {
+		t.Fatalf("private parts are public: %d %s", code, b)
+	}
+	if code, _, _ := do("", "GET", "/api/p/"+link.Slug+"/images/"+hidden, nil); code != 404 {
+		t.Fatalf("image in a role-only block: %d", code)
+	}
+
 	// Images: only those the shared note shows, from the maker's images.
 	shown, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	for _, id := range []string{shown, other} {
