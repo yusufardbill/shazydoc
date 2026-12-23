@@ -5,7 +5,9 @@ package mcp
 // Claude Code, ...) finds it through the protected resource metadata, signs
 // the user in with their normal Shazydoc session, asks on a consent page for
 // read-only or read & write, and gets a short-lived access token plus a
-// refresh token that rotates on every use.
+// refresh token. A public client's refresh token rotates on every use; a
+// client with a secret keeps its refresh token (Gemini asks for this), since
+// stealing it alone isn't enough.
 //
 // A grant is an mcp_tokens row of scope read or write: it counts toward the
 // plan's personal token limit, shows in AI access with Revoke, and its
@@ -36,13 +38,14 @@ import (
 )
 
 const (
-	accessTTL       = time.Hour
-	grantTTL        = 90 * 24 * time.Hour // renewed by every refresh
-	codeTTL         = 5 * time.Minute
-	metadataTTL     = 24 * time.Hour
-	refreshPrefix   = "shz_mcr_"
-	clientPrefix    = "shzc_"
-	maxRedirectURIs = 5
+	accessTTL     = time.Hour
+	grantTTL      = 90 * 24 * time.Hour // renewed by every refresh
+	codeTTL       = 5 * time.Minute
+	metadataTTL   = 24 * time.Hour
+	refreshPrefix = "shz_mcr_"
+	clientPrefix  = "shzc_"
+	// The Gemini app registers 6 (3 Google hosts x 2 paths).
+	maxRedirectURIs = 10
 	maxClientName   = 100
 
 	scopeRead  = "notes:read"
@@ -187,6 +190,21 @@ func plainHost(h string) bool {
 		}
 	}
 	return h != ""
+}
+
+// logURIs keeps a log line short: at most 10 URIs of at most 200 bytes.
+func logURIs(us []string) []string {
+	out := make([]string, 0, min(len(us), 10))
+	for i, u := range us {
+		if i == 10 {
+			break
+		}
+		if len(u) > 200 {
+			u = u[:200] + "…"
+		}
+		out = append(out, u)
+	}
+	return out
 }
 
 func cleanName(s string) string {
@@ -347,29 +365,36 @@ func (h *Handler) handleRegister(w http.ResponseWriter, r *http.Request) {
 		GrantTypes    []string `json:"grant_types"`
 		ResponseTypes []string `json:"response_types"`
 	}
+	// A refused registration is logged with what the client asked for (no
+	// secrets are in a registration), so a client that can't connect shows why.
+	refuse := func(code, desc string) {
+		h.cfg.Log.Warn("oauth registration refused", "reason", desc, "client_name", cleanName(in.ClientName),
+			"redirect_uris", logURIs(in.RedirectURIs), "grant_types", in.GrantTypes, "response_types", in.ResponseTypes)
+		oauthError(w, http.StatusBadRequest, code, desc)
+	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		oauthError(w, http.StatusBadRequest, "invalid_client_metadata", "The body must be a JSON client registration.")
+		refuse("invalid_client_metadata", "The body must be a JSON client registration.")
 		return
 	}
 	if len(in.RedirectURIs) == 0 || len(in.RedirectURIs) > maxRedirectURIs {
-		oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "Give 1 to 5 redirect_uris.")
+		refuse("invalid_redirect_uri", fmt.Sprintf("Give 1 to %d redirect_uris.", maxRedirectURIs))
 		return
 	}
 	for _, u := range in.RedirectURIs {
 		if !validRedirect(u) {
-			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "Redirect URIs must be https, or http on localhost, without a fragment.")
+			refuse("invalid_redirect_uri", "Redirect URIs must be https, or http on localhost, without a fragment.")
 			return
 		}
 	}
 	for _, g := range in.GrantTypes {
 		if g != "authorization_code" && g != "refresh_token" {
-			oauthError(w, http.StatusBadRequest, "invalid_client_metadata", "Only the authorization_code and refresh_token grants are supported.")
+			refuse("invalid_client_metadata", "Only the authorization_code and refresh_token grants are supported.")
 			return
 		}
 	}
 	for _, t := range in.ResponseTypes {
 		if t != "code" {
-			oauthError(w, http.StatusBadRequest, "invalid_client_metadata", "Only the code response type is supported.")
+			refuse("invalid_client_metadata", "Only the code response type is supported.")
 			return
 		}
 	}
@@ -379,7 +404,7 @@ func (h *Handler) handleRegister(w http.ResponseWriter, r *http.Request) {
 		method = *in.AuthMethod
 	}
 	if method != "none" && method != "client_secret_post" && method != "client_secret_basic" {
-		oauthError(w, http.StatusBadRequest, "invalid_client_metadata", "token_endpoint_auth_method must be none, client_secret_post or client_secret_basic.")
+		refuse("invalid_client_metadata", "token_endpoint_auth_method must be none, client_secret_post or client_secret_basic.")
 		return
 	}
 	name := cleanName(in.ClientName)
@@ -505,6 +530,20 @@ func (h *Handler) ourResource(res string) bool {
 
 // sendBack redirects to the client with params, plus iss (RFC 9207).
 func (h *Handler) sendBack(w http.ResponseWriter, r *http.Request, a authRequest, params url.Values) {
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, backURL(h.cfg.PublicURL, a, params), http.StatusSeeOther)
+}
+
+// answerBack is sendBack for the consent form's answer: a page that moves on
+// to the app by itself. A 303 there would be checked against the page's
+// form-action at every hop, and some apps' callbacks redirect again to
+// another origin (the Gemini app's does), which the browser then blocks.
+func (h *Handler) answerBack(w http.ResponseWriter, a authRequest, params url.Values) {
+	h.oauthPage(w, http.StatusOK, oauthPage{Title: "Returning to the app", Text: "If nothing happens, select Continue.",
+		Continue: backURL(h.cfg.PublicURL, a, params)})
+}
+
+func backURL(iss string, a authRequest, params url.Values) string {
 	u, _ := url.Parse(a.RedirectURI)
 	q := u.Query()
 	for k, v := range params {
@@ -513,29 +552,28 @@ func (h *Handler) sendBack(w http.ResponseWriter, r *http.Request, a authRequest
 	if a.State != "" {
 		q.Set("state", a.State)
 	}
-	q.Set("iss", h.cfg.PublicURL)
+	q.Set("iss", iss)
 	u.RawQuery = q.Encode()
-	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, u.String(), http.StatusSeeOther)
+	return u.String()
 }
 
 func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	if !h.ipRL.Allow(h.cfg.ClientIP(r)) {
-		h.oauthPage(w, http.StatusTooManyRequests, oauthPage{Title: "Too many requests", Text: "Wait a minute and try again."}, "")
+		h.oauthPage(w, http.StatusTooManyRequests, oauthPage{Title: "Too many requests", Text: "Wait a minute and try again."})
 		return
 	}
 	if len(r.URL.RawQuery) > 3000-len("/oauth/authorize?") {
-		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: "The request from the app is too long."}, "")
+		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: "The request from the app is too long."})
 		return
 	}
 	a, problem, rerr, err := h.parseAuthRequest(r.Context(), r.URL.Query())
 	if err != nil {
 		h.cfg.Log.Error("oauth authorize", "err", err)
-		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."}, "")
+		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 		return
 	}
 	if problem != "" {
-		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: problem}, "")
+		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: problem})
 		return
 	}
 	if rerr != nil {
@@ -545,7 +583,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	b, ok, err := h.cfg.Browser(r)
 	if err != nil {
 		h.cfg.Log.Error("oauth session", "err", err)
-		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."}, "")
+		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 		return
 	}
 	if !ok {
@@ -558,7 +596,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			SignIn:  true,
 			Google:  h.cfg.GoogleSignIn,
 			EmailNo: "If you sign in with an email link, open the link in this browser.",
-		}, "")
+		})
 		return
 	}
 	h.consentPage(w, r, a, b)
@@ -567,7 +605,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) consentPage(w http.ResponseWriter, r *http.Request, a authRequest, b identity.Browser) {
 	if b.Pending {
 		h.oauthPage(w, http.StatusOK, oauthPage{Title: "You're at the device limit",
-			Text: "This browser is signed in but waits for a device slot. Open Shazydoc, remove a device under Account, then start connecting again."}, "")
+			Text: "This browser is signed in but waits for a device slot. Open Shazydoc, remove a device under Account, then start connecting again."})
 		return
 	}
 	p := oauthPage{
@@ -587,7 +625,7 @@ func (h *Handler) consentPage(w http.ResponseWriter, r *http.Request, a authRequ
 	q, err := h.cfg.Quota(r.Context(), b.Identity)
 	if err != nil {
 		h.cfg.Log.Error("oauth quota", "err", err)
-		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."}, "")
+		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 		return
 	}
 	switch {
@@ -597,14 +635,14 @@ func (h *Handler) consentPage(w http.ResponseWriter, r *http.Request, a authRequ
 		n, err := h.activePersonal(r.Context(), b.UserID)
 		if err != nil {
 			h.cfg.Log.Error("oauth token count", "err", err)
-			h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."}, "")
+			h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 			return
 		}
 		if n >= q.MCPTokens {
 			p.Blocked = planTokenError(q.MCPTokens).Error() + " You'll find it in Shazydoc under Account, AI access."
 		}
 	}
-	h.oauthPage(w, http.StatusOK, p, formAction(a.RedirectURI))
+	h.oauthPage(w, http.StatusOK, p)
 }
 
 func (h *Handler) activePersonal(ctx context.Context, userID string) (int, error) {
@@ -650,16 +688,6 @@ func isLoopback(raw string) bool {
 	return err == nil && u.Scheme == "http"
 }
 
-// formAction is the redirect URI's origin: Chrome applies form-action to
-// the redirect that follows the consent form.
-func formAction(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || !plainHost(u.Host) {
-		return ""
-	}
-	return u.Scheme + "://" + u.Host
-}
-
 // sameSite accepts a form post from this origin only.
 func (h *Handler) sameSite(r *http.Request) bool {
 	if o := r.Header.Get("Origin"); o != "" && o != "null" {
@@ -674,39 +702,39 @@ func (h *Handler) sameSite(r *http.Request) bool {
 func (h *Handler) handleConsent(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := r.ParseForm(); err != nil {
-		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: "The form didn't come through. Start connecting again from the app."}, "")
+		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: "The form didn't come through. Start connecting again from the app."})
 		return
 	}
 	if !h.sameSite(r) {
-		h.oauthPage(w, http.StatusForbidden, oauthPage{Title: "Can't connect this app", Text: "This form has to be sent from Shazydoc."}, "")
+		h.oauthPage(w, http.StatusForbidden, oauthPage{Title: "Can't connect this app", Text: "This form has to be sent from Shazydoc."})
 		return
 	}
 	a, problem, rerr, err := h.parseAuthRequest(r.Context(), r.PostForm)
 	if err != nil {
 		h.cfg.Log.Error("oauth consent", "err", err)
-		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."}, "")
+		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 		return
 	}
 	if problem != "" {
-		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: problem}, "")
+		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: problem})
 		return
 	}
 	if rerr != nil {
-		h.sendBack(w, r, a, url.Values{"error": {rerr.code}, "error_description": {rerr.desc}})
+		h.answerBack(w, a, url.Values{"error": {rerr.code}, "error_description": {rerr.desc}})
 		return
 	}
 	b, ok, err := h.cfg.Browser(r)
 	if err != nil {
 		h.cfg.Log.Error("oauth session", "err", err)
-		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."}, "")
+		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 		return
 	}
 	if !ok || b.Pending || subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(b.CSRF)) != 1 {
-		h.oauthPage(w, http.StatusForbidden, oauthPage{Title: "Can't connect this app", Text: "Your session changed. Start connecting again from the app."}, "")
+		h.oauthPage(w, http.StatusForbidden, oauthPage{Title: "Can't connect this app", Text: "Your session changed. Start connecting again from the app."})
 		return
 	}
 	if r.PostForm.Get("decision") != "allow" {
-		h.sendBack(w, r, a, url.Values{"error": {"access_denied"}, "error_description": {"The user cancelled."}})
+		h.answerBack(w, a, url.Values{"error": {"access_denied"}, "error_description": {"The user cancelled."}})
 		return
 	}
 	scope := "read"
@@ -715,7 +743,7 @@ func (h *Handler) handleConsent(w http.ResponseWriter, r *http.Request) {
 	case "write":
 		scope = "write"
 	default:
-		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Pick the access", Text: "Choose read-only or read & write. Start connecting again from the app."}, "")
+		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Pick the access", Text: "Choose read-only or read & write. Start connecting again from the app."})
 		return
 	}
 	code, hash := newCode()
@@ -723,10 +751,10 @@ func (h *Handler) handleConsent(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.db.Exec(r.Context(), `INSERT INTO oauth_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, scope, created_at, expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, hash, a.Client.ID, b.UserID, a.RedirectURI, a.Challenge, scope, now, now.Add(codeTTL)); err != nil {
 		h.cfg.Log.Error("oauth code", "err", err)
-		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."}, "")
+		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 		return
 	}
-	h.sendBack(w, r, a, url.Values{"code": {code}})
+	h.answerBack(w, a, url.Values{"code": {code}})
 }
 
 func newCode() (string, []byte) {
@@ -936,7 +964,11 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request, c oauthClient)
 		var accessHash, refreshHash []byte
 		access, accessHash = newToken()
 		refresh, refreshHash = newRefresh()
-		err := tx.QueryRow(r.Context(), `UPDATE mcp_tokens SET token_hash = $3, hint = $4, refresh_hash = $5, prev_refresh_hash = refresh_hash,
+		if c.SecretHash != nil {
+			refresh, refreshHash = rt, hash // a client with a secret keeps its refresh token
+		}
+		err := tx.QueryRow(r.Context(), `UPDATE mcp_tokens SET token_hash = $3, hint = $4, refresh_hash = $5,
+			prev_refresh_hash = CASE WHEN refresh_hash = $5 THEN prev_refresh_hash ELSE refresh_hash END,
 			access_expires_at = $6, expires_at = $7
 			WHERE refresh_hash = $1 AND oauth_client_id = $2 AND revoked_at IS NULL AND expires_at > $8
 			RETURNING id::text, scope`, hash, c.ID, accessHash, access[len(access)-4:], refreshHash, now.Add(accessTTL), now.Add(grantTTL), now).

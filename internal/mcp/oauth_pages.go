@@ -14,6 +14,7 @@ var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
+{{if .Continue}}<meta http-equiv="refresh" content="0;url={{.Continue}}">{{end}}
 <title>{{.Title}} — Shazydoc</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles/tokens.css">
@@ -25,7 +26,9 @@ var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
   <div class="brand"><span class="brand-name">shazydoc<span class="brand-dot">.</span></span></div>
   <h1>{{.Title}}</h1>
   <p>{{.Text}}</p>
-  {{if .SignIn}}
+  {{if .Continue}}
+    <a class="auth-btn" href="{{.Continue}}">Continue</a>
+  {{else if .SignIn}}
     {{if .Google}}<a class="auth-btn" href="/auth/google/start">Continue with Google</a>{{end}}
     <a class="auth-btn{{if .Google}} auth-btn-secondary{{end}}" href="/?account=sign-in">Sign in with email</a>
     <p class="auth-note">{{.EmailNo}}</p>
@@ -63,6 +66,9 @@ var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
 type oauthPage struct {
 	Title, Text string
 
+	// Continue is where the consent form's answer goes back to the app.
+	Continue string
+
 	// Sign-in page.
 	SignIn  bool
 	Google  bool
@@ -83,14 +89,10 @@ type oauthPage struct {
 const oauthCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-// oauthPage renders a page. redirectOrigin joins form-action, since the
-// consent form's answer is a redirect there.
-func (h *Handler) oauthPage(w http.ResponseWriter, status int, p oauthPage, redirectOrigin string) {
-	csp := oauthCSP
-	if redirectOrigin != "" {
-		csp += " " + redirectOrigin
-	}
-	w.Header().Set("Content-Security-Policy", csp)
+// oauthPage renders a page. The consent form posts to this origin only; its
+// answer goes back to the app from a page (answerBack), not a redirect.
+func (h *Handler) oauthPage(w http.ResponseWriter, status int, p oauthPage) {
+	w.Header().Set("Content-Security-Policy", oauthCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")

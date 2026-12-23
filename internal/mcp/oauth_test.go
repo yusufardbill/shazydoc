@@ -6,10 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -174,14 +176,26 @@ func (e *env) consent(user string, q url.Values, access string) url.Values {
 	v.Set("decision", "allow")
 	v.Set("access", access)
 	resp, body := e.form("/oauth/authorize", user, v, "Origin", "https://note.example")
-	if resp.StatusCode != http.StatusSeeOther {
+	if resp.StatusCode != http.StatusOK {
 		e.t.Fatalf("consent: %d %s", resp.StatusCode, body)
 	}
-	loc, _ := url.Parse(resp.Header.Get("Location"))
+	loc, _ := url.Parse(continueURL(e.t, body))
 	if !strings.HasPrefix(loc.String(), testRedirect+"?") {
 		e.t.Fatalf("redirected to %s", loc)
 	}
 	return loc.Query()
+}
+
+// continueURL reads where a consent answer page goes on to. The meta
+// refresh and the Continue link must agree.
+func continueURL(t *testing.T, body string) string {
+	t.Helper()
+	m := regexp.MustCompile(`<meta http-equiv="refresh" content="0;url=([^"]+)">`).FindStringSubmatch(body)
+	l := regexp.MustCompile(`<a class="auth-btn" href="([^"]+)">Continue</a>`).FindStringSubmatch(body)
+	if m == nil || l == nil || html.UnescapeString(m[1]) != html.UnescapeString(l[1]) {
+		t.Fatalf("no continue page: %s", body)
+	}
+	return html.UnescapeString(l[1])
 }
 
 type tokenOut struct {
@@ -277,13 +291,13 @@ func TestOAuthFlow(t *testing.T) {
 		t.Fatalf("remembered %v", *next)
 	}
 
-	// Signed in: the consent page, with the redirect's origin in form-action.
+	// Signed in: the consent page. Its form posts here only.
 	r, body = e.get("/oauth/authorize?"+q.Encode(), u)
 	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Connect Test App to Shazydoc") || !strings.Contains(body, `value="csrf-`+u+`"`) ||
 		!strings.Contains(body, `value="write" checked`) || !strings.Contains(body, "app.example") {
 		t.Fatalf("consent page: %d %s", r.StatusCode, body)
 	}
-	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' https://app.example") || !strings.Contains(csp, "frame-ancestors 'none'") {
+	if csp := r.Header.Get("Content-Security-Policy"); !strings.HasSuffix(csp, "form-action 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Fatalf("CSP: %s", csp)
 	}
 
@@ -436,8 +450,8 @@ func TestOAuthAuthorizeErrors(t *testing.T) {
 	v := authQuery(client, challenge)
 	v.Set("csrf", "csrf-"+u)
 	v.Set("decision", "deny")
-	r, _ := e.form("/oauth/authorize", u, v)
-	if loc, _ := url.Parse(r.Header.Get("Location")); loc.Query().Get("error") != "access_denied" {
+	_, body := e.form("/oauth/authorize", u, v)
+	if loc, _ := url.Parse(continueURL(t, body)); loc.Query().Get("error") != "access_denied" {
 		t.Fatalf("cancel: %s", loc)
 	}
 	// A wrong CSRF token or another site's form gets nothing.
@@ -566,5 +580,62 @@ func TestOAuthMetadataDocumentClient(t *testing.T) {
 	r, body := e.get("/oauth/authorize?"+authQuery(cid2, challenge).Encode(), u)
 	if r.StatusCode != http.StatusBadRequest || r.Header.Get("Location") != "" {
 		t.Fatalf("mismatched document: %d %s", r.StatusCode, body)
+	}
+}
+
+// The Gemini app registers six Google callbacks with client_secret_post,
+// and its client keeps the same refresh token (persistent linking).
+func TestOAuthGeminiClient(t *testing.T) {
+	e := setup(t)
+	e.withOAuth()
+	var uris []string
+	for _, host := range []string{"oauth-redirect", "oauth-redirect-sandbox", "oauth-redirect-test"} {
+		for _, p := range []string{"r", "a"} {
+			uris = append(uris, "https://"+host+".googleusercontent.com/"+p+"/user_bound_custom-mcp-123-shazydoc")
+		}
+	}
+	code, m := e.register(map[string]any{"client_name": "Google", "redirect_uris": uris, "grant_types": []string{"authorization_code", "refresh_token"},
+		"response_types": []string{"code"}, "token_endpoint_auth_method": "client_secret_post"})
+	if code != http.StatusCreated || m["client_secret"] == nil {
+		t.Fatalf("register: %d %v", code, m)
+	}
+	id, secret := m["client_id"].(string), m["client_secret"].(string)
+	if code, _ := e.register(map[string]any{"redirect_uris": append(append([]string{}, uris...), uris...)}); code != http.StatusBadRequest {
+		t.Fatalf("12 redirect URIs: %d", code)
+	}
+
+	u := e.user("gem@example.com")
+	verifier, challenge := pkce()
+	q := authQuery(id, challenge, "redirect_uri", uris[0], "resource", "", "scope", "")
+	q.Set("csrf", "csrf-"+u)
+	q.Set("decision", "allow")
+	q.Set("access", "read")
+	r, body := e.form("/oauth/authorize", u, q, "Origin", "https://note.example")
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("consent: %d %s", r.StatusCode, body)
+	}
+	loc, _ := url.Parse(continueURL(t, body))
+	if !strings.HasPrefix(loc.String(), uris[0]+"?") {
+		t.Fatalf("back to %s", loc)
+	}
+	back := loc.Query()
+	tok := func(v url.Values) tokenOut {
+		t.Helper()
+		v.Set("client_id", id)
+		v.Set("client_secret", secret)
+		c, out := e.token(v)
+		if c != http.StatusOK {
+			t.Fatalf("token %v: %d %+v", v.Get("grant_type"), c, out)
+		}
+		return out
+	}
+	first := tok(url.Values{"grant_type": {"authorization_code"}, "code": {back.Get("code")}, "redirect_uri": {uris[0]}, "code_verifier": {verifier}})
+	a := tok(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.Refresh}})
+	b := tok(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.Refresh}})
+	if a.Refresh != first.Refresh || b.Refresh != first.Refresh || a.Access == b.Access {
+		t.Fatalf("refresh: %+v %+v %+v", first, a, b)
+	}
+	if c, _ := e.oauthTools(b.Access); c != http.StatusOK {
+		t.Fatalf("tools with the new access token: %d", c)
 	}
 }
