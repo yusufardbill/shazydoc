@@ -3,7 +3,7 @@
 // The server enforces every rule; this only offers what the role allows.
 // User strings only ever reach the DOM through text nodes.
 import { plural, relativeTime } from './notes.js';
-import { syncStatus, syncNow, forgetWorkspaces, onReviewChange } from './sync.js';
+import { syncStatus, syncNow, forgetWorkspaces } from './sync.js';
 import { lineDiff, compact, revealHidden } from './diff.js';
 
 let ctx = null; // { el, toast, api, rerender, openSpace, closeDrawer, email }
@@ -11,51 +11,26 @@ let managing = null; // workspace id whose settings are open
 let manageData = null; // { workspace, members, invites, audit }
 let mcp = null; // { enabled, tokens, endpoint } once loaded
 let secret = null; // { token, value, feed } shown once after create or rotate
-let reviewing = null; // workspace id whose AI review queue is open
-let review = null; // { open: [...], done: [...] | null }
-let reviewNext = null; // workspace id to open the review queue for, once the drawer loads
 let feedCheck = null; // { token, findings, held } for a feedback token
 
-export function initTeamUI(c) {
-  ctx = c;
-  // A new proposal or report, or someone else's decision: reload the open queue.
-  onReviewChange((wsId) => {
-    if (reviewing && review && (!wsId || wsId === reviewing)) loadReview();
-  });
-}
+export function initTeamUI(c) { ctx = c; }
 
 // Called when the drawer opens or the account changes.
 export async function loadTeamData() {
   managing = null;
   manageData = null;
-  reviewing = reviewNext;
-  reviewNext = null;
-  review = null;
   feedCheck = null;
   try {
     mcp = await ctx.api('GET', '/api/mcp/tokens');
   } catch {
     mcp = null;
   }
-  if (reviewing) await loadReview(false);
 }
 
-// Show a workspace's review queue: now, and again after the drawer's
-// loadTeamData (which otherwise resets the view).
-export function queueReview(id) {
-  managing = null;
-  manageData = null;
-  reviewing = id;
-  reviewNext = id;
-  review = null;
-  loadReview(false);
-}
 
 export function resetTeamUI() {
   managing = null;
   manageData = null;
-  reviewing = null;
-  review = null;
   feedCheck = null;
   mcp = null;
   secret = null;
@@ -80,7 +55,6 @@ async function act(btn, fn, done) {
 
 export function workspacesSection() {
   const { el } = ctx;
-  if (reviewing) return reviewView();
   if (managing) return manageView();
   const s = syncStatus();
   const box = el('div', { class: 'acct-section' }, el('p', { class: 'acct-label' }, 'Shared workspaces'));
@@ -160,7 +134,7 @@ function manageView() {
       + (owner ? ` of ${w.member_limit}` : '')));
 
   if (w.role !== 'viewer') {
-    box.append(el('div', { class: 'acct-row' }, el('button', { class: 'btn small', onclick: () => openReview(w.id) }, 'AI review queue')));
+    box.append(el('div', { class: 'acct-row' }, el('button', { class: 'btn small', onclick: () => ctx.openReview(w.id) }, 'Open AI review')));
   }
 
   // Members
@@ -354,104 +328,6 @@ function describe(a) {
   const target = a.target && !['invite.accept', 'member.leave', 'invite.decline'].includes(a.action) ? ` ${a.target}` : '';
   const role = a.detail?.to ? ` to ${roleName(a.detail.to).toLowerCase()}` : a.detail?.role ? ` as ${roleName(a.detail.role).toLowerCase()}` : '';
   return `${a.actor || 'Someone'} ${verb}${target}${role}`;
-}
-
-// ---------- AI review queue (Phase 2) ----------
-
-async function openReview(id) {
-  reviewing = id;
-  review = null;
-  ctx.rerender();
-  await loadReview();
-}
-
-async function loadReview(withDone = review?.done != null) {
-  const id = reviewing;
-  try {
-    const base = `/api/review/${encodeURIComponent(id)}`;
-    const open = (await ctx.api('GET', `${base}?status=open`)).proposals || [];
-    const done = withDone ? (await ctx.api('GET', `${base}?status=done`)).proposals || [] : null;
-    if (reviewing === id) review = { open, done };
-  } catch (err) {
-    ctx.toast(err.message, 5000);
-    reviewing = null;
-  }
-  ctx.rerender();
-}
-
-function diffView(before, after) {
-  const { el } = ctx;
-  const lines = compact(lineDiff(before, after));
-  return el('pre', { class: 'diff', 'aria-label': 'Changes' }, lines.map((d) => {
-    if (d.op === '…') return el('div', { class: 'diff-gap' }, `… ${plural(d.count, 'unchanged line')}`);
-    const cls = d.op === '+' ? 'diff-add' : d.op === '-' ? 'diff-del' : 'diff-ctx';
-    return el('div', { class: cls }, el('span', { class: 'diff-op', 'aria-hidden': 'true' }, d.op === ' ' ? ' ' : d.op),
-      revealHidden(d.text).map((p) => (p.hidden ? el('span', { class: 'hidden-char', title: 'Hidden character' }, p.hidden) : p.text)));
-  }));
-}
-
-function proposalCard(p, handled) {
-  const { el } = ctx;
-  const now = new Date();
-  const update = p.kind === 'update';
-  const stale = update && p.note_version !== p.base_version;
-  const base = `/api/review/${encodeURIComponent(reviewing)}/${encodeURIComponent(p.id)}`;
-  const card = el('div', { class: 'acct-card proposal' },
-    el('p', { class: 'acct-strong' }, `${update ? 'Proposed edit' : 'Mismatch report'}: ${p.note_title || 'Untitled'}`),
-    el('p', { class: 'device-meta' }, `AI agent with ${p.author || 'a removed member'}'s token`
-      + `${p.lens ? ` · ${p.lens} lens` : ''} · ${relativeTime(p.created_at, now)}`
-      + (handled ? ` · ${p.status}${p.decided_by ? ` by ${p.decided_by}` : ''}` : '')));
-  if (p.message) card.append(el('p', { class: 'acct-text proposal-msg' }, p.message));
-  if (stale && !handled) card.append(el('p', { class: 'acct-text acct-warn' }, `The note changed since (v${p.base_version} → v${p.note_version}), so this edit can't be accepted. Reject it and ask for a new one.`));
-  if (p.findings?.length) {
-    card.append(el('p', { class: 'acct-text acct-warn' }, `The scanner flagged ${plural(p.findings.length, 'item')} in this edit. Check them in the changes below.`),
-      el('ul', { class: 'pack-finding-list' }, p.findings.slice(0, 20).map((f) => el('li', {}, `Line ${f.line}: ${f.label} (${f.excerpt})`))));
-  }
-  if (update && !handled) card.append(diffView(p.base_content_md, p.content_md));
-  if (handled) return card;
-
-  const decide = (btn, action, done, body) => act(btn, async () => {
-    await ctx.api('POST', `${base}/${action}`, body);
-    if (action === 'accept') await syncNow();
-    await loadReview();
-  }, done);
-  const reject = el('button', { class: 'text-btn danger', onclick: () => decide(reject, 'reject', update ? 'Proposal rejected.' : 'Report dismissed.') }, update ? 'Reject' : 'Dismiss');
-  if (!update) {
-    const resolve = el('button', { class: 'btn small', onclick: () => decide(resolve, 'resolve', 'Marked resolved.') }, 'Resolved');
-    card.append(el('div', { class: 'acct-row' }, resolve, reject));
-    return card;
-  }
-  if (stale) {
-    card.append(el('div', { class: 'acct-row' }, reject));
-    return card;
-  }
-  const ack = el('input', { type: 'checkbox' });
-  const accept = el('button', { class: 'btn small primary', disabled: p.findings?.length > 0, onclick: () => decide(accept, 'accept', 'Edit accepted and saved.', { acknowledge_findings: ack.checked }) }, 'Accept');
-  ack.addEventListener('change', () => { accept.disabled = !ack.checked; });
-  if (p.findings?.length) card.append(el('label', { class: 'pack-toggle' }, ack, 'I reviewed the flagged items'));
-  card.append(el('div', { class: 'acct-row' }, accept, reject));
-  return card;
-}
-
-function reviewView() {
-  const { el } = ctx;
-  const back = el('button', { class: 'text-btn', onclick: () => { reviewing = null; review = null; ctx.rerender(); } }, '← Workspace');
-  const w = syncStatus().workspaces.find((x) => x.id === reviewing);
-  const box = el('div', { class: 'acct-section ws-review' }, back, el('p', { class: 'acct-strong' }, `AI review queue${w ? ` · ${w.name}` : ''}`),
-    el('p', { class: 'acct-text muted' }, 'AI agents can only suggest. Nothing changes until an owner or editor accepts. Hidden characters show as U+ codes in the changes.'));
-  if (!review) {
-    box.append(el('p', { class: 'acct-text muted' }, 'Loading…'));
-    return box;
-  }
-  if (!review.open.length) box.append(el('p', { class: 'acct-text muted' }, 'Nothing waiting for review.'));
-  for (const p of review.open) box.append(proposalCard(p, false));
-  if (review.done == null) {
-    box.append(el('button', { class: 'text-btn', onclick: () => loadReview(true) }, 'Show recently handled'));
-  } else if (review.done.length) {
-    box.append(el('p', { class: 'acct-label' }, 'Recently handled'));
-    for (const p of review.done) box.append(proposalCard(p, true));
-  }
-  return box;
 }
 
 // Called by account.js on sign-out.

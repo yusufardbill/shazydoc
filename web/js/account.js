@@ -6,7 +6,7 @@
 import { relativeTime, plural } from './notes.js';
 import { icon } from './icons.js';
 import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, unsentWorkspaceNotes, refreshSyncStatus } from './sync.js';
-import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut, queueReview } from './teamui.js';
+import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut } from './teamui.js';
 import { initPlanUI, loadPlanData, resetPlanUI, planCard, sharesSection, dataSection, openPricing } from './planui.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -16,6 +16,7 @@ let toast;
 let backupNow; // downloads a ZIP backup of this browser's notes
 let localCount; // live personal notes in this browser
 let openSpace; // switches the app to a space
+let openReview; // opens a workspace's AI review in the main view
 let config = { accounts: false, google: false, admin_contact: '' };
 let me = { user: null };
 let sentTo = null; // email a link was just sent to
@@ -68,12 +69,6 @@ export function openAccount() {
 export function refreshAccount() { return refresh().catch(() => {}); }
 
 export function toggleAccount() { if (isAccountOpen()) closeAccount(); else openAccount(); }
-
-// Opens the drawer on a workspace's AI review queue (the sidebar's AI review).
-export function openReviewQueue(wsId) {
-  queueReview(wsId);
-  if (isAccountOpen()) render(); else openAccount();
-}
 
 function localCard() {
   return el('div', { class: 'acct-card acct-sync' },
@@ -344,9 +339,9 @@ const RESULTS = {
 };
 
 export async function initAccount(helpers) {
-  ({ el, toast, backupNow, localCount, openSpace } = helpers);
+  ({ el, toast, backupNow, localCount, openSpace, openReview } = helpers);
   const rerender = () => { if (isAccountOpen() && me.user && !me.pending) render(); };
-  initTeamUI({ el, toast, api, openSpace, closeDrawer: closeAccount, email: () => me.user?.email, rerender });
+  initTeamUI({ el, toast, api, openSpace, openReview: (id) => openReview(id), closeDrawer: closeAccount, email: () => me.user?.email, rerender });
   initPlanUI({
     el, toast, api, rerender, closeDrawer: closeAccount, email: () => me.user?.email, config: () => config,
     signedOut: async () => {

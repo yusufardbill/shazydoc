@@ -14,7 +14,8 @@ import { TEMPLATES, PACKS, titleRange } from './templates.js';
 import { STARTER } from './starter.js';
 import { starterNotes } from './starterfill.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
-import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount, openReviewQueue } from './account.js';
+import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
+import { initReview, enterReview, leaveReview, selectReview, renderReviewList, renderReviewPane } from './review.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, rejectedReason, fetchImage } from './sync.js';
 import { mergeHistory, historyLabel } from './syncplan.js';
@@ -101,6 +102,7 @@ function indexNote(n) {
 }
 
 function visibleNotes() {
+  if (state.view === 'review') return [];
   let list = spaceNotes();
   if (state.view === 'trash') list = list.filter((n) => n.is_trashed);
   else {
@@ -144,6 +146,7 @@ function setSpace(id) {
   flushSave();
   state.space = id === 'personal' || workspaceOf(id) ? id : 'personal';
   LS.set('space', state.space);
+  if (state.view === 'review') leaveReview();
   state.view = 'all';
   state.tag = null;
   state.currentId = null;
@@ -171,9 +174,14 @@ function renderSpaces() {
 
 // The AI review queue sits in the sidebar for owners and editors of a
 // workspace whose plan is active; the count updates live (sync.js).
+const reviewAllowed = () => {
+  const ws = workspaceOf(spaceId());
+  return !!ws && !ws.read_only && ws.role !== 'viewer';
+};
+
 function renderReviewNav() {
   const ws = workspaceOf(spaceId());
-  const show = !!ws && !ws.read_only && ws.role !== 'viewer';
+  const show = reviewAllowed();
   const nav = $('#review-nav');
   nav.hidden = !show;
   const n = show ? ws.review_open || 0 : 0;
@@ -215,9 +223,10 @@ function renderList() {
   const list = visibleNotes();
   const box = $('#note-list');
   box.replaceChildren();
-  const label = state.tag ? `#${state.tag}` : state.view === 'trash' ? 'Trash' : state.view === 'pinned' ? 'Pinned' : '';
   const title = $('#list-title');
   title.replaceChildren();
+  if (state.view === 'review') { renderReviewList(box, title); return; }
+  const label = state.tag ? `#${state.tag}` : state.view === 'trash' ? 'Trash' : state.view === 'pinned' ? 'Pinned' : '';
   if (label) title.append(el('span', {}, label));
   if (label && state.view === 'trash' && list.length) title.append(el('button', { class: 'text-btn danger', dataset: { action: 'empty-trash' } }, 'Empty'));
   if (!list.length) {
@@ -266,8 +275,12 @@ function renderBacklinks() {
 }
 
 function renderPane() {
+  const reviewing = state.view === 'review';
+  app.classList.toggle('reviewing', reviewing);
+  $('#review-pane').hidden = !reviewing;
+  if (reviewing) renderReviewPane($('#review-pane'));
   const n = current();
-  $('#empty').hidden = !!n;
+  $('#empty').hidden = !!n || reviewing;
   $('#editor').hidden = !n;
   $('#trash-banner').hidden = !(n && n.is_trashed);
   const ss = $('#save-state');
@@ -369,6 +382,12 @@ function openNote(id, { focus = false } = {}) {
   flushSave();
   state.currentId = id;
   const n = current();
+  // A note opened from the switcher or a link leaves the AI review view.
+  if (n && state.view === 'review') {
+    leaveReview();
+    state.view = n.is_trashed ? 'trash' : 'all';
+    renderSidebar();
+  }
   if (n) {
     editor.load(n.content_md, { editable: editable(n) });
     app.classList.add('editing');
@@ -538,11 +557,31 @@ function pickCurrent() {
 
 function setView(view, tag = null) {
   flushSave();
+  if (view === 'review' && !reviewAllowed()) view = 'all';
+  if (view === 'review') enterReview(spaceId());
+  else if (state.view === 'review') leaveReview();
   state.view = view;
   state.tag = tag;
   app.classList.remove('sidebar-open');
   pickCurrent();
   renderAll();
+}
+
+// The AI review view (review.js): a click on an item shows it in the pane,
+// which on phones slides in like an open note.
+function openReviewItem(id) {
+  selectReview(id);
+  app.classList.add('editing');
+}
+
+// "Open note" in a review item: back to the notes, with that note open.
+function openReviewedNote(id) {
+  const t = state.notes.get(id);
+  if (!t || !isLive(t) || !inSpace(t)) {
+    toast('That note isn\'t in this browser yet, or it was deleted.');
+    return;
+  }
+  openNote(id);
 }
 
 // ---------- images ----------
@@ -979,12 +1018,6 @@ const actionHandlers = {
   'sync-refused': () => toast(`This note isn't synced: ${rejectedReason(state.currentId)}`, 8000),
   'close-dialog': () => { $('#data-dialog').hidden = true; },
   'open-account': () => { app.classList.remove('sidebar-open'); toggleAccount(); },
-  'open-review': () => {
-    const ws = workspaceOf(spaceId());
-    if (!ws) return;
-    app.classList.remove('sidebar-open');
-    openReviewQueue(ws.id);
-  },
   'close-account': closeAccount,
   'backup-zip': () => backup('zip'),
   'backup-json': () => backup('json'),
@@ -1056,6 +1089,8 @@ function bindEvents() {
     if (view) return setView(view.dataset.view);
     const tag = e.target.closest('[data-tag]');
     if (tag) return setView('all', state.tag === tag.dataset.tag ? null : tag.dataset.tag);
+    const item = e.target.closest('[data-review]');
+    if (item) return openReviewItem(item.dataset.review);
     const note = e.target.closest('.note');
     if (note) return openNote(note.dataset.id);
     if (!e.target.closest('#menu')) closeMenu();
@@ -1069,7 +1104,10 @@ function bindEvents() {
   $('#note-list').addEventListener('keydown', (e) => {
     const note = e.target.closest('.note');
     if (!note) return;
-    if (e.key === 'Enter') openNote(note.dataset.id, { focus: true });
+    if (e.key === 'Enter') {
+      if (note.dataset.review) openReviewItem(note.dataset.review);
+      else openNote(note.dataset.id, { focus: true });
+    }
     if (e.key === 'ArrowDown') note.nextElementSibling?.focus();
     if (e.key === 'ArrowUp') note.previousElementSibling?.focus();
   });
@@ -1077,7 +1115,7 @@ function bindEvents() {
   // Custom context menu; Shift + right click keeps the browser's own menu.
   $('#note-list').addEventListener('contextmenu', (e) => {
     const note = e.target.closest('.note');
-    if (!note || e.shiftKey) return;
+    if (!note || note.dataset.review || e.shiftKey) return;
     e.preventDefault();
     openMenu(e.clientX, e.clientY, noteMenuItems(state.notes.get(note.dataset.id)));
   });
@@ -1268,11 +1306,14 @@ async function boot() {
     if (key === wsKey) return;
     wsKey = key;
     if (spaceId() && !workspaceOf(spaceId())) { setSpace('personal'); return; }
+    if (state.view === 'review' && !reviewAllowed()) { setView('all'); return; }
     const n = current();
     if (n && !state.dirty) refreshEditor(n);
     renderAll();
   });
-  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace })
+  initReview({ el, toast, rerender: () => { renderList(); renderPane(); }, openNote: openReviewedNote });
+  const openReview = (id) => { closeAccount(); setSpace(id); setView('review'); };
+  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace, openReview })
     .then(() => { if (location.hash === '#pricing') openPricing(); });
   window.addEventListener('hashchange', () => { if (location.hash === '#pricing') openPricing(); });
 }

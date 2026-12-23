@@ -66,6 +66,9 @@ async function api(method, path, body) {
   return data;
 }
 
+// Signed-in API call with the session's CSRF token (used by review.js).
+export const request = (method, path, body) => api(method, path, body);
+
 // app: { allNotes(), getNote(id), isEditing(id), beforeSync(), apply(notes), removed(ids), changed(), signedOut(), conflict(notice) }
 export function initSync(callbacks) {
   app = callbacks;

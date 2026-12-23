@@ -464,3 +464,16 @@ select, select option, select optgroup { color-scheme: light; }
 .md-table th { font-weight: 600; }
 .md-table .align-center { text-align: center; }
 .md-table .align-right { text-align: right; }
+
+/* AI review in the main view (review.js). */
+.reviewing [data-action="open-export"], .reviewing [data-action="note-menu"], .reviewing [data-action="toggle-focus"],
+.reviewing #word-count, .reviewing #doc-status, .reviewing #backlinks, .reviewing #intro-strip { display: none; }
+.review-pane { max-width: var(--w-canvas); margin: 0 auto; padding: 24px 24px 48px; }
+.review-detail { gap: 10px; }
+.review-title { margin: 0; font: 600 18px/26px var(--font-ui); overflow-wrap: anywhere; }
+.review-pane .diff { max-height: none; }
+.review-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.review-hint { margin-top: 20px; }
+.review-empty { padding-top: 15vh; text-align: center; }
+.list-subhead { padding: 16px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-faint); }
+.review-item.handled .note-title { color: var(--text-muted); }
