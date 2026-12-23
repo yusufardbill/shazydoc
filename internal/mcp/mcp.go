@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -425,12 +426,18 @@ func (h *Handler) serveRPC(w http.ResponseWriter, r *http.Request, srv rpcServer
 func (h *Handler) initialize(w http.ResponseWriter, req rpcRequest, srv rpcServer) {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
+		ClientInfo      struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"clientInfo"`
 	}
 	_ = json.Unmarshal(req.Params, &p)
 	version := protocolVersions[0]
 	if supported(p.ProtocolVersion) {
 		version = p.ProtocolVersion
 	}
+	h.cfg.Log.Info("mcp initialize", "client", cut(p.ClientInfo.Name, 64), "client_version", cut(p.ClientInfo.Version, 32),
+		"asked_protocol", cut(p.ProtocolVersion, 32), "protocol", version)
 	rpcReply(w, req.ID, map[string]any{
 		"protocolVersion": version,
 		"capabilities":    map[string]any{"tools": map[string]bool{"listChanged": false}},
@@ -472,18 +479,33 @@ func (h *Handler) callTool(w http.ResponseWriter, ctx context.Context, req rpcRe
 		Arguments json.RawMessage `json:"arguments"`
 	}
 	if err := json.Unmarshal(req.Params, &p); err != nil {
+		h.cfg.Log.Warn("mcp tool call", "outcome", "invalid params")
 		rpcFail(w, http.StatusOK, req.ID, codeInvalidParams, "Invalid params.")
 		return
 	}
 	if len(p.Arguments) == 0 || string(p.Arguments) == "null" {
 		p.Arguments = json.RawMessage("{}")
 	}
+	// Some clients send the arguments object as a JSON string.
+	var asString string
+	if json.Unmarshal(p.Arguments, &asString) == nil && strings.HasPrefix(strings.TrimSpace(asString), "{") {
+		p.Arguments = json.RawMessage(asString)
+	}
+	start := time.Now()
 	res, err := call(ctx, p.Name, p.Arguments)
+	// One line per call, so a client that keeps retrying shows why.
+	// Never the arguments' values: they hold note text.
+	logCall := func(outcome string, extra ...any) {
+		h.cfg.Log.Info("mcp tool call", append([]any{"tool", cut(p.Name, 64), "outcome", outcome,
+			"ms", time.Since(start).Milliseconds()}, extra...)...)
+	}
 	if errors.Is(err, errUnknownTool) {
+		logCall("unknown tool")
 		rpcFail(w, http.StatusOK, req.ID, codeInvalidParams, "Unknown tool.")
 		return
 	}
 	if errors.Is(err, errBadArgs) {
+		logCall("invalid arguments", "arg_keys", argKeys(p.Arguments))
 		rpcFail(w, http.StatusOK, req.ID, codeInvalidParams, "Invalid arguments for "+p.Name+".")
 		return
 	}
@@ -492,7 +514,33 @@ func (h *Handler) callTool(w http.ResponseWriter, ctx context.Context, req rpcRe
 		rpcFail(w, http.StatusOK, req.ID, codeInternal, "Internal error.")
 		return
 	}
+	if res.IsError {
+		msg := ""
+		if len(res.Content) > 0 {
+			msg = res.Content[0]["text"]
+		}
+		logCall("tool error", "message", cut(msg, 200))
+	} else {
+		logCall("ok")
+	}
 	rpcReply(w, req.ID, res)
+}
+
+// argKeys lists the argument names a client sent (not their values).
+func argKeys(raw json.RawMessage) []string {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return []string{"(not an object)"}
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		if len(keys) == 10 {
+			break
+		}
+		keys = append(keys, cut(k, 40))
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func strictArgs(raw json.RawMessage, v any) error {

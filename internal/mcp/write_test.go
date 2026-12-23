@@ -91,6 +91,10 @@ func TestWriteToken(t *testing.T) {
 	if title != "Plan for key rotation" || ws != nil || version != 1 {
 		t.Fatalf("created note: %q %v %d", title, ws, version)
 	}
+	// Arguments sent as a JSON string, as some clients do, work too.
+	if r := e.call(tok, "create_doc", `{"content":"# Sent as a string"}`); r.Result == nil || r.Result.IsError {
+		t.Fatalf("string arguments: %+v", r)
+	}
 	if r := e.call(tok, "create_doc", map[string]string{"content": "  \n"}); r.Result == nil || !r.Result.IsError {
 		t.Fatalf("empty content accepted: %+v", r)
 	}
