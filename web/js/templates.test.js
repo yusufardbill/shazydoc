@@ -9,7 +9,7 @@ const index = JSON.parse(readFileSync(new URL('index.json', dir)));
 const src = readFileSync(new URL('./templates.js', import.meta.url), 'utf8');
 
 test('every template is bundled and starts with its frontmatter and a heading', () => {
-  assert.equal(index.length, 16);
+  assert.equal(index.length, 17);
   assert.equal(index.filter((t) => t.pack === 'spec').length, 8);
   for (const t of index) {
     assert.ok(src.includes(`shared/templates/${t.id}.md'`), `${t.id} not imported`);

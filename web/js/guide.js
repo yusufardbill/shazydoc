@@ -85,7 +85,7 @@ Start a note from a ready-made layout. Click the template button next to **+** a
 - **Gherkin feature:** behavior as Given, When, Then scenarios
 - **High-Level Architecture (HLA):** components, data flow and a diagram
 - **RFC:** a proposal for review, with alternatives and rollout
-- **Bug report**, **Meeting notes** and **API contract**
+- **Bug report**, **Meeting notes**, **API contract** and **Frontend integration**
 
 At the bottom of the menu, **Spec before code** holds 8 templates for planning a project before anyone writes code, one note per step:
 
@@ -104,7 +104,7 @@ Ask an AI tool to "spec this project before coding" and it follows the same step
 
 The new note opens with its title selected, so you can type over it. Replace the *italic prompts* with your own text. The first lines (\`template: adr\` between \`---\` lines) say which template the note came from; keep them so AI tools know the layout.
 
-AI tools connected over MCP can read the same templates (\`list_templates\` and \`get_template\`), so when you ask one for an ADR or a PRD it writes in the same layout.
+AI tools connected over MCP can read the same templates (\`list_templates\` and \`get_template\`), so when you ask one for an ADR or a PRD it writes in the same layout. You don't need the names: tell it what you want to build or decide, and it picks the document that fits and says which one.
 `],
   ['tags', `# Guide: Tags and search
 

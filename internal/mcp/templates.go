@@ -15,7 +15,7 @@ var templateTools = []map[string]any{
 	{
 		"name":        "list_templates",
 		"title":       "List templates",
-		"description": "List Shazydoc's built-in note templates (ADR, PRD, Gherkin, HLA and more): id, name and what each is for.",
+		"description": "List Shazydoc's built-in note templates (ADR, PRD, Gherkin, HLA and more): id, name, what each is for and when it fits the user's situation.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 		"annotations": readOnly,
 	},
@@ -34,10 +34,15 @@ var templateTools = []map[string]any{
 	},
 }
 
-// templatesHint tells agents that templates exist.
-const templatesHint = "A note whose frontmatter has template: <id> follows that built-in template; " +
-	"get_template explains its sections. When asked to write an ADR, PRD, Gherkin feature, architecture overview, RFC, " +
-	"bug report, meeting notes or API contract, start from the matching template. " +
+// templatesHint tells agents how to pick and use a template, also for users
+// who don't know what an ADR or a PRD is.
+const templatesHint = "A note whose frontmatter has template: <id> follows that built-in template; get_template explains its sections. " +
+	"When the user names a document type (ADR, PRD, Gherkin feature, architecture overview, RFC, bug report, meeting notes, " +
+	"API contract, frontend integration), start from the matching template. " +
+	"When the user only describes what they want to build, decide or record, don't ask them for a document type: " +
+	"if you're missing something that changes the choice, ask at most 3 short questions, then call list_templates, " +
+	"match their story to each template's When line, and say in one line which document you'll write and why before writing it. " +
+	"Use more than one template when the story needs it, and write plainly for whoever asked, not only for developers. " +
 	"When asked to spec a project before coding, use the Spec before code pack (the spec-* templates): one note per step, " +
 	"start with spec-state and keep it current, carry REQ IDs from the BRD into the SRD, plan and verification, " +
 	"and don't write application code until the BRD, SRD and plan are approved. If a spec-state note exists, read it first and continue from its current step. "
@@ -57,7 +62,7 @@ func templateTool(name string, raw json.RawMessage, decode func(json.RawMessage,
 			if t.Pack == "spec" {
 				pack = " (Spec before code pack)"
 			}
-			fmt.Fprintf(&b, "- %s: %s%s. %s\n", t.ID, t.Name, pack, t.Description)
+			fmt.Fprintf(&b, "- %s: %s%s. %s When: %s\n", t.ID, t.Name, pack, t.Description, t.When)
 		}
 		return textResult(b.String()), true, nil
 	case "get_template":

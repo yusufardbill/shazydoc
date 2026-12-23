@@ -7,7 +7,7 @@ import (
 
 func TestTemplates(t *testing.T) {
 	list := List()
-	if len(list) != 16 {
+	if len(list) != 17 {
 		t.Fatalf("got %d templates", len(list))
 	}
 	spec := 0
@@ -24,7 +24,7 @@ func TestTemplates(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, l := range list {
-		if l.Body != "" || l.Name == "" || l.Description == "" || l.Guide == "" || seen[l.ID] {
+		if l.Body != "" || l.Name == "" || l.Description == "" || l.When == "" || l.Guide == "" || seen[l.ID] {
 			t.Fatalf("bad list entry %+v", l)
 		}
 		seen[l.ID] = true

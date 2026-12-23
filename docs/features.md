@@ -12,7 +12,7 @@ Type `[[` to pick a note in the same space (personal or one workspace). The link
 
 ## Templates
 
-The template button next to **+** (or Ctrl/⌘ K, "Template") starts a note from one of 8 built-in templates (ADR, PRD, Gherkin feature, HLA, RFC, bug report, meeting notes, API contract), free on every plan. They live in `shared/templates/` (`index.json` plus one `.md` each); the web bundle and the Go MCP servers read the same files, and a note made from one starts with `template: <id>` frontmatter.
+The template button next to **+** (or Ctrl/⌘ K, "Template") starts a note from one of 9 built-in templates (ADR, PRD, Gherkin feature, HLA, RFC, bug report, meeting notes, API contract, frontend integration), free on every plan. They live in `shared/templates/` (`index.json` plus one `.md` each; each entry has a `when` line in plain words that MCP agents match against what the user describes); the web bundle and the Go MCP servers read the same files, and a note made from one starts with `template: <id>` frontmatter.
 
 The menu also has the **Spec before code** pack: 8 templates (`spec-*`, `"pack": "spec"` in `index.json`) for writing a project's spec in order before any code: spec state, discovery, recon, BRD, SRD, implementation plan, verification report and handoff. The spec state note tracks the current step; REQ IDs from the BRD carry into the SRD's SYS IDs, the plan and the verification. MCP agents get the same order in the server instructions. The pack's structure is adapted from [senior-fde](https://github.com/Harrypatria/senior-fde) by Harry Patria (MIT); see `shared/templates/NOTICE.md`.
 

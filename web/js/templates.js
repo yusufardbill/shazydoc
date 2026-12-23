@@ -9,6 +9,7 @@ import rfc from '../../shared/templates/rfc.md';
 import bugReport from '../../shared/templates/bug-report.md';
 import meetingNotes from '../../shared/templates/meeting-notes.md';
 import apiContract from '../../shared/templates/api-contract.md';
+import feIntegration from '../../shared/templates/fe-integration.md';
 import specState from '../../shared/templates/spec-state.md';
 import specDiscovery from '../../shared/templates/spec-discovery.md';
 import specRecon from '../../shared/templates/spec-recon.md';
@@ -21,6 +22,7 @@ import { titleRange } from './templatetitle.js';
 
 const BODIES = {
   adr, prd, gherkin, hla, rfc, 'bug-report': bugReport, 'meeting-notes': meetingNotes, 'api-contract': apiContract,
+  'fe-integration': feIntegration,
   'spec-state': specState, 'spec-discovery': specDiscovery, 'spec-recon': specRecon, 'spec-brd': specBrd,
   'spec-srd': specSrd, 'spec-plan': specPlan, 'spec-verification': specVerification, 'spec-handoff': specHandoff,
 };

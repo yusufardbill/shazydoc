@@ -3,54 +3,70 @@
     "id": "adr",
     "name": "Architecture Decision Record",
     "description": "One technical decision: its context, the options, what was chosen and what follows from it.",
+    "when": "Someone has made, or must make, a technical choice (a library, a database, an approach) and wants the reasons kept for later.",
     "guide": "Write one decision per note. Keep Context to the facts and constraints that forced the decision. State the Decision as one clear sentence, then details. List at least two real options with an honest upside and downside each. Status is Proposed, Accepted, Superseded or Deprecated; when a decision replaces an older one, link the old note."
   },
   {
     "id": "prd",
     "name": "Product Requirements",
     "description": "What to build and why: problem, goals, non-goals, users, requirements and success metrics.",
+    "when": "Someone has an idea for a product or feature and needs to pin down what to build, for whom and how to tell it worked.",
     "guide": "Start from the user's problem, not the solution. Goals should be outcomes, measurable where possible; non-goals keep scope tight. Write use cases as user stories. Give each requirement a priority (Must, Should, Could) and keep them testable. Put unknowns in Open questions with who answers them."
   },
   {
     "id": "gherkin",
     "name": "Gherkin feature",
     "description": "Behavior written as Given, When, Then scenarios that tests can follow.",
+    "when": "Someone wants the expected behavior written as concrete examples a tester or an automated test can check.",
     "guide": "Keep the Gherkin inside the gherkin code block. One Feature per note. Each Scenario checks one behavior: Given sets the state, When is a single action, Then is an observable result. Use Background for steps every scenario shares and Scenario Outline with Examples for the same rule over several inputs. Write steps in plain domain language, not UI clicks or code."
   },
   {
     "id": "hla",
     "name": "High-Level Architecture",
     "description": "A system's components, how data flows between them, its integrations and non-functional needs.",
+    "when": "Someone needs an overview of how a system's parts fit together, for a new teammate, a review or before building.",
     "guide": "Describe the system at the component level, not classes or functions. Fill the Components table with each part's responsibility and tech. Keep the diagram in the mermaid code block and update it when components change. Walk through the main request path in Data flow. Give concrete targets for non-functional requirements and name real risks."
   },
   {
     "id": "rfc",
     "name": "RFC",
     "description": "A proposal for a change, open for review: motivation, design, alternatives and rollout.",
+    "when": "Someone wants to propose a bigger change and get feedback from others before it's built.",
     "guide": "Lead with a one-paragraph Summary a reviewer can judge alone. Motivation explains why now. The Proposal should be detailed enough to build from. List the alternatives you rejected and why. Rollout covers phases, migration and how to roll back."
   },
   {
     "id": "bug-report",
     "name": "Bug report",
     "description": "A defect someone can reproduce: steps, expected and actual result, environment and evidence.",
+    "when": "Something is broken or behaves wrong and someone else has to reproduce and fix it.",
     "guide": "Steps to reproduce must be numbered and exact, starting from a clean state. Separate Expected from Actual. Quote error messages and request ids exactly. Severity is Low, Medium, High or Critical. Don't guess a cause in the steps; put suspicions in Notes."
   },
   {
     "id": "meeting-notes",
     "name": "Meeting notes",
     "description": "Agenda, discussion, decisions and action items from a meeting.",
+    "when": "A meeting or call happened, or is about to, and the decisions and to-dos must not get lost.",
     "guide": "Keep Notes short and factual. Put every decision under Decisions, not only in Notes. Write each action item as a task list item with one owner and a due date."
   },
   {
     "id": "api-contract",
     "name": "API contract",
     "description": "One endpoint's request, response, errors and auth, agreed between the teams that use it.",
+    "when": "A backend and its callers (a frontend, a mobile app, a partner) must agree on what one endpoint takes and returns.",
     "guide": "One endpoint per note, or one service with a section per endpoint. Keep the field tables and the JSON examples in step: every field in an example appears in a table. List every error status a caller should handle. Note breaking changes with a new version, never silently."
+  },
+  {
+    "id": "fe-integration",
+    "name": "Frontend integration",
+    "description": "The frontend side of an API: each screen's states, the endpoints it calls, field mapping, error handling and client validation.",
+    "when": "A frontend developer is building screens on top of an API and needs the states, the calls and the field mapping in one place.",
+    "guide": "One feature or screen flow per note. Link the backend API contract note at the top; this note never redefines the API, it maps it to the UI. Give every screen all four states (loading, empty, error, success) and say what the user sees in each. In the field mapping, every UI field names its API field and any formatting. Every error code from the contract gets a row saying what the user sees and whether they can retry. Keep client validation in step with the server's rules and say which side is the source of truth."
   },
   {
     "id": "spec-state",
     "name": "Spec state",
     "description": "The tracker for a Spec before code project: current step, links to each spec note, decisions and the next step.",
+    "when": "Someone wants to plan a whole project carefully before any code is written, step by step; start here and keep it current.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Create this note first and keep it current: tick a step and link its note when it's done, move Current step on, and always leave one concrete Next step. Record decisions with a date. Read this note before continuing someone else's work, then pick up at Current step. Don't start application code until BRD, SRD and plan are ticked.",
     "pack": "spec"
   },
@@ -58,6 +74,7 @@
     "id": "spec-discovery",
     "name": "Discovery",
     "description": "Step 1: the problem, users, data, pain in numbers and the MVP target, from raw notes or meetings.",
+    "when": "First step of a careful project plan: turn raw notes, chats or meetings into the problem, the users and the first target.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Work from the sources the user gives (meeting notes, transcripts, tickets) and list them under Sources. Keep facts separate from guesses. Give numbers with where they came from. The MVP target is one end-to-end slice buildable in 2 to 4 weeks. If you know fewer than three concrete facts about users, data or constraints, ask at most five numbered questions and stop until they're answered.",
     "pack": "spec"
   },
@@ -65,6 +82,7 @@
     "id": "spec-recon",
     "name": "Recon",
     "description": "Step 2: what already exists (systems, domain model, data quirks, integration limits), before writing requirements.",
+    "when": "Second step of a careful project plan: record what already exists (systems, data, limits) before writing requirements.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Skip this step and say so in the state note when there is no existing system or data. Describe what you actually looked at, not what you expect. Write the domain model in the team's own names. Record limits that will shape the design: rate limits, duplicates, permissions. List env var names only, never secret values.",
     "pack": "spec"
   },
@@ -72,6 +90,7 @@
     "id": "spec-brd",
     "name": "Business requirements (BRD)",
     "description": "Step 3: goals, metrics, users and an MVP scope with REQ-01 style IDs, plus what is out of scope.",
+    "when": "Third step of a careful project plan: the business goals and the smallest scope worth building, as numbered requirements.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Keep it plain and short enough for a stakeholder to read in five minutes (about 500 words). Base it on the discovery and recon notes. Give every in-scope capability its own ID: REQ-01, REQ-02 and so on. Write capabilities in business terms, not tables or endpoints. Out of scope is required; it stops scope creep.",
     "pack": "spec"
   },
@@ -79,6 +98,7 @@
     "id": "spec-srd",
     "name": "Software requirements (SRD)",
     "description": "Step 4: how the system meets each REQ: traceability to SYS IDs, stack, specs, data model, API and limits.",
+    "when": "Fourth step of a careful project plan: how the system meets each requirement, down to data and API.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Every REQ ID in the BRD must appear in the Traceability table with at least one SYS ID and a way to verify it. Each SYS spec states input, rule and output exactly enough to code and test. Prefer the simplest stack that works. Spell out rate limits, retries, deduplication keys and audit logging. Keep the diagram in the mermaid code block, or link an HLA note.",
     "pack": "spec"
   },
@@ -86,6 +106,7 @@
     "id": "spec-plan",
     "name": "Implementation plan",
     "description": "Step 5: the SRD split into waves of small tasks, each with its SYS ID, files and a command that proves it's done.",
+    "when": "Fifth step of a careful project plan: the build split into small tasks, each with a way to prove it's done.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Use about three waves of three to five tasks; each wave can be built and checked on its own. Every task names its SYS ID, the files it touches, and a concrete command that passes when it's done (a test, a curl, a script). Size tasks for one sitting or one fresh AI session. Only start coding once this plan is approved.",
     "pack": "spec"
   },
@@ -93,6 +114,7 @@
     "id": "spec-verification",
     "name": "Verification report",
     "description": "Step 7: each REQ and SYS checked against the running build, with the command, input and real output.",
+    "when": "Seventh step of a careful project plan: check each requirement against the running build with real output.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Never mark PASS without running the check and pasting what you observed. Cover every REQ ID from the BRD. Name the build (commit or tag) and where it ran. Record failures honestly with the follow-up; the handoff waits until no check is FAIL.",
     "pack": "spec"
   },
@@ -100,6 +122,7 @@
     "id": "spec-handoff",
     "name": "Handoff",
     "description": "Step 8: what was delivered, a 3-minute demo script, how to run it, MVP versus production and known issues.",
+    "when": "Last step of a careful project plan: hand the build over with a demo script, how to run it and known issues.",
     "guide": "Part of the Spec before code pack (state, discovery, recon, BRD, SRD, plan, verification, handoff): write them in that order, one note each, and update the spec state note after each. Write it after the verification note has no FAIL. The demo script lists exact steps a stranger can follow in about three minutes. Link every spec note and the code under Deliverables. Be explicit about what the MVP stubs and what production still needs. Mark the spec state note done.",
     "pack": "spec"
   }
