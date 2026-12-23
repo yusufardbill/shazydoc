@@ -9,9 +9,26 @@ Shazydoc has a personal MCP server at `https://shazydoc.cloud/mcp` for your own 
 
 Every MCP endpoint (personal, read & feedback and developer) also has `list_templates` and `get_template`, so an agent can write an ADR, PRD, Gherkin feature or other note in the same layout as the app's templates. For a project spec, the server instructions point agents to the Spec before code pack (`spec-*`): start with `spec-state`, write one note per step, and continue from the spec state note when one exists.
 
-Migration `0006_mcp_write.sql` adds the new scope on the next deploy; there are no new environment variables.
+Migrations `0006_mcp_write.sql` (write scope) and `0013_mcp_oauth.sql` (OAuth sign-in) run on deploy; there are no new environment variables. OAuth needs `PUBLIC_URL` set to the site's https address.
 
 This works on every plan; Free includes 1 personal token and 100 tool calls a day (only `tools/call` counts, reset at 00:00 UTC; Account, AI access shows today's count), and notes an AI creates count toward the sync quota.
+
+### Connect from claude.ai or a Claude app (custom connector)
+
+Clients that sign in with OAuth only need the server URL; no token to paste.
+
+1. Turn on sync in Shazydoc.
+2. In claude.ai, open **Settings**, **Connectors**, **Add custom connector**, and enter `https://shazydoc.cloud/mcp` (no client ID or secret needed).
+3. Select **Connect**. A Shazydoc page opens; sign in if asked (Google or an email link opened in the same browser).
+4. Pick **Read-only** or **Read & write** and select **Allow**.
+
+Claude Code signs in the same way: run `claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp`, then `/mcp` and pick shazydoc to sign in.
+
+The app then shows under Account, **AI access** as a connected app, with the same scopes, daily calls and limits as a token (on Free it uses the 1 personal token, so disconnect a pasted token first). **Disconnect** removes its access right away. Access tokens last an hour and the app renews them on its own; the connection ends after 90 days without use.
+
+How it works, for other clients: Shazydoc is its own OAuth 2.1 authorization server. A request without a token gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`. Authorization server metadata is at `/.well-known/oauth-authorization-server`. It supports the authorization code grant with PKCE (S256 only), refresh tokens that rotate on every use (a reused one ends the connection), dynamic client registration at `/oauth/register`, and client ID metadata documents (an `https` URL as `client_id`). Redirect URIs must be `https` or a loopback address and match exactly. Scopes are `notes:read` and `notes:write`; the user can still choose read-only on the consent page. Workspace endpoints only take pasted tokens.
+
+### Connect with a pasted token
 
 1. Turn on sync, then open the Account drawer, **AI access**, pick *read-only* or *read & write*, and create a token. It is shown once; copy it then.
 2. Add the server to your client. Claude Code:
@@ -25,8 +42,6 @@ This works on every plan; Free includes 1 personal token and 100 tool calls a da
    ```json
    { "mcpServers": { "shazydoc": { "url": "https://shazydoc.cloud/mcp", "headers": { "Authorization": "Bearer shz_mcp_..." } } } }
    ```
-
-3. Custom connectors in claude.ai and the Claude apps sign in with OAuth, which Shazydoc doesn't offer yet, so use a client that accepts a header.
 
 Tokens expire (7 to 365 days), can be rotated or revoked any time in the same drawer, and are deleted with the account. Note content in responses sits between `<<<BEGIN UNTRUSTED NOTE DATA …>>>` markers so the AI treats it as data, not instructions.
 

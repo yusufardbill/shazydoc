@@ -591,3 +591,47 @@ func TestIdentify(t *testing.T) {
 		t.Fatalf("pending session: %d", code)
 	}
 }
+
+func TestSignInReturnsToOAuth(t *testing.T) {
+	e := setup(t)
+	b := e.browser(uaMac)
+	const back = "/oauth/authorize?client_id=shzc_x&state=s"
+	rec := httptest.NewRecorder()
+	SetNext(rec, back)
+	for _, c := range rec.Result().Cookies() {
+		b.cookies[c.Name] = c.Value
+	}
+	if b.cookies[nextCookie] == "" {
+		t.Fatal("no next cookie")
+	}
+	tok := newToken()
+	if err := b.e.svc.store.CreateMagicLink(context.Background(), "oauth@example.com", hashToken(tok), time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	resp := b.confirm(tok)
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != back {
+		t.Fatalf("after sign-in: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if _, ok := b.cookies[nextCookie]; ok {
+		t.Fatal("next cookie kept after use")
+	}
+}
+
+func TestSetNextRefusesOtherPaths(t *testing.T) {
+	for _, p := range []string{"/", "https://evil.example/oauth/authorize?x", "//evil.example", "/oauth/authorize", "/oauth/authorize?a\r\nb",
+		"/oauth/authorize?" + strings.Repeat("a", maxNext)} {
+		rec := httptest.NewRecorder()
+		SetNext(rec, p)
+		if len(rec.Result().Cookies()) != 0 {
+			t.Errorf("SetNext(%q) set a cookie", p)
+		}
+	}
+	// A forged cookie pointing elsewhere is ignored.
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: nextCookie, Value: base64.RawURLEncoding.EncodeToString([]byte("https://evil.example/"))})
+	rec := httptest.NewRecorder()
+	(&Service{}).afterSignIn(rec, req)
+	if loc := rec.Header().Get("Location"); loc != "/?account=signed-in" {
+		t.Fatalf("forged next cookie went to %q", loc)
+	}
+}

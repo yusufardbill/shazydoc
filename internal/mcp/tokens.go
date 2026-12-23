@@ -40,6 +40,9 @@ type Token struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	ExpiresAt  time.Time  `json:"expires_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
+	// App is set for a grant an app got by signing in (OAuth): its name.
+	// Such a token renews itself while the app uses it and can't be rotated.
+	App string `json:"app,omitempty"`
 }
 
 // newToken returns a token with 256 bits of randomness and its hash.
@@ -76,15 +79,17 @@ var (
 )
 
 func (h *Handler) listTokens(ctx context.Context, userID string, now time.Time) ([]Token, error) {
-	rows, err := h.db.Query(ctx, `SELECT id::text, name, scope, workspace_id::text, lens, hint, created_at, expires_at, last_used_at
-		FROM mcp_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
-		ORDER BY created_at DESC`, userID, now)
+	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.name, t.scope, t.workspace_id::text, t.lens, t.hint, t.created_at, t.expires_at,
+		t.last_used_at, coalesce(c.client_name, '')
+		FROM mcp_tokens t LEFT JOIN oauth_clients c ON c.id = t.oauth_client_id
+		WHERE t.user_id = $1 AND t.revoked_at IS NULL AND t.expires_at > $2
+		ORDER BY t.created_at DESC`, userID, now)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Token, error) {
 		var t Token
-		err := r.Scan(&t.ID, &t.Name, &t.Scope, &t.Workspace, &t.Lens, &t.Hint, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt)
+		err := r.Scan(&t.ID, &t.Name, &t.Scope, &t.Workspace, &t.Lens, &t.Hint, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.App)
 		return t, err
 	})
 }
@@ -143,6 +148,25 @@ func lockUser(ctx context.Context, tx pgx.Tx, userID string) error {
 	return err
 }
 
+// roomForToken checks, under the user's lock, that one more active token
+// fits: at most MaxActiveTokens in all, and at most limit personal ones
+// (0 is no plan limit). An OAuth grant counts as a personal token.
+func roomForToken(ctx context.Context, tx pgx.Tx, userID string, limit int, now time.Time) error {
+	var active, personal int
+	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE workspace_id IS NULL)
+		FROM mcp_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2`,
+		userID, now).Scan(&active, &personal); err != nil {
+		return err
+	}
+	if active >= MaxActiveTokens {
+		return errTooManyTokens
+	}
+	if limit > 0 && personal >= limit {
+		return planTokenError(limit)
+	}
+	return nil
+}
+
 func (h *Handler) createToken(ctx context.Context, userID, name string, b binding, days int, now time.Time) (Token, string, error) {
 	var t Token
 	var tok string
@@ -150,23 +174,8 @@ func (h *Handler) createToken(ctx context.Context, userID, name string, b bindin
 		if err := lockUser(ctx, tx, userID); err != nil {
 			return err
 		}
-		var active int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2`,
-			userID, now).Scan(&active); err != nil {
+		if err := roomForToken(ctx, tx, userID, b.limit, now); err != nil {
 			return err
-		}
-		if active >= MaxActiveTokens {
-			return errTooManyTokens
-		}
-		if b.limit > 0 {
-			var personal int
-			if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
-				AND workspace_id IS NULL`, userID, now).Scan(&personal); err != nil {
-				return err
-			}
-			if personal >= b.limit {
-				return planTokenError(b.limit)
-			}
 		}
 		if b.workspace != nil {
 			// The membership is read again under the lock, so a lens or role
@@ -207,7 +216,7 @@ func (h *Handler) rotateToken(ctx context.Context, userID, id string, now time.T
 		var created, expires time.Time
 		var b binding
 		err := tx.QueryRow(ctx, `UPDATE mcp_tokens SET revoked_at = $3
-			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3
+			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3 AND oauth_client_id IS NULL
 			RETURNING name, created_at, expires_at, scope, workspace_id::text, lens`, id, userID, now).
 			Scan(&name, &created, &expires, &b.scope, &b.workspace, &b.lens)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -270,7 +279,8 @@ func (h *Handler) lookup(ctx context.Context, tok string, now time.Time) (tokenO
 	}
 	var scope string
 	err := h.db.QueryRow(ctx, `SELECT t.id::text, u.id::text, u.email, t.scope FROM mcp_tokens t JOIN users u ON u.id = t.user_id
-		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > $2 AND t.scope IN ('read', 'write')`,
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > $2 AND t.scope IN ('read', 'write')
+		AND (t.access_expires_at IS NULL OR t.access_expires_at > $2)`,
 		hashToken(tok), now).Scan(&o.TokenID, &o.User.UserID, &o.User.Email, &scope)
 	o.Write = scope == "write"
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -364,7 +374,7 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 		limits["calls_reset_at"] = next
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "tokens": tokens, "endpoint": h.cfg.PublicURL + "/mcp",
-		"limits": limits,
+		"limits": limits, "oauth": h.oauthOn(),
 		"endpoints": map[string]string{"read": h.cfg.PublicURL + "/mcp", "write": h.cfg.PublicURL + "/mcp", "feedback": h.cfg.PublicURL + "/mcp/feedback",
 			"developer": h.cfg.PublicURL + "/mcp/developer", "feed": h.cfg.PublicURL + "/feed"}})
 }

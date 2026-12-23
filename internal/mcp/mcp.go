@@ -63,6 +63,14 @@ type Config struct {
 	// AI serves the workspace endpoints (/mcp/feedback, /mcp/developer)
 	// and allows workspace tokens; nil leaves them off.
 	AI *aidocs.Store
+	// Browser is the signed-in browser for the OAuth sign-in and consent
+	// pages. Set, it turns on OAuth for /mcp (see oauth.go); nil leaves
+	// pasted tokens only.
+	Browser identity.BrowserSession
+	// RememberNext has the next sign-in come back to path (auth.SetNext).
+	RememberNext func(w http.ResponseWriter, path string)
+	// GoogleSignIn shows "Continue with Google" on the OAuth sign-in page.
+	GoogleSignIn bool
 }
 
 // Handler serves /mcp and /api/mcp/tokens.
@@ -74,7 +82,12 @@ type Handler struct {
 	callRL   *ratelimit.Limiter // per token
 	ipRL     *ratelimit.Limiter // per address, before auth
 	manageRL *ratelimit.Limiter // token management, per user
-	now      func() time.Time
+	tokenRL  *ratelimit.Limiter // OAuth token endpoint, per address
+	// registerRL limits OAuth client registrations, per address.
+	registerRL *ratelimit.Limiter
+	// fetchMetadata reads an OAuth client metadata document (tests swap it).
+	fetchMetadata func(ctx context.Context, url string) ([]byte, error)
+	now           func() time.Time
 }
 
 // New returns the MCP handler.
@@ -96,7 +109,11 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 		callRL:   ratelimit.New(callsPerMinute, time.Minute),
 		ipRL:     ratelimit.New(240, time.Minute),
 		manageRL: ratelimit.New(30, time.Minute),
-		now:      time.Now,
+		tokenRL:  ratelimit.New(60, time.Minute),
+		// A client registers once and keeps its client_id.
+		registerRL:    ratelimit.New(20, time.Hour),
+		fetchMetadata: fetchMetadataHTTP,
+		now:           time.Now,
 	}
 	h.mux.HandleFunc("POST /mcp", h.handleMCP)
 	h.mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +129,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 		w.Header().Set("Allow", "POST")
 		jsonError(w, http.StatusMethodNotAllowed, "Use POST on /mcp, /mcp/feedback or /mcp/developer.")
 	})
+	h.routeOAuth()
 	h.mux.HandleFunc("GET /api/mcp/tokens", h.handleListTokens)
 	h.mux.HandleFunc("POST /api/mcp/tokens", h.handleCreateToken)
 	h.mux.HandleFunc("POST /api/mcp/tokens/{id}/rotate", h.handleRotateToken)
@@ -241,8 +259,8 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="shazydoc"`)
-		jsonError(w, http.StatusUnauthorized, "Missing, expired or revoked token. Create one in Shazydoc under Account, AI access.")
+		w.Header().Set("WWW-Authenticate", h.challengeHeader(bearer(r) != ""))
+		jsonError(w, http.StatusUnauthorized, "Missing, expired or revoked token. Connect again, or create one in Shazydoc under Account, AI access.")
 		return
 	}
 	if !h.callRL.Allow(owner.TokenID) {

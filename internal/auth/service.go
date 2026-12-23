@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -282,6 +283,48 @@ func (s *Service) Identify(w http.ResponseWriter, r *http.Request, mutation bool
 	return u, ok
 }
 
+// CurrentSession returns the request's live session, for server-rendered
+// pages in other packages (the OAuth consent page).
+func (s *Service) CurrentSession(r *http.Request) (Session, bool, error) {
+	sess, _, ok, err := s.currentSession(r)
+	return sess, ok, err
+}
+
+// nextCookie holds where to go after signing in, when a sign-in started
+// from a page that wants the browser back (the OAuth consent page). Only
+// /oauth/authorize is allowed, so it can't become an open redirect.
+const (
+	nextCookie = "__Host-sd_next"
+	nextPrefix = "/oauth/authorize?"
+	maxNext    = 3000
+)
+
+func validNext(p string) bool {
+	return strings.HasPrefix(p, nextPrefix) && len(p) <= maxNext && !strings.ContainsAny(p, "\r\n\\")
+}
+
+// SetNext asks for the browser to come back to path after the next sign-in
+// (within 15 minutes). It does nothing for a path it doesn't allow.
+func SetNext(w http.ResponseWriter, path string) {
+	if !validNext(path) {
+		return
+	}
+	setCookie(w, nextCookie, base64.RawURLEncoding.EncodeToString([]byte(path)), 15*time.Minute)
+}
+
+// afterSignIn sends the browser on after a successful sign-in: back to the
+// page that asked (SetNext), or to the app.
+func (s *Service) afterSignIn(w http.ResponseWriter, r *http.Request) {
+	dest := "/?account=signed-in"
+	if c, err := r.Cookie(nextCookie); err == nil {
+		setCookie(w, nextCookie, "", -1)
+		if b, err := base64.RawURLEncoding.DecodeString(c.Value); err == nil && validNext(string(b)) {
+			dest = string(b)
+		}
+	}
+	http.Redirect(w, r, dest, http.StatusSeeOther)
+}
+
 // signIn starts a new session for user. Any session this browser already
 // had is revoked first (session rotation on sign-in).
 func (s *Service) signIn(w http.ResponseWriter, r *http.Request, u User) (pending bool, err error) {
@@ -424,7 +467,7 @@ func (s *Service) handleVerify(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/?account=signed-in", http.StatusSeeOther)
+	s.afterSignIn(w, r)
 }
 
 func (s *Service) handleGoogleStart(w http.ResponseWriter, r *http.Request) {
@@ -491,7 +534,7 @@ func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		fail("error", err)
 		return
 	}
-	http.Redirect(w, r, "/?account=signed-in", http.StatusSeeOther)
+	s.afterSignIn(w, r)
 }
 
 type meResponse struct {

@@ -58,6 +58,7 @@ type env struct {
 	srv  *httptest.Server
 	ai   *httptest.Server // aidocs: review queue, feed
 	now  time.Time
+	cfg  Config
 }
 
 func setup(t *testing.T) *env {
@@ -104,7 +105,7 @@ func setup(t *testing.T) *env {
 	aiStore.OnQueueChange(events.ReviewChanged(pool, e.hub, slog.New(slog.NewTextHandler(testLog(), nil))))
 	e.ai = httptest.NewServer(aiHandler)
 	t.Cleanup(e.ai.Close)
-	e.h = New(pool, Config{
+	e.cfg = Config{
 		AI:   aiStore,
 		Auth: auth,
 		// "nosync@" accounts have no sync at all, "free@" the Free quota.
@@ -119,7 +120,8 @@ func setup(t *testing.T) *env {
 		},
 		PublicURL: "https://note.example",
 		Log:       slog.New(slog.NewTextHandler(testLog(), nil)),
-	})
+	}
+	e.h = New(pool, e.cfg)
 	e.h.now = func() time.Time { return e.now }
 	e.srv = httptest.NewServer(e.h)
 	t.Cleanup(e.srv.Close)

@@ -196,6 +196,10 @@ Create a workspace or invite people under **Shared workspaces** in the account m
 
 Let your own AI tools read and write your notes through the personal MCP server. It works on every plan: the Free plan includes 1 personal token and 100 tool calls a day. Account, AI access shows how many you've used today and when the count starts again (00:00 UTC). Once they're used up, your AI app gets an error until then.
 
+**claude.ai and Claude apps.** Turn on sync, then in claude.ai go to Settings, Connectors, **Add custom connector** and enter \`https://shazydoc.cloud/mcp\`. Select Connect, sign in to Shazydoc if asked, pick **Read-only** or **Read & write**, and select Allow. Claude Code works the same way without a token: \`claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp\`, then \`/mcp\` to sign in.
+
+**Other tools, with a token.**
+
 1. Turn on sync.
 2. Open the account menu, go to **AI access (MCP)**, and create a token. Pick **read-only** or **read & write**. The token is shown once.
 3. Add the server to a client that supports remote MCP with a header, for example Claude Code:
@@ -207,7 +211,7 @@ claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp --header "Au
 - **Read-only** tools list, read and search your synced personal notes.
 - **Read & write** can also create a note and replace a note's text. The old text goes to version history. No tool deletes, trashes or changes settings.
 - Notes an AI tool creates count toward your plan's sync limit.
-- Tokens expire, and you can rotate or revoke them in the same place.
+- Connected apps show in the same place and count as your token; **Disconnect** removes one. Tokens expire, and you can rotate or revoke them there.
 
 Workspaces have their own AI tokens; see the Role Lens guide.
 `],

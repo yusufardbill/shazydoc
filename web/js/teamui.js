@@ -414,6 +414,10 @@ export function aiSection() {
   const box = el('div', { class: 'acct-section' },
     el('p', { class: 'acct-label' }, 'AI access (MCP)'),
     el('p', { class: 'acct-text muted' }, 'Let an AI app use your notes through MCP. A personal token is read-only, or read & write: it can then create notes and edit them, and the version it replaces stays in the note\'s history. It can\'t delete notes. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
+  if (mcp.enabled && mcp.oauth && mcp.endpoint) {
+    box.append(el('p', { class: 'acct-text muted' }, 'Apps that sign in for you, like a custom connector in claude.ai, only need the server URL. They send you here to sign in and pick read-only or read & write, and they show up below as connected apps.'),
+      el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: mcp.endpoint, 'aria-label': 'Server URL', onfocus: (e) => e.target.select() }), copyButton(mcp.endpoint)));
+  }
   if (mcp.enabled && mcp.limits?.calls_per_day) {
     const n = mcp.limits.personal_tokens;
     box.append(el('p', { class: 'acct-text muted' },
@@ -462,20 +466,21 @@ export function aiSection() {
         });
       } }, 'Rotate');
       const revoke = el('button', { class: 'text-btn danger', onclick: () => {
-        if (!confirm(`Revoke "${t.name}"? Apps using it lose access right away.`)) return;
+        if (!confirm(t.app ? `Disconnect "${t.name}"? It loses access right away.` : `Revoke "${t.name}"? Apps using it lose access right away.`)) return;
         act(revoke, async () => {
           await ctx.api('POST', `/api/mcp/tokens/${encodeURIComponent(t.id)}/revoke`);
           if (feedCheck?.token.id === t.id) feedCheck = null;
           if (secret?.token.id === t.id) secret = null; // don't keep showing a dead token
           await loadTokens();
         }, 'Token revoked.');
-      } }, 'Revoke');
-      const actions = el('div', { class: 'acct-row' }, rotate, revoke);
+      } }, t.app ? 'Disconnect' : 'Revoke');
+      // An app that signed in (OAuth) renews its own token, so it has no Rotate.
+      const actions = el('div', { class: 'acct-row' }, ...(t.app ? [revoke] : [rotate, revoke]));
       if (t.scope === 'feedback') actions.prepend(el('button', { class: 'text-btn', onclick: () => openFeedCheck(t) }, 'Feed check'));
       return el('li', { class: 'device' },
         el('div', { class: 'device-main' },
-          el('span', { class: 'device-name' }, `${t.name} · …${t.hint}`),
-          el('span', { class: 'device-meta' }, `${tokenLabel(t)} · expires ${fmtDate(t.expires_at)} · ${t.last_used_at ? `used ${relativeTime(t.last_used_at, now)}` : 'never used'}`)),
+          el('span', { class: 'device-name' }, t.app ? t.name : `${t.name} · …${t.hint}`),
+          el('span', { class: 'device-meta' }, `${t.app ? `Connected app · ${tokenLabel(t)}` : tokenLabel(t)} · ${t.app ? 'renews while in use' : `expires ${fmtDate(t.expires_at)}`} · ${t.last_used_at ? `used ${relativeTime(t.last_used_at, now)}` : 'never used'}`)),
         actions);
     })));
   }

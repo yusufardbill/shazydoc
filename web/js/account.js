@@ -333,6 +333,8 @@ async function signOut() {
 // After a sign-in redirect the server adds ?account=<result>.
 const RESULTS = {
   'signed-in': null,
+  // The OAuth consent page sends a signed-out browser here to sign in.
+  'sign-in': null,
   cancelled: 'Google sign-in was cancelled.',
   error: 'Sign-in didn\'t work. Please try again.',
   'google-conflict': 'This email is already linked to a different Google account. Use a sign-in link instead.',
@@ -390,7 +392,9 @@ export async function initAccount(helpers) {
   }
   if (me.user && !me.pending) loadPlanData().catch(() => {});
   if (result && result in RESULTS) {
-    if (result === 'signed-in') {
+    if (result === 'sign-in') {
+      openAccount();
+    } else if (result === 'signed-in') {
       toast(me.pending ? 'Signed in, but you\'re at the device limit.' : `Signed in as ${me.user?.email}.`, 4000);
       openAccount();
     } else {

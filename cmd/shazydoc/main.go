@@ -184,6 +184,10 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 				}
 				ai, aiStore := aidocs.New(pool, aidocs.Config{Auth: id, ClientIP: svc.ClientIP, Log: log})
 				hub := events.NewHub()
+				mcpH := mcp.New(pool, mcp.Config{
+					Auth: id, Quota: plans.QuotaFor, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
+					AI: aiStore, Browser: browser(svc), RememberNext: auth.SetNext, GoogleSignIn: cfg.GoogleEnabled(),
+				})
 				aiStore.OnQueueChange(events.ReviewChanged(pool, hub, log))
 				api.set(apiMux(svc, routes{
 					ai:    ai,
@@ -192,10 +196,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 						Auth: id, CanSync: plans.CanSync, TeamPlan: plans.TeamPlan,
 						Mail: svc.SendMail, PublicURL: cfg.PublicURL, Log: log,
 					}),
-					mcp: mcp.New(pool, mcp.Config{
-						Auth: id, Quota: plans.QuotaFor, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
-						AI: aiStore,
-					}),
+					mcp:     mcpH,
 					billing: plans.Handler(id, log),
 					shares: share.New(pool, share.Config{
 						Auth: id, CanShare: plans.CanShare, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL,
@@ -206,6 +207,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 					admin:   admin.New(pool, admin.Config{Auth: id, Admins: billing.ParseEmails(os.Getenv("ADMIN_EMAILS")), Plans: plans, Log: log}),
 				}))
 				go svc.RunCleanup(ctx)
+				go mcpH.RunCleanup(ctx)
 				go plans.RunReconcile(ctx, log, time.Hour)
 				logAccountMode(log, cfg)
 				return
@@ -254,6 +256,11 @@ func apiMux(accounts http.Handler, r routes) http.Handler {
 	m.Handle("/api/mcp/", r.mcp)
 	m.Handle("/mcp", r.mcp)
 	m.Handle("/mcp/", r.mcp)
+	// OAuth for /mcp: metadata, sign-in and consent, token, registration.
+	m.Handle("/.well-known/oauth-protected-resource", r.mcp)
+	m.Handle("/.well-known/oauth-protected-resource/", r.mcp)
+	m.Handle("/.well-known/oauth-authorization-server", r.mcp)
+	m.Handle("/oauth/", r.mcp)
 	m.Handle("/api/review/", r.ai)
 	m.Handle("/api/ai/", r.ai)
 	m.Handle("/feed", r.ai)
@@ -269,6 +276,17 @@ func apiMux(accounts http.Handler, r routes) http.Handler {
 	m.Handle("/api/events", r.events)
 	m.Handle("/", accounts)
 	return m
+}
+
+// browser is the signed-in browser for server-rendered pages (OAuth).
+func browser(svc *auth.Service) identity.BrowserSession {
+	return func(r *http.Request) (identity.Browser, bool, error) {
+		sess, ok, err := svc.CurrentSession(r)
+		if !ok || err != nil {
+			return identity.Browser{}, false, err
+		}
+		return identity.Browser{Identity: identity.Identity{UserID: sess.ID, Email: sess.Email}, CSRF: sess.CSRF, Pending: sess.Pending()}, true, nil
+	}
 }
 
 func identify(svc *auth.Service) notesync.Authenticator {

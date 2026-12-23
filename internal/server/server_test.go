@@ -149,7 +149,7 @@ func TestDiagramFrameCSP(t *testing.T) {
 
 func TestAPIRoutesGoToAPIHandler(t *testing.T) {
 	h := newTest(t)
-	for _, p := range []string{"/api/config", "/auth/verify"} {
+	for _, p := range []string{"/api/config", "/auth/verify", "/oauth/token", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, p, nil))
 		if rec.Header().Get("X-Test-API") != "1" {

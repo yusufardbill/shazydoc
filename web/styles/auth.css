@@ -11,3 +11,18 @@ p { margin: 0 0 24px; color: var(--text-muted); }
   font: 500 14px/20px var(--font-ui); text-align: center; text-decoration: none; cursor: pointer; }
 .auth-btn:hover { opacity: 0.9; }
 .auth-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* OAuth sign-in and consent pages (served by /oauth/authorize). */
+.auth-btn + .auth-btn { margin-top: 8px; }
+.auth-btn-secondary { background: transparent; color: var(--text-primary); border: 1px solid var(--border-hairline); }
+.auth-note { margin: 16px 0; font-size: 13px; line-height: 20px; }
+.auth-warn { margin: 16px 0; padding: 10px 12px; border-radius: var(--r); border: 1px solid var(--border-hairline);
+  background: var(--bg-list); color: var(--text-primary); font-size: 13px; line-height: 20px; }
+.auth-choice { margin: 0 0 8px; padding: 0; border: 0; }
+.auth-choice legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.auth-choice label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
+  border: 1px solid var(--border-hairline); border-radius: var(--r); }
+.auth-choice label:has(input:checked) { border-color: var(--accent); }
+.auth-choice input { margin-top: 4px; accent-color: var(--accent); }
+.auth-choice span { color: var(--text-muted); font-size: 13px; line-height: 20px; }
+.auth-choice strong { color: var(--text-primary); font-weight: 600; }
