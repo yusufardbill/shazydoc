@@ -3,7 +3,7 @@
 // small, safe subset of YAML: `key: value`, inline [a, b] lists and `- item`
 // block lists. No anchors, aliases, tags or nesting.
 
-import { splitFrontmatter, fenceOf } from './parser.js';
+import { splitFrontmatter, nextFence, codeSpans } from './parser.js';
 
 export const STATUSES = ['draft', 'needs_review', 'verified', 'deprecated'];
 export const STALE_AFTER_DAYS = 90;
@@ -12,8 +12,15 @@ const MAX_ROLES = 20;
 
 // Go's strings.TrimSpace set (JS trim also strips U+FEFF, Go doesn't).
 const WS = '\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
-const RE_TRIM = new RegExp(`^[${WS}]+|[${WS}]+$`, 'g');
-const trim = (s) => s.replace(RE_TRIM, '');
+const RE_WS = new RegExp(`[${WS}]`);
+// A loop, not /[ws]+$/: that regex is quadratic on long runs of spaces.
+function trim(s) {
+  let a = 0;
+  let b = s.length;
+  while (a < b && RE_WS.test(s[a])) a++;
+  while (b > a && RE_WS.test(s[b - 1])) b--;
+  return s.slice(a, b);
+}
 
 export function validSlug(s) {
   return typeof s === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(s);
@@ -124,23 +131,99 @@ export function visible(meta, policy) {
   return true;
 }
 
-export function roleMarker(line) {
+// officialMarker reads a role marker in its official, whole-line form.
+function officialMarker(line) {
   const t = trim(line);
   if (!t.startsWith('<!--') || !t.endsWith('-->') || t.length < 7) return null;
-  let inner = trim(t.slice(4, -3));
-  let open = true;
-  if (inner.startsWith('/')) {
-    open = false;
-    inner = inner.slice(1);
-  }
-  if (!inner.startsWith('role:') || !inner.endsWith('-only')) return null;
-  const name = inner.slice(5, -5).toLowerCase();
-  if (!validSlug(name)) return null;
-  return { name, open };
+  const m = /^(\/?)role:(.+)-only$/.exec(trim(t.slice(4, -3)));
+  const name = m ? m[2].toLowerCase() : '';
+  return validSlug(name) ? { name, open: !m[1] } : null;
 }
 
-export function isRoleMarker(line) {
-  return roleMarker(line) !== null;
+// parseRole reads the inside of a comment as a role marker. It is lenient on
+// purpose: a near miss (spacing, case, "roles", no colon, no "-only") that was
+// ignored would show the block to everyone. A name that is not a valid slug
+// is still returned; it matches no lens.
+function parseRole(inner) {
+  let s = trim(inner).toLowerCase();
+  const open = !s.startsWith('/');
+  if (!open) s = trim(s.slice(1));
+  if (!s.startsWith('role')) return null;
+  s = s.slice(4);
+  if (s.startsWith('s')) s = s.slice(1);
+  let name = trim(s);
+  const colon = name[0] === ':' || name[0] === '=';
+  if (colon) name = trim(name.slice(1));
+  else if (s === '' || !' \t-_'.includes(s[0])) return null;
+  let only = false;
+  if (name.endsWith('only')) {
+    let end = name.length - 4;
+    while (end > 0 && ' \t-_'.includes(name[end - 1])) end--;
+    only = end < name.length - 4 || name === 'only';
+    if (only) name = name.slice(0, end);
+  }
+  // Without "only" (or the colon), several words are a normal comment.
+  if ((!only || !colon) && name.split(',').some((p) => /[ \t]/.test(trim(p)))) return null;
+  return only || colon ? { name, open } : null;
+}
+
+// RoleWalk tracks the open role blocks while reading a note line by line.
+// Everything that filters by role uses it, so they always agree.
+//
+// When in doubt it hides. An opening marker counts anywhere in a line and even
+// inside fenced code, because a fence someone forgot to close must not turn
+// the blocks after it into visible text. Only inline code is exempt. A closing
+// marker inside fenced code closes a block only if it was opened in that same
+// fence.
+export class RoleWalk {
+  stack = []; // { name, fence }
+  fence = null;
+
+  // step reads one line and calls seen(marker) with the state before it
+  // (marker undefined) and after each marker { name, open, block }.
+  step(line, seen) {
+    seen();
+    if (line.includes('<!--')) {
+      const spans = line.includes('`') ? codeSpans(line) : null;
+      for (let i = 0; i < line.length;) {
+        if (line[i] === '`') {
+          const end = spans.get(i);
+          if (end !== undefined) i = end;
+          else while (line[i] === '`') i++;
+          continue;
+        }
+        if (!line.startsWith('<!--', i)) { i++; continue; }
+        i += 4;
+        let end = i;
+        while (end < line.length && line[end] !== '<' && line[end] !== '>') end++;
+        while (end > i && ' \t-'.includes(line[end - 1])) end--;
+        const mk = parseRole(line.slice(i, end));
+        if (mk) seen({ ...mk, block: this.#mark(mk) });
+      }
+    }
+    this.fence = nextFence(this.fence, line);
+  }
+
+  // Returns the block the marker opened or closed, or null.
+  #mark({ name, open }) {
+    if (open) {
+      const b = { name, fence: this.fence };
+      this.stack.push(b);
+      return b;
+    }
+    for (let i = this.stack.length - 1; i >= 0; i--) {
+      const b = this.stack[i];
+      if (b.name === name && (!this.fence || b.fence === this.fence)) {
+        this.stack.length = i;
+        return b;
+      }
+    }
+    return null;
+  }
+
+  visible(lens) {
+    return this.stack.every((b) => lens !== '' && b.name === lens);
+  }
 }
 
 const placeholder = (n) => `<!-- shazydoc:hidden-block ${n} -->`;
@@ -152,54 +235,25 @@ function placeholderIndex(line) {
   return n >= 1 && n <= 10000 ? n : 0;
 }
 
+// lensLines splits body lines into visible lines and hidden regions. A line
+// is hidden when any part of it is; a block left open hides the rest.
 function lensLines(body, lens, emit, hidden) {
-  const stack = [];
+  const w = new RoleWalk();
   let region = null;
-  let open = null;
-  const isVisible = () => stack.every((s) => lens !== '' && s === lens);
-  const flush = () => {
-    if (region) hidden(region);
-    region = null;
-  };
-  const hide = (line) => (region ??= []).push(line);
   for (const line of body.split('\n')) {
-    const bare = line.replace(/\r$/, '');
-    if (open === null) {
-      const mk = roleMarker(bare);
-      if (mk) {
-        const before = isVisible();
-        if (mk.open) {
-          stack.push(mk.name);
-        } else {
-          const idx = stack.lastIndexOf(mk.name);
-          if (idx === -1) {
-            if (before) emit(line);
-            else hide(line);
-            continue;
-          }
-          stack.length = idx;
-        }
-        const after = isVisible();
-        if (before && after) emit(line);
-        else if (!before && after) {
-          hide(line);
-          flush();
-        } else hide(line);
-        continue;
-      }
+    let hide = false;
+    w.step(line.replace(/\r$/, ''), () => { hide ||= !w.visible(lens); });
+    if (!hide) {
+      emit(line);
+      continue;
     }
-    const f = fenceOf(bare);
-    if (f) {
-      if (open === null) {
-        if (!(f.ch === '`' && f.rest.includes('`'))) open = f;
-      } else if (f.ch === open.ch && f.n >= open.n && trim(f.rest) === '') {
-        open = null;
-      }
+    (region ??= []).push(line);
+    if (w.visible(lens)) {
+      hidden(region);
+      region = null;
     }
-    if (isVisible()) emit(line);
-    else hide(line);
   }
-  flush();
+  if (region) hidden(region);
 }
 
 function frontOf(text) {
@@ -278,17 +332,13 @@ export function stripForeignComments(text) {
       prefix = '';
       changed = true;
     } else {
-      const f = fenceOf(bare);
-      if (f) {
-        if (open === null) {
-          if (!(f.ch === '`' && f.rest.includes('`'))) open = f;
-        } else if (f.ch === open.ch && f.n >= open.n && trim(f.rest) === '') {
-          open = null;
-        }
+      const was = open;
+      open = nextFence(open, bare);
+      if (was !== open) {
         out.push(line);
         continue;
       }
-      if (open !== null || isRoleMarker(bare)) {
+      if (open !== null || officialMarker(bare)) {
         out.push(line);
         continue;
       }
@@ -372,16 +422,9 @@ export function labelRoleBlocks(body) {
     .split('\n')
     .map((line) => {
       const bare = line.replace(/\r$/, '');
-      const mk = open === null ? roleMarker(bare) : null;
+      const mk = open === null ? officialMarker(bare) : null;
       if (mk) return `\n${TOKEN}:${mk.open ? 'open' : 'close'}:${mk.name}@@\n`;
-      const f = fenceOf(bare);
-      if (f) {
-        if (open === null) {
-          if (!(f.ch === '`' && f.rest.includes('`'))) open = f;
-        } else if (f.ch === open.ch && f.n >= open.n && trim(f.rest) === '') {
-          open = null;
-        }
-      }
+      open = nextFence(open, bare);
       return line;
     })
     .join('\n');
@@ -391,4 +434,39 @@ export function roleLabels(html) {
   return html.replace(/<p>@@SHAZYDOC-ROLE:(open|close):([a-z][a-z0-9_-]{0,31})@@<\/p>/g, (_, kind, name) =>
     kind === 'open' ? `<div class="role-tag" data-role="${name}">${name} only</div>` : '<div class="role-tag role-tag-end"></div>',
   );
+}
+
+// roleMarks tells the editor which lines belong to role blocks:
+// [{ line (1-based), marker, problem }]. problem is '' or a hint to show.
+export function roleMarks(text) {
+  const src = String(text ?? '');
+  if (!src.includes('<!--')) return [];
+  const { front, body } = frontOf(src);
+  const first = front ? front.split('\n').length : 1;
+  const out = [];
+  const openedBy = new Map(); // block -> its entry in out
+  const w = new RoleWalk();
+  body.split('\n').forEach((line, i) => {
+    const m = { line: first + i, marker: false, problem: '' };
+    let inside = false;
+    const stray = w.fence === null;
+    w.step(line.replace(/\r$/, ''), (mk) => {
+      inside ||= w.stack.length > 0;
+      if (!mk) return;
+      if (mk.open) {
+        m.marker = true;
+        openedBy.set(mk.block, m);
+        if (!validSlug(mk.name)) m.problem = `"${mk.name}" isn't a role name, so this block is hidden from every role. Use one name, like <!-- role:backend-only -->.`;
+      } else if (mk.block || stray) {
+        m.marker = true;
+        if (!mk.block) m.problem = 'Nothing to close here: no open block has this name.';
+      }
+    });
+    if (inside || m.marker) out.push(m);
+  });
+  for (const b of w.stack) {
+    const m = openedBy.get(b);
+    m.problem ||= `Never closed, so the rest of the note is hidden from other roles. Add <!-- /role:${b.name}-only --> after the block.`;
+  }
+  return out;
 }

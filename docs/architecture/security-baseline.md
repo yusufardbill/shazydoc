@@ -28,7 +28,7 @@ This document is the required reference for *coding agents* and human *reviewers
 * **Device Revocation:** When a user revokes a device (max. 3 active devices), removes a member, or changes a role, that device's session/token must be invalidated on the server immediately, not just deleted from the client browser.
 
 ### C. Server-Side Authorization & RBAC (Zero Trust Toward the Client)
-* **Mandatory Server-Side Filtering:** `draft` notes and restricted blocks like `<!-- role:backend-only -->` **must not** be sent by the Go API to a `viewer/marketing` browser and then hidden with CSS/JS. Stripping must happen on the server before the JSON is sent.
+* **Mandatory Server-Side Filtering:** `draft` notes and restricted blocks like `<!-- role:backend-only -->` **must not** be sent by the Go API to a `viewer/marketing` browser and then hidden with CSS/JS. Stripping must happen on the server before the JSON is sent. The block parser fails closed: a malformed or misplaced marker hides text, it never shows it (rules in `shared/test-vectors/lens.json`).
 * **Anti-IDOR & Workspace Isolation:** Every PostgreSQL query must check the `(workspace_id, user_id, role)` combination on the server for note CRUD, search, tags, export, and billing. Never trust a `workspace_id` or `role` sent by the client.
 * **Server-Side Pricing Tiers:** For the **Pro Individual Contributor** plan (1 user, no RBAC), the server must reject member-invite / role-change endpoints. For **Pro Team**, the server must cap active members at **10**.
 * **RBAC Audit Log:** Record sensitive changes (invite/remove member, change role, change public/private visibility, permanent delete, revoke device) in an *append-only* log table without storing note content.

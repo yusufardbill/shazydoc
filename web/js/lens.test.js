@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseMeta, filterLens, lensView, mergeLensView, visible, stripForeignComments, hiddenChars, stale } from './lens.js';
+import { parseMeta, filterLens, lensView, mergeLensView, visible, stripForeignComments, hiddenChars, stale, roleMarks } from './lens.js';
 import { deriveMeta } from './parser.js';
 import { scan } from './scan.js';
 
@@ -59,4 +59,25 @@ test('secret scan', () => {
     const got = scan(c.parts.join('')).map(({ rule, line, excerpt }) => ({ rule, line, excerpt }));
     assert.deepEqual(got, c.findings.map(({ rule, line, excerpt }) => ({ rule, line, excerpt })), c.name);
   }
+});
+
+test('role marks show the editor what is hidden and what is wrong', () => {
+  const marks = (t) => roleMarks(t).map((m) => [m.line, m.marker, m.problem ? m.problem.split(/[ ,.]/, 2).join(' ') : '']);
+  const O = '<!-- role:backend-only -->';
+  const C = '<!-- /role:backend-only -->';
+  assert.deepEqual(marks('plain\n<!-- note -->'), []);
+  assert.deepEqual(marks(`---\nstatus: draft\n---\na\n${O}\nx\n${C}\nb`), [[5, true, ''], [6, false, ''], [7, true, '']]);
+  assert.deepEqual(marks(`${O}\nx`), [[1, true, 'Never closed'], [2, false, '']]);
+  assert.deepEqual(marks('<!-- role:a, b -->\n<!-- /role:a, b -->'), [[1, true, '"a '], [2, true, '']]);
+  assert.deepEqual(marks(`a\n${C}`), [[2, true, 'Nothing to']]);
+  assert.deepEqual(marks(`\`\`\`\n${C}\n\`\`\``), [], 'a close marker shown as code is fine');
+});
+
+test('role parsing stays fast on hostile lines', () => {
+  const start = performance.now();
+  for (const line of [`a${' '.repeat(200000)}b`, '<!--'.repeat(50000), '<!-- role:'.repeat(20000), `<!-- ${'`a'.repeat(100000)}`]) {
+    stripForeignComments(filterLens(line, ''));
+    roleMarks(line);
+  }
+  assert.ok(performance.now() - start < 2000);
 });

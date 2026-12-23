@@ -170,40 +170,15 @@ func fingerprint(rule, value string) string {
 // Scan returns likely secrets and PII in text, in line order.
 func Scan(text string) []Finding {
 	out := []Finding{}
-	var stack []string
-	var open *fence
+	var w roleWalk
 	for i, line := range strings.Split(text, "\n") {
 		bare := strings.TrimSuffix(line, "\r")
-		if open == nil {
-			if name, isOpen, ok := roleMarker(bare); ok {
-				if isOpen {
-					stack = append(stack, name)
-				} else {
-					for j := len(stack) - 1; j >= 0; j-- {
-						if stack[j] == name {
-							stack = stack[:j]
-							break
-						}
-					}
-				}
-				continue
-			}
-		}
-		if f := fenceOf(bare); f != nil {
-			if open == nil {
-				if !(f.ch == '`' && strings.Contains(f.rest, "`")) {
-					open = f
-				}
-			} else if f.ch == open.ch && f.n >= open.n && strings.TrimSpace(f.rest) == "" {
-				open = nil
-			}
-		}
 		skip := false
-		for _, s := range stack {
-			if s == "backend" {
-				skip = true
+		w.step(bare, func() {
+			for _, b := range w.stack {
+				skip = skip || b.name == "backend"
 			}
-		}
+		})
 		if skip {
 			continue
 		}

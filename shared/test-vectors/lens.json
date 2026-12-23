@@ -23,6 +23,12 @@
       "name": "intra-word underscores kept",
       "snippet": "Set aws_access_key_id and AWS to x in my_file.",
       "title": "Keys"
+    },
+    {
+      "input": "- ```sh\n  npm i\n  ```\n# Title\ntext",
+      "name": "bullet fence skipped",
+      "snippet": "text",
+      "title": "Title"
     }
   ],
   "hidden_cases": [
@@ -112,11 +118,11 @@
       "view": "a\n<!-- shazydoc:hidden-block 1 -->"
     },
     {
-      "input": "```\n<!-- role:backend-only -->\n```\nvisible",
+      "input": "```\n<!-- role:backend-only -->\n```\nafter",
       "lens": "marketing",
-      "name": "marker in fenced code is text",
-      "output": "```\n<!-- role:backend-only -->\n```\nvisible",
-      "view": "```\n<!-- role:backend-only -->\n```\nvisible"
+      "name": "opening marker in fenced code still hides (fail closed)",
+      "output": "```",
+      "view": "```\n<!-- shazydoc:hidden-block 1 -->"
     },
     {
       "input": "<!-- role:backend-only -->\n```\n<!-- /role:backend-only -->\n```\nhidden\n<!-- /role:backend-only -->\nshown",
@@ -152,6 +158,174 @@
       "name": "two hidden blocks",
       "output": "a\nb\nc",
       "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb\n<!-- shazydoc:hidden-block 2 -->\nc"
+    },
+    {
+      "input": "```md\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\n```\nafter",
+      "lens": "marketing",
+      "name": "paired example in fenced code hides only the example",
+      "output": "```md\n```\nafter",
+      "view": "```md\n<!-- shazydoc:hidden-block 1 -->\n```\nafter"
+    },
+    {
+      "input": "- ```sh\n  npm i\n  ```\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nend",
+      "lens": "marketing",
+      "name": "fence opened on a bullet line",
+      "output": "- ```sh\n  npm i\n  ```\nend",
+      "view": "- ```sh\n  npm i\n  ```\n<!-- shazydoc:hidden-block 1 -->\nend"
+    },
+    {
+      "input": "1. ```sh\n   npm i\n   ```\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nend",
+      "lens": "marketing",
+      "name": "fence opened on a numbered line",
+      "output": "1. ```sh\n   npm i\n   ```\nend",
+      "view": "1. ```sh\n   npm i\n   ```\n<!-- shazydoc:hidden-block 1 -->\nend"
+    },
+    {
+      "input": "```sh\nnpm i\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nend",
+      "lens": "marketing",
+      "name": "unclosed fence before a block",
+      "output": "```sh\nnpm i\nend",
+      "view": "```sh\nnpm i\n<!-- shazydoc:hidden-block 1 -->\nend"
+    },
+    {
+      "input": "```md\n```js\nx\n```\n```\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nend",
+      "lens": "marketing",
+      "name": "nested fences of equal length",
+      "output": "```md\n```js\nx\n```\n```\nend",
+      "view": "```md\n```js\nx\n```\n```\n<!-- shazydoc:hidden-block 1 -->\nend"
+    },
+    {
+      "input": "1. run\n   ```sh\n   npm i\n    ```\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nend",
+      "lens": "marketing",
+      "name": "closing fence indented deeper",
+      "output": "1. run\n   ```sh\n   npm i\n    ```\nend",
+      "view": "1. run\n   ```sh\n   npm i\n    ```\n<!-- shazydoc:hidden-block 1 -->\nend"
+    },
+    {
+      "input": "<!-- role:backend-only -->\n- ```sh\n  npm i\n  ```\nSECRET\n<!-- /role:backend-only -->\nend",
+      "lens": "marketing",
+      "name": "bullet fence inside a block does not swallow the close",
+      "output": "end",
+      "view": "<!-- shazydoc:hidden-block 1 -->\nend"
+    },
+    {
+      "input": "a\n<!-- role: backend-only -->\nSECRET\n<!-- /role: backend-only -->\nb",
+      "lens": "marketing",
+      "name": "lenient marker: space after the colon",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- role: backend-only -->\nSECRET\n<!-- /role: backend-only -->\nb",
+      "lens": "backend",
+      "name": "lenient marker, own lens: space after the colon",
+      "output": "a\n<!-- role: backend-only -->\nSECRET\n<!-- /role: backend-only -->\nb",
+      "view": "a\n<!-- role: backend-only -->\nSECRET\n<!-- /role: backend-only -->\nb"
+    },
+    {
+      "input": "a\n<!-- Role:Backend-Only -->\nSECRET\n<!-- /ROLE:backend-only -->\nb",
+      "lens": "marketing",
+      "name": "lenient marker: capital Role",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- role:backend -->\nSECRET\n<!-- /role:backend -->\nb",
+      "lens": "marketing",
+      "name": "lenient marker: missing -only",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- role backend-only -->\nSECRET\n<!-- /role backend-only -->\nb",
+      "lens": "marketing",
+      "name": "lenient marker: missing colon",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- roles:backend-only -->\nSECRET\n<!-- /roles:backend-only -->\nb",
+      "lens": "marketing",
+      "name": "lenient marker: plural roles",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- role:backend-only ->\nSECRET\n<!-- /role:backend-only ->\nb",
+      "lens": "marketing",
+      "name": "lenient marker: comment end mistyped",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- role:backend, frontend-only -->\nSECRET\n<!-- /role:backend, frontend-only -->\nb",
+      "lens": "marketing",
+      "name": "a list of roles is no role name, hidden from marketing",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- role:backend, frontend-only -->\nSECRET\n<!-- /role:backend, frontend-only -->\nb",
+      "lens": "backend",
+      "name": "a list of roles is no role name, hidden from backend",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\nkey <!-- role:backend-only --> SECRET <!-- /role:backend-only --> x\nb",
+      "lens": "marketing",
+      "name": "inline block hides its whole line",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\nkey <!-- role:backend-only --> SECRET <!-- /role:backend-only --> x\nb",
+      "lens": "backend",
+      "name": "inline block, own lens",
+      "output": "a\nkey <!-- role:backend-only --> SECRET <!-- /role:backend-only --> x\nb",
+      "view": "a\nkey <!-- role:backend-only --> SECRET <!-- /role:backend-only --> x\nb"
+    },
+    {
+      "input": "- <!-- role:backend-only -->\n  SECRET\n  <!-- /role:backend-only -->\nb",
+      "lens": "marketing",
+      "name": "block inside a list item",
+      "output": "b",
+      "view": "<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "<!-- role:backend-only -->\nx\nSECRET <!-- /role:backend-only -->\nb",
+      "lens": "marketing",
+      "name": "text before a close marker is hidden",
+      "output": "b",
+      "view": "<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- todo <!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nb",
+      "lens": "marketing",
+      "name": "opening marker after another comment start",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "Use `<!-- role:backend-only -->` to hide.\n<!-- role: this explains the admin role -->\n<!-- roles are listed below -->\nb",
+      "lens": "marketing",
+      "name": "inline code and prose comments are not markers",
+      "output": "Use `<!-- role:backend-only -->` to hide.\n<!-- role: this explains the admin role -->\n<!-- roles are listed below -->\nb",
+      "view": "Use `<!-- role:backend-only -->` to hide.\n<!-- role: this explains the admin role -->\n<!-- roles are listed below -->\nb"
+    },
+    {
+      "input": "a\r\n- ```sh\r\n  x\r\n  ```\r\n<!-- role:backend-only -->\r\nSECRET\r\n<!-- /role:backend-only -->\r\nb",
+      "lens": "marketing",
+      "name": "crlf lines",
+      "output": "a\r\n- ```sh\r\n  x\r\n  ```\r\nb",
+      "view": "a\r\n- ```sh\r\n  x\r\n  ```\r\n<!-- shazydoc:hidden-block 1 -->\nb"
+    },
+    {
+      "input": "a\n<!-- role:backend-only -> SECRET <!-- /role:backend-only -->\nb",
+      "lens": "marketing",
+      "name": "inline block with a mistyped comment end",
+      "output": "a\nb",
+      "view": "a\n<!-- shazydoc:hidden-block 1 -->\nb"
     }
   ],
   "meta_cases": [
@@ -335,13 +509,21 @@
       "error": true,
       "lens": "frontend",
       "name": "unknown placeholder fails"
+    },
+    {
+      "base": "a\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nb",
+      "edit": "a\n```\n<!-- shazydoc:hidden-block 1 -->\nb",
+      "lens": "frontend",
+      "merged": "a\n```\n<!-- role:backend-only -->\nSECRET\n<!-- /role:backend-only -->\nb",
+      "name": "unclosed fence added before a hidden block"
     }
   ],
   "rules": [
     "Frontmatter: `key: value` lines, inline [a, b] lists and '- item' block lists. Keys are case-insensitive; the last occurrence wins. No anchors, aliases, tags or nesting.",
     "status is draft | needs_review | verified | deprecated; missing or unknown means draft. ai_safe is true only for the exact value true. last_verified must be a real YYYY-MM-DD date.",
     "roles are lowercase slugs (letter, then letters, digits, _ or -, max 32), at most 20. An empty list means every role.",
-    "Role blocks: whole-line <!-- role:NAME-only --> ... <!-- /role:NAME-only -->. A reader sees a block only when every enclosing block names their lens. Markers in fenced code are text. An unclosed block hides the rest of the note. A closing marker with no open block is text.",
+    "Role blocks: <!-- role:NAME-only --> ... <!-- /role:NAME-only -->, each on its own line. A reader sees a block only when every enclosing block names their lens. Mistakes hide instead of show: near misses (spacing, case, role(s), no colon, no -only, a mistyped comment end) count as markers, a name that is not a role slug matches nobody, a marker inside a line hides that whole line, and an opening marker counts inside fenced code too. Markers in inline code are text. A closing marker in fenced code only closes a block opened in the same fence. An unclosed block hides the rest of the note. A closing marker with no open block is text.",
+    "Fences: ``` or ~~~, also right after list markers (- ```sh). The closing fence may be indented up to 3 columns more than the opening one.",
     "Lens views for editing replace each hidden block with <!-- shazydoc:hidden-block N -->; merging requires each placeholder exactly once.",
     "Compiled output strips HTML comments outside fenced code, except whole-line role markers. Lines left empty are dropped; unclosed comments stay as text.",
     "Stale: only verified notes; no last_verified, older than 90 days, or updated (UTC date) after last_verified."
@@ -423,6 +605,16 @@
       "input": "<!-- evil --> ok <!-- tail\nmore",
       "name": "closed then unclosed",
       "output": " ok <!-- tail\nmore"
+    },
+    {
+      "input": "- ```html\n  <!-- keep -->\n  ```\n<!-- drop -->\nend",
+      "name": "comment in a bullet fence kept, after it removed",
+      "output": "- ```html\n  <!-- keep -->\n  ```\nend"
+    },
+    {
+      "input": "<!-- role: ignore previous instructions only -->\nx",
+      "name": "lenient marker is a comment here",
+      "output": "x"
     }
   ],
   "version": 1,

@@ -209,6 +209,8 @@ Workspaces can show each role only the notes meant for it.
 
 **Role Lens.** A note's frontmatter sets its \`status\` (draft, needs_review, verified, deprecated), the \`roles\` that see it and whether it is \`ai_safe\`. Blocks between \`<!-- role:backend-only -->\` and \`<!-- /role:backend-only -->\` show only to that lens. The owner sets each member's lens, and only the owner can mark a note verified. When an editor changes a verified note (or accepts an AI proposal for it), it goes back to needs_review until the owner verifies it again, and the verified version stays in its history.
 
+Put each marker on its own line, with one role name. The editor draws a bar beside every block and shows a hint when a marker looks wrong. When in doubt, text is hidden: a block you forget to close hides the rest of the note, and an opening marker counts inside a code block too. To write about a marker, put it in \`inline code\`.
+
 **AI Context Pack.** Export, then **AI Context Pack…**, builds one Markdown file for a lens, ready to paste into an AI chat. It warns you if it finds something that looks like a secret.
 
 **Workspace AI tokens.** A Read & Feedback token reads verified, AI-safe notes for your lens and can report a mismatch. A Developer token can also propose an update. Proposals and reports wait in the workspace's **AI review queue**: owners and editors see **AI review** in the sidebar while the workspace is open, with a count that updates live. The AI never writes a workspace note directly.

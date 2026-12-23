@@ -168,6 +168,9 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .cm-line.md-task-done { color: var(--text-muted); text-decoration: line-through; }
 .md-hr { color: var(--text-faint); }
 .md-frontmatter { font: 400 13px/1.6 var(--font-mono); color: var(--text-muted); }
+.cm-line.md-role { box-shadow: inset 3px 0 0 var(--sage); padding-left: 14px; }
+.cm-line.md-role-marker { font: 400 13px/1.6 var(--font-mono); color: var(--sage); }
+.md-role-hint { display: inline-block; box-sizing: border-box; width: 100%; font: 400 12px/1.5 var(--font-ui); color: var(--on-accent-soft); background: var(--accent-soft); border-radius: var(--r-xs); padding: 4px 8px; margin: 4px 0; }
 .md-check {
   display: inline-flex; vertical-align: -2px; width: 16px; height: 16px; margin-right: 8px; border-radius: var(--r-xs);
   border: 1.5px solid var(--text-faint); background: var(--bg-canvas); cursor: pointer; align-items: center; justify-content: center;

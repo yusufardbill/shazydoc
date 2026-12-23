@@ -75,15 +75,8 @@ func DeriveMeta(text string) (title, snippet string) {
 	var rest []string
 	var open *fence
 	for _, line := range splitLines(body) {
-		f := fenceOf(line)
-		if open != nil {
-			if f != nil && f.ch == open.ch && f.n >= open.n {
-				open = nil
-			}
-			continue
-		}
-		if f != nil {
-			open = f
+		was := open
+		if open = nextFence(open, line); was != nil || open != nil {
 			continue
 		}
 		t := strings.TrimSpace(line)

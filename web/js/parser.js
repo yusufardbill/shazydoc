@@ -42,7 +42,7 @@ export function splitFrontmatter(text) {
   return { lines: null, body: src };
 }
 
-export function fenceOf(line) {
+function fenceOf(line) {
   let i = 0;
   while (i < 3 && line[i] === ' ') i++;
   const ch = line[i];
@@ -51,6 +51,38 @@ export function fenceOf(line) {
   while (line[i + n] === ch) n++;
   if (n < 3) return null;
   return { ch, n, rest: line.slice(i + n) };
+}
+
+// Length of the list markers a line starts with ("- ", "1. ", "- 1. ").
+function listPrefix(line) {
+  const re = / {0,3}(?:[-*+]|[0-9]{1,9}[.)])[ \t]/y;
+  let end = 0;
+  while (re.test(line)) end = re.lastIndex;
+  return end;
+}
+
+// Code fences. openFence returns the fence a line opens, or null; it may
+// follow list markers on the same line ("- ```sh"). The closing fence may be
+// indented up to 3 columns more than the opening one; a tab counts as 4.
+export function openFence(line) {
+  const f = fenceOf(line.slice(listPrefix(line)));
+  if (!f || (f.ch === '`' && f.rest.includes('`'))) return null;
+  return { ...f, indent: line.length - f.rest.length - f.n };
+}
+
+function closesFence(open, line) {
+  let i = 0;
+  let col = 0;
+  for (; line[i] === ' ' || line[i] === '\t'; i++) col += line[i] === '\t' ? 4 : 1;
+  if (col > open.indent + 3) return false;
+  const f = fenceOf(line.slice(i));
+  return !!f && f.ch === open.ch && f.n >= open.n && f.rest.trim() === '';
+}
+
+// The fence open after line, given the one open before it.
+export function nextFence(open, line) {
+  if (!open) return openFence(line);
+  return closesFence(open, line) ? null : open;
 }
 
 function isHexColor(raw) {
@@ -67,7 +99,7 @@ function normalizeTag(raw) {
 
 // Backtick runs in a line: start index -> index just past the matching
 // closing run (or -1). Precomputed so unmatched runs cost O(n), not O(n^2).
-function codeSpans(chars) {
+export function codeSpans(chars) {
   const runs = [];
   for (let i = 0; i < chars.length; ) {
     if (chars[i] !== '`') { i++; continue; }
@@ -128,12 +160,9 @@ export function extractTags(text) {
   const seen = new Set();
   let fence = null;
   for (const line of splitLines(body)) {
-    const f = fenceOf(line);
-    if (fence) {
-      if (f && f.ch === fence.ch && f.n >= fence.n && f.rest.trim() === '') fence = null;
-      continue;
-    }
-    if (f && !(f.ch === '`' && f.rest.includes('`'))) { fence = f; continue; }
+    const was = fence;
+    fence = nextFence(fence, line);
+    if (was || fence) continue;
     scanLine(Array.from(line), out, seen);
     if (out.length >= MAX_TAGS) break;
   }
@@ -180,9 +209,9 @@ export function deriveMeta(text) {
   const rest = [];
   let fence = null;
   for (const line of splitLines(body)) {
-    const f = fenceOf(line);
-    if (fence) { if (f && f.ch === fence.ch && f.n >= fence.n) fence = null; continue; }
-    if (f) { fence = f; continue; }
+    const was = fence;
+    fence = nextFence(fence, line);
+    if (was || fence) continue;
     const t = line.trim();
     if (!t) continue;
     if (!title) {

@@ -243,33 +243,16 @@ func Visible(m Meta, p Policy) bool {
 	return true
 }
 
-// roleMarker parses a whole-line role block marker. It returns the role and
-// whether the marker opens (true) or closes (false) a block.
-func roleMarker(line string) (name string, open, ok bool) {
+// IsRoleMarker reports whether line is a role block marker in its official,
+// whole-line form.
+func IsRoleMarker(line string) bool {
 	t := strings.TrimSpace(line)
 	if !strings.HasPrefix(t, "<!--") || !strings.HasSuffix(t, "-->") || len(t) < 7 {
-		return "", false, false
+		return false
 	}
-	inner := strings.TrimSpace(t[4 : len(t)-3])
-	open = true
-	if strings.HasPrefix(inner, "/") {
-		open = false
-		inner = inner[1:]
-	}
-	if !strings.HasPrefix(inner, "role:") || !strings.HasSuffix(inner, "-only") {
-		return "", false, false
-	}
-	name = strings.ToLower(inner[len("role:") : len(inner)-len("-only")])
-	if !ValidSlug(name) {
-		return "", false, false
-	}
-	return name, open, true
-}
-
-// IsRoleMarker reports whether line is an official role block marker.
-func IsRoleMarker(line string) bool {
-	_, _, ok := roleMarker(line)
-	return ok
+	inner := strings.TrimPrefix(strings.TrimSpace(t[4:len(t)-3]), "/")
+	return strings.HasPrefix(inner, "role:") && strings.HasSuffix(inner, "-only") &&
+		len(inner) > len("role:-only") && ValidSlug(strings.ToLower(inner[len("role:"):len(inner)-len("-only")]))
 }
 
 // placeholder is the line that stands for a hidden block in a lens view
@@ -293,86 +276,147 @@ func placeholderIndex(line string) (int, bool) {
 	return n, true
 }
 
-// lensLines splits body lines into visible lines and hidden regions. Every
-// line lands in exactly one of them, so the split can be reversed. Markers
-// inside fenced code are text. A block left open hides the rest of the note
-// (fail closed); a closing marker with no open block is ordinary text.
-func lensLines(body, lens string, emit func(line string), hidden func(region []string)) {
-	var stack []string
-	var region []string
-	var open *fence
-	visible := func() bool {
-		for _, s := range stack {
-			if s != lens || lens == "" {
-				return false
+// parseRole reads the inside of a comment as a role marker. It is lenient on
+// purpose: a near miss (spacing, case, "roles", no colon, no "-only") that was
+// ignored would show the block to everyone. A name that is not a valid slug
+// is still returned; it matches no lens.
+func parseRole(inner string) (name string, open, ok bool) {
+	s := strings.ToLower(strings.TrimSpace(inner))
+	open = true
+	if strings.HasPrefix(s, "/") {
+		open = false
+		s = strings.TrimSpace(s[1:])
+	}
+	if !strings.HasPrefix(s, "role") {
+		return "", false, false
+	}
+	s = strings.TrimPrefix(s[len("role"):], "s")
+	rest := strings.TrimSpace(s)
+	colon := strings.HasPrefix(rest, ":") || strings.HasPrefix(rest, "=")
+	if colon {
+		rest = strings.TrimSpace(rest[1:])
+	} else if s == "" || !strings.ContainsAny(s[:1], " \t-_") {
+		return "", false, false
+	}
+	name = rest
+	only := false
+	if v, cut := strings.CutSuffix(rest, "only"); cut {
+		t := strings.TrimRight(v, " \t-_")
+		if only = t != v || v == ""; only {
+			name = t
+		}
+	}
+	// Without "only" (or the colon), several words are a normal comment.
+	if !only || !colon {
+		for _, part := range strings.Split(name, ",") {
+			if strings.ContainsAny(strings.TrimSpace(part), " \t") {
+				return "", false, false
 			}
 		}
-		return true
 	}
-	flush := func() {
-		if region != nil {
+	return name, open, only || colon
+}
+
+type roleBlock struct {
+	name string
+	in   *fence // the fenced code block the marker sits in, or nil
+}
+
+// roleWalk tracks the open role blocks while reading a note line by line.
+// Everything that filters by role uses it, so they always agree.
+//
+// When in doubt it hides. An opening marker counts anywhere in a line and even
+// inside fenced code, because a fence someone forgot to close must not turn
+// the blocks after it into visible text. Only inline code is exempt. A closing
+// marker inside fenced code closes a block only if it was opened in that same
+// fence.
+type roleWalk struct {
+	stack []roleBlock
+	fence *fence
+}
+
+// step reads one line and calls seen with the state before it and after each
+// marker in it.
+func (w *roleWalk) step(line string, seen func()) {
+	seen()
+	if at := strings.Index(line, "<!--"); at >= 0 {
+		var spans map[int]int
+		if strings.IndexByte(line, '`') >= 0 {
+			spans = codeSpans([]byte(line))
+		}
+		for i := 0; i < len(line); {
+			if line[i] == '`' {
+				if end, ok := spans[i]; ok {
+					i = end
+					continue
+				}
+				for i < len(line) && line[i] == '`' {
+					i++
+				}
+				continue
+			}
+			if !strings.HasPrefix(line[i:], "<!--") {
+				i++
+				continue
+			}
+			i += len("<!--")
+			inner := line[i:]
+			if end := strings.IndexAny(inner, "<>"); end >= 0 {
+				inner = inner[:end]
+			}
+			if name, open, ok := parseRole(strings.TrimRight(inner, " \t-")); ok {
+				w.mark(name, open)
+				seen()
+			}
+		}
+	}
+	w.fence = nextFence(w.fence, line)
+}
+
+func (w *roleWalk) mark(name string, open bool) {
+	if open {
+		w.stack = append(w.stack, roleBlock{name, w.fence})
+		return
+	}
+	for i := len(w.stack) - 1; i >= 0; i-- {
+		if b := w.stack[i]; b.name == name && (w.fence == nil || b.in == w.fence) {
+			w.stack = w.stack[:i]
+			return
+		}
+	}
+}
+
+func (w *roleWalk) visible(lens string) bool {
+	for _, b := range w.stack {
+		if b.name != lens || lens == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// lensLines splits body lines into visible lines and hidden regions. Every
+// line lands in exactly one of them, so the split can be reversed. A line is
+// hidden when any part of it is; a block left open hides the rest of the note.
+func lensLines(body, lens string, emit func(line string), hidden func(region []string)) {
+	var w roleWalk
+	var region []string
+	for _, line := range strings.Split(body, "\n") {
+		hide := false
+		w.step(strings.TrimSuffix(line, "\r"), func() { hide = hide || !w.visible(lens) })
+		if !hide {
+			emit(line)
+			continue
+		}
+		region = append(region, line)
+		if w.visible(lens) {
 			hidden(region)
 			region = nil
 		}
 	}
-	for _, line := range strings.Split(body, "\n") {
-		bare := strings.TrimSuffix(line, "\r")
-		if open == nil {
-			if name, isOpen, ok := roleMarker(bare); ok {
-				before := visible()
-				if isOpen {
-					stack = append(stack, name)
-				} else {
-					idx := -1
-					for i := len(stack) - 1; i >= 0; i-- {
-						if stack[i] == name {
-							idx = i
-							break
-						}
-					}
-					if idx == -1 {
-						if before {
-							emit(line)
-						} else {
-							region = append(region, line)
-						}
-						continue
-					}
-					stack = stack[:idx]
-				}
-				after := visible()
-				// An opening marker belongs to the block it opens; a closing
-				// marker to the block it closes.
-				switch {
-				case before && after:
-					emit(line)
-				case before && !after:
-					region = append(region, line)
-				case !before && after:
-					region = append(region, line)
-					flush()
-				default:
-					region = append(region, line)
-				}
-				continue
-			}
-		}
-		if f := fenceOf(bare); f != nil {
-			if open == nil {
-				if !(f.ch == '`' && strings.Contains(f.rest, "`")) {
-					open = f
-				}
-			} else if f.ch == open.ch && f.n >= open.n && strings.TrimSpace(f.rest) == "" {
-				open = nil
-			}
-		}
-		if visible() {
-			emit(line)
-		} else {
-			region = append(region, line)
-		}
+	if region != nil {
+		hidden(region)
 	}
-	flush()
 }
 
 // joinFront puts the frontmatter (as written) back in front of a body.
@@ -502,14 +546,8 @@ func StripForeignComments(text string) string {
 			rest = line[end+3:]
 			pending, prefix, changed = nil, "", true
 		} else {
-			if f := fenceOf(bare); f != nil {
-				if open == nil {
-					if !(f.ch == '`' && strings.Contains(f.rest, "`")) {
-						open = f
-					}
-				} else if f.ch == open.ch && f.n >= open.n && strings.TrimSpace(f.rest) == "" {
-					open = nil
-				}
+			was := open
+			if open = nextFence(open, bare); was != open {
 				out = append(out, line)
 				continue
 			}

@@ -4,7 +4,7 @@
     "A tag is '#' preceded by start of line, space, tab, U+00A0 or U+3000, followed by a Unicode letter.",
     "Tag characters: Unicode letters, marks, decimal digits, '_', '-', '/'. Trailing '/' and empty segments are dropped.",
     "Lowercased, deduplicated, first-occurrence order. Tags longer than 64 characters are ignored. At most 100 tags per note.",
-    "Ignored: YAML frontmatter, fenced code blocks (``` or ~~~), inline code spans, hex colors (all hex chars, length 3/4/6/8, contains a digit).",
+    "Ignored: YAML frontmatter, fenced code blocks (``` or ~~~, also right after list markers), inline code spans, hex colors (all hex chars, length 3/4/6/8, contains a digit).",
     "Headings like '# Title' are not tags because '#' must be followed by a letter."
   ],
   "tag_cases": [
@@ -154,6 +154,20 @@
     {
       "name": "longer closing fence",
       "input": "````\n```\n#nope\n```\n````\n#yes",
+      "tags": [
+        "yes"
+      ]
+    },
+    {
+      "name": "fence on a bullet line",
+      "input": "- ```sh\n  # x #nope\n  ```\n#yes",
+      "tags": [
+        "yes"
+      ]
+    },
+    {
+      "name": "fence on a numbered line, nested list",
+      "input": "- 1. ~~~\n     #nope\n     ~~~\n#yes",
       "tags": [
         "yes"
       ]

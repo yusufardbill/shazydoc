@@ -62,9 +62,10 @@ func SplitFrontmatter(text string) ([]string, string) {
 }
 
 type fence struct {
-	ch   rune
-	n    int
-	rest string
+	ch     rune
+	n      int
+	rest   string
+	indent int // where the opening fence starts in its line
 }
 
 func fenceOf(line string) *fence {
@@ -84,6 +85,77 @@ func fenceOf(line string) *fence {
 		return nil
 	}
 	return &fence{ch: rune(ch), n: n, rest: line[i+n:]}
+}
+
+// listPrefix returns the length of the list markers a line starts with
+// ("- ", "1. ", "- 1. "), 0 when there are none.
+func listPrefix(line string) int {
+	end := 0
+	for {
+		i := end
+		for i < end+3 && i < len(line) && line[i] == ' ' {
+			i++
+		}
+		start := i
+		if i < len(line) && (line[i] == '-' || line[i] == '*' || line[i] == '+') {
+			i++
+		} else {
+			for i < len(line) && i-start < 9 && line[i] >= '0' && line[i] <= '9' {
+				i++
+			}
+			if i == start || i >= len(line) || (line[i] != '.' && line[i] != ')') {
+				return end
+			}
+			i++
+		}
+		if i >= len(line) || (line[i] != ' ' && line[i] != '\t') {
+			return end
+		}
+		end = i + 1
+	}
+}
+
+// openFence returns the code fence a line opens, or nil. The fence may follow
+// list markers on the same line ("- ```sh").
+func openFence(line string) *fence {
+	p := listPrefix(line)
+	f := fenceOf(line[p:])
+	if f == nil || f.ch == '`' && strings.Contains(f.rest, "`") {
+		return nil
+	}
+	f.indent = len(line) - len(f.rest) - f.n
+	return f
+}
+
+// closedBy reports whether line closes the fence. The closing fence may be
+// indented up to 3 columns more than the opening one; a tab counts as 4.
+func (f *fence) closedBy(line string) bool {
+	i, col := 0, 0
+	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+		if line[i] == '\t' {
+			col += 4
+		} else {
+			col++
+		}
+		i++
+	}
+	if col > f.indent+3 {
+		return false
+	}
+	c := fenceOf(line[i:])
+	return c != nil && c.ch == f.ch && c.n >= f.n && strings.TrimSpace(c.rest) == ""
+}
+
+// nextFence returns the fence that is open after line, given the one open
+// before it.
+func nextFence(open *fence, line string) *fence {
+	if open == nil {
+		return openFence(line)
+	}
+	if open.closedBy(line) {
+		return nil
+	}
+	return open
 }
 
 func isBoundary(r rune, ok bool) bool {
@@ -126,7 +198,7 @@ func normalizeTag(raw string) string {
 
 // codeSpans maps the index of an opening backtick run to the index just past
 // its matching closing run, following CommonMark's left-to-right rule.
-func codeSpans(chars []rune) map[int]int {
+func codeSpans[T rune | byte](chars []T) map[int]int {
 	type run struct{ start, n int }
 	var runs []run
 	for i := 0; i < len(chars); {
@@ -221,15 +293,8 @@ func ExtractTags(text string) []string {
 	seen := map[string]bool{}
 	var open *fence
 	for _, line := range splitLines(body) {
-		f := fenceOf(line)
-		if open != nil {
-			if f != nil && f.ch == open.ch && f.n >= open.n && strings.TrimSpace(f.rest) == "" {
-				open = nil
-			}
-			continue
-		}
-		if f != nil && !(f.ch == '`' && strings.Contains(f.rest, "`")) {
-			open = f
+		was := open
+		if open = nextFence(open, line); was != nil || open != nil {
 			continue
 		}
 		out = scanLine([]rune(line), out, seen)

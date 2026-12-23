@@ -3,8 +3,7 @@
 // before a context pack is copied; the server's scan is the one enforced.
 // Fingerprints are server-only, so findings here carry none.
 
-import { fenceOf } from './parser.js';
-import { roleMarker } from './lens.js';
+import { RoleWalk } from './lens.js';
 
 const S = ' \\t\\n\\f\\r'; // Go's \s
 const RULES = [
@@ -109,29 +108,13 @@ function mask(v) {
 // scan returns [{ rule, label, line, excerpt }] in line order.
 export function scan(text) {
   const out = [];
-  const stack = [];
-  let open = null;
+  const w = new RoleWalk();
   const lines = String(text ?? '').split('\n');
   for (let i = 0; i < lines.length; i++) {
     const bare = lines[i].replace(/\r$/, '');
-    const mk = open === null ? roleMarker(bare) : null;
-    if (mk) {
-      if (mk.open) stack.push(mk.name);
-      else {
-        const j = stack.lastIndexOf(mk.name);
-        if (j !== -1) stack.length = j;
-      }
-      continue;
-    }
-    const f = fenceOf(bare);
-    if (f) {
-      if (open === null) {
-        if (!(f.ch === '`' && f.rest.includes('`'))) open = f;
-      } else if (f.ch === open.ch && f.n >= open.n && f.rest.trim() === '') {
-        open = null;
-      }
-    }
-    if (stack.includes('backend')) continue;
+    let skip = false;
+    w.step(bare, () => { skip ||= w.stack.some((b) => b.name === 'backend'); });
+    if (skip) continue;
     const spans = [];
     for (const [rule, label, re, check, group = 0] of RULES) {
       re.lastIndex = 0;

@@ -8,6 +8,7 @@ import { syntaxTree, LanguageSupport } from '@codemirror/language';
 // parsers and keeps the bundle ~170 KB smaller.
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { splitFrontmatter, tagRangesInLine, parseTable } from './parser.js';
+import { roleMarks } from './lens.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { noteLinkId, noteLink } from './links.js';
 import { imageId } from './images.js';
@@ -530,6 +531,36 @@ const tableField = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+// ---------- role blocks ----------
+// Lines inside <!-- role:NAME-only --> blocks get a side bar, so the author
+// sees exactly what other roles don't get; mistakes get a hint next to them.
+class RoleHintWidget extends WidgetType {
+  constructor(text) { super(); this.text = text; }
+  eq(o) { return o.text === this.text; }
+  toDOM() {
+    const el = document.createElement('span');
+    el.className = 'md-role-hint';
+    el.textContent = this.text;
+    return el;
+  }
+}
+
+function roleDecos(state) {
+  const out = [];
+  for (const m of roleMarks(state.doc.toString())) {
+    const l = state.doc.line(m.line);
+    out.push(lineDeco(`md-role${m.marker ? ' md-role-marker' : ''}`).range(l.from));
+    if (m.problem) out.push(Decoration.widget({ widget: new RoleHintWidget(m.problem), side: 1 }).range(l.to));
+  }
+  return Decoration.set(out, true);
+}
+
+const roleField = StateField.define({
+  create: roleDecos,
+  update: (value, tr) => (tr.docChanged ? roleDecos(tr.state) : value),
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 // ---------- formatting commands ----------
 function toggleWrap(view, before, after = before) {
   const { state } = view;
@@ -653,6 +684,7 @@ export function createEditor({ parent, bubble, picker, links, images, onChange }
     livePreview,
     mermaidField,
     tableField,
+    roleField,
     placeholder('Start writing...'),
     keymap.of([
       { key: 'Mod-b', run: formats.bold },
