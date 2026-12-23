@@ -606,7 +606,17 @@ func TestOAuthGeminiClient(t *testing.T) {
 
 	u := e.user("gem@example.com")
 	verifier, challenge := pkce()
-	q := authQuery(id, challenge, "redirect_uri", uris[0], "resource", "", "scope", "")
+	// The Gemini app sends a state of about 1,100 characters.
+	state := strings.Repeat("AbC-_9", 190)
+	q := authQuery(id, challenge, "redirect_uri", uris[0], "resource", "", "scope", "", "state", state)
+	if r, body := e.get("/oauth/authorize?"+q.Encode(), u); r.StatusCode != http.StatusOK || !strings.Contains(body, `name="access"`) {
+		t.Fatalf("authorize with a long state: %d %s", r.StatusCode, body)
+	}
+	tooLong := authQuery(id, challenge, "redirect_uri", uris[0], "state", strings.Repeat("s", maxState+1))
+	if r, _ := e.get("/oauth/authorize?"+tooLong.Encode(), u); r.StatusCode != http.StatusSeeOther ||
+		!strings.Contains(r.Header.Get("Location"), "error=invalid_request") {
+		t.Fatalf("state over the limit: %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
 	q.Set("csrf", "csrf-"+u)
 	q.Set("decision", "allow")
 	q.Set("access", "read")
@@ -619,6 +629,9 @@ func TestOAuthGeminiClient(t *testing.T) {
 		t.Fatalf("back to %s", loc)
 	}
 	back := loc.Query()
+	if back.Get("state") != state {
+		t.Fatalf("state came back as %d characters", len(back.Get("state")))
+	}
 	tok := func(v url.Values) tokenOut {
 		t.Helper()
 		v.Set("client_id", id)

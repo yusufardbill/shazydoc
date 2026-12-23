@@ -47,6 +47,9 @@ const (
 	// The Gemini app registers 6 (3 Google hosts x 2 paths).
 	maxRedirectURIs = 10
 	maxClientName   = 100
+	// The Gemini app sends a state of about 1,100 characters. The whole
+	// authorize query must stay under 3,000 so it fits the sign-in cookie.
+	maxState = 2048
 
 	scopeRead  = "notes:read"
 	scopeWrite = "notes:write"
@@ -503,7 +506,7 @@ func (h *Handler) parseAuthRequest(ctx context.Context, q url.Values) (authReque
 		return a, "This app asked to send you back to an address it didn't register, so Shazydoc stopped here.", nil, nil
 	}
 	a.State = q.Get("state")
-	if len(a.State) > 1000 {
+	if len(a.State) > maxState {
 		return a, "", &redirectError{"invalid_request", "state is too long"}, nil
 	}
 	if q.Get("response_type") != "code" {
@@ -569,6 +572,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(r.URL.RawQuery) > 3000-len("/oauth/authorize?") {
+		h.cfg.Log.Warn("oauth authorize refused", "reason", "query too long", "query_len", len(r.URL.RawQuery))
 		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: "The request from the app is too long."})
 		return
 	}
@@ -579,10 +583,12 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if problem != "" {
+		h.cfg.Log.Warn("oauth authorize refused", "reason", problem, "client_name", a.Client.Name, "redirect_uri", cut(a.RedirectURI, 200))
 		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Can't connect this app", Text: problem})
 		return
 	}
 	if rerr != nil {
+		h.cfg.Log.Warn("oauth authorize refused", "reason", rerr.desc, "client_name", a.Client.Name, "state_len", len(r.URL.Query().Get("state")))
 		h.sendBack(w, r, a, url.Values{"error": {rerr.code}, "error_description": {rerr.desc}})
 		return
 	}
@@ -819,11 +825,13 @@ func (h *Handler) handleToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
+		h.cfg.Log.Warn("oauth token refused", "reason", "unknown client or wrong credentials", "grant_type", r.PostForm.Get("grant_type"))
 		w.Header().Set("WWW-Authenticate", `Basic realm="shazydoc"`)
 		oauthError(w, http.StatusUnauthorized, "invalid_client", "Unknown client or wrong client credentials.")
 		return
 	}
 	if res := r.PostForm.Get("resource"); res != "" && !h.ourResource(res) {
+		h.cfg.Log.Warn("oauth token refused", "reason", "other resource", "client_name", c.Name, "resource", cut(res, 200))
 		oauthError(w, http.StatusBadRequest, "invalid_target", "This server only issues tokens for "+h.resourceURL()+".")
 		return
 	}
@@ -833,6 +841,7 @@ func (h *Handler) handleToken(w http.ResponseWriter, r *http.Request) {
 	case "refresh_token":
 		h.refresh(w, r, c)
 	default:
+		h.cfg.Log.Warn("oauth token refused", "reason", "unsupported grant_type", "client_name", c.Name, "grant_type", cut(r.PostForm.Get("grant_type"), 200))
 		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "Use authorization_code or refresh_token.")
 	}
 }
@@ -858,6 +867,7 @@ func (h *Handler) exchangeCode(w http.ResponseWriter, r *http.Request, c oauthCl
 	code := r.PostForm.Get("code")
 	verifier := r.PostForm.Get("code_verifier")
 	if code == "" || len(code) > 100 || !validVerifier(verifier) {
+		h.cfg.Log.Warn("oauth token refused", "reason", "missing code or bad code_verifier", "client_name", c.Name, "verifier_len", len(verifier))
 		oauthError(w, http.StatusBadRequest, "invalid_request", "code and a PKCE code_verifier are required.")
 		return
 	}
@@ -946,6 +956,9 @@ func (h *Handler) exchangeCode(w http.ResponseWriter, r *http.Request, c oauthCl
 	if err == nil && replay != "" {
 		err = replay
 	}
+	if err == nil {
+		h.cfg.Log.Info("oauth app connected", "client_name", c.Name, "scope", scope)
+	}
 	h.tokenReply(w, access, refresh, scope, err)
 }
 
@@ -958,6 +971,7 @@ func newRefresh() (string, []byte) {
 func (h *Handler) refresh(w http.ResponseWriter, r *http.Request, c oauthClient) {
 	rt := r.PostForm.Get("refresh_token")
 	if !strings.HasPrefix(rt, refreshPrefix) || len(rt) != len(refreshPrefix)+43 {
+		h.cfg.Log.Warn("oauth token refused", "reason", "malformed refresh token", "client_name", c.Name)
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "The refresh token is invalid.")
 		return
 	}
@@ -1033,6 +1047,7 @@ func (a authRequest) access() string {
 func (h *Handler) tokenReply(w http.ResponseWriter, access, refresh, scope string, err error) {
 	var ge grantError
 	if errors.As(err, &ge) {
+		h.cfg.Log.Warn("oauth token refused", "reason", ge.Error())
 		oauthError(w, http.StatusBadRequest, "invalid_grant", ge.Error())
 		return
 	}
