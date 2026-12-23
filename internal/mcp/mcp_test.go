@@ -18,6 +18,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/aidocs"
 	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/db"
+	"github.com/yusufardbill/shazydoc/internal/events"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 )
 
@@ -52,6 +53,7 @@ const testSchema = "mcp_test"
 type env struct {
 	t    *testing.T
 	pool *pgxpool.Pool
+	hub  *events.Hub
 	h    *Handler
 	srv  *httptest.Server
 	ai   *httptest.Server // aidocs: review queue, feed
@@ -98,6 +100,8 @@ func setup(t *testing.T) *env {
 		return identity.Identity{UserID: id, Email: email}, true
 	}
 	aiHandler, aiStore := aidocs.New(pool, aidocs.Config{Auth: auth, Log: slog.New(slog.NewTextHandler(testLog(), nil))})
+	e.hub = events.NewHub()
+	aiStore.OnQueueChange(events.ReviewChanged(pool, e.hub, slog.New(slog.NewTextHandler(testLog(), nil))))
 	e.ai = httptest.NewServer(aiHandler)
 	t.Cleanup(e.ai.Close)
 	e.h = New(pool, Config{

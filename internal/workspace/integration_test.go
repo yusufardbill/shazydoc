@@ -302,6 +302,25 @@ func TestMembershipManagement(t *testing.T) {
 	ws := e.create(owner, "Team")
 	editor := e.join(owner, ws.ID, "editor@example.com", workspace.RoleEditor)
 
+	// The list counts open AI proposals for owners and editors, never viewers.
+	viewer := e.join(owner, ws.ID, "viewer@example.com", workspace.RoleViewer)
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO ai_proposals (workspace_id, note_id, kind, base_version, author_type)
+		VALUES ($1, 'n1', 'mismatch', 1, 'ai-agent'), ($1, 'n2', 'mismatch', 1, 'ai-agent')`, ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO ai_proposals (workspace_id, note_id, kind, base_version, author_type, status)
+		VALUES ($1, 'n3', 'mismatch', 1, 'ai-agent', 'resolved')`, ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	for user, want := range map[string]int{owner: 2, editor: 2, viewer: 0} {
+		var l workspace.List
+		e.must(http.StatusOK, user, http.MethodGet, "/api/workspaces", nil, &l)
+		if len(l.Workspaces) != 1 || l.Workspaces[0].ReviewOpen != want {
+			t.Fatalf("review_open for %s: %+v", user, l.Workspaces)
+		}
+	}
+	e.must(http.StatusOK, owner, http.MethodDelete, "/api/workspaces/"+ws.ID+"/members/"+viewer, nil, nil)
+
 	// Only the owner manages members.
 	for _, c := range []struct {
 		method, path string

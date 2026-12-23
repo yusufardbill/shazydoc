@@ -40,7 +40,7 @@ const st = {
 
 export const syncStatus = () => ({ ...st, on: isOn(), signedIn: !!session, overLimit: overLimit.size });
 export const onSyncStatus = (fn) => listeners.add(fn);
-const emit = () => listeners.forEach((fn) => fn(syncStatus()));
+const emit = () => { updateEvents(); listeners.forEach((fn) => fn(syncStatus())); };
 const isOn = () => !!session && (st.available || st.readOnly) && st.linkedTo === session.email;
 
 class HttpError extends Error {
@@ -436,4 +436,76 @@ async function pull(scope, cursor) {
     await commit(plans, scope, [{ key: scope.cursorKey, value: cursor }]);
     if (!res.more) return;
   }
+}
+
+// ---------- live review counts ----------
+// While the account owns or edits a workspace with an active plan, one
+// EventSource on /api/events tells this tab when a workspace's AI review
+// queue changed. The event carries only the workspace id: the counts come
+// from /api/workspaces, which checks access as usual. EventSource reconnects
+// by itself; each reconnect refetches the counts, so a missed event only
+// delays the badge.
+let events = null;
+let eventsOpened = false;
+let eventsRetryAt = 0;
+let countsTimer = null;
+const countsFor = new Set();
+const reviewListeners = new Set();
+export const onReviewChange = (fn) => reviewListeners.add(fn);
+const reviewable = () => st.workspaces.some((w) => w.role !== 'viewer' && !w.read_only);
+
+function updateEvents() {
+  const want = !!session && reviewable() && typeof EventSource !== 'undefined';
+  if (!want) {
+    if (events) { events.close(); events = null; }
+    return;
+  }
+  if (events || Date.now() < eventsRetryAt) return;
+  eventsOpened = false;
+  const es = new EventSource('/api/events');
+  events = es;
+  es.addEventListener('ready', () => {
+    // The first connect comes with a sync anyway; a reconnect may have missed events.
+    if (eventsOpened) refreshReviewCounts();
+    eventsOpened = true;
+  });
+  es.addEventListener('review', (e) => {
+    let ws = null;
+    try { ws = JSON.parse(e.data).workspace || null; } catch { /* ignore */ }
+    refreshReviewCounts(ws);
+  });
+  es.addEventListener('error', () => {
+    // A refused stream (signed out, too many tabs) closes for good: try again later.
+    if (es.readyState === EventSource.CLOSED && events === es) {
+      events = null;
+      eventsRetryAt = Date.now() + 60000;
+    }
+  });
+}
+
+// Refetch the review counts (coalescing bursts), then tell listeners which
+// workspace changed (null: any).
+export function refreshReviewCounts(wsId = null) {
+  countsFor.add(wsId);
+  clearTimeout(countsTimer);
+  countsTimer = setTimeout(async () => {
+    const changed = [...countsFor];
+    countsFor.clear();
+    if (!session) return;
+    try {
+      const list = await api('GET', '/api/workspaces');
+      const fresh = list.workspaces || [];
+      const ids = (l) => l.map((w) => w.id).join();
+      if (ids(fresh) !== ids(st.workspaces)) {
+        scheduleSync(0); // membership changed: a full sync updates everything
+      } else {
+        const byId = new Map(fresh.map((w) => [w.id, w.review_open || 0]));
+        st.workspaces = st.workspaces.map((w) => ({ ...w, review_open: byId.get(w.id) ?? 0 }));
+        emit();
+      }
+    } catch {
+      return;
+    }
+    for (const id of changed) reviewListeners.forEach((fn) => fn(id));
+  }, 250);
 }

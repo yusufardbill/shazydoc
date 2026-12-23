@@ -46,6 +46,8 @@ Cloud sync needs no extra service: it uses the same database. The migration adds
 
 Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (without SMTP the invite link is only in the logs, but the invited person also sees the invite in their Account drawer).
 
+**Live review counts (SSE).** Owners and editors keep one Server-Sent Events stream open at `/api/events`, so the sidebar's **AI review** count updates when an AI files a proposal or report, or someone decides one. Dokploy's Traefik streams responses by default, so there is nothing to set. If you add a compression or buffering middleware to this router, or another proxy (nginx) in front, make sure `/api/events` isn't buffered; the app sends `X-Accel-Buffering: no` and `Cache-Control: no-store`. The stream sends a heartbeat every 25 seconds and closes after 15 minutes (the browser reconnects and signs in again), so proxy idle timeouts of a minute or more are fine. The event hub lives in the app process: run **one replica**. Several replicas would need the events passed between them (Postgres `LISTEN/NOTIFY`), which isn't built; without it the counts still update on the next sync.
+
 Payments are on hold: no payment integration is built yet. It will use an official payment gateway, chosen later (see `docs/planning/phase-1.md` M5).
 
 Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy's environment settings, never in the repo (`.env` files are git-ignored). Turn on GitHub secret scanning for the repository (Settings → Code security).

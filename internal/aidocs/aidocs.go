@@ -107,6 +107,18 @@ type Store struct {
 	propRL *ratelimit.Limiter
 	flagRL *ratelimit.Limiter
 	now    func() time.Time
+	// onQueue, when set, is told (in its own goroutine) that a workspace's
+	// review queue changed: a proposal or report came in or was decided.
+	onQueue func(wsID string)
+}
+
+// OnQueueChange sets the hook that hears about review queue changes.
+func (s *Store) OnQueueChange(fn func(wsID string)) { s.onQueue = fn }
+
+func (s *Store) queueChanged(wsID string) {
+	if s.onQueue != nil {
+		go s.onQueue(wsID)
+	}
 }
 
 // NewStore returns the store.
@@ -341,6 +353,9 @@ func (s *Store) Propose(ctx context.Context, c Caller, noteID string, base int, 
 		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: c.WorkspaceID, ActorID: c.UserID, Action: audit.AIProposalCreate,
 			Detail: map[string]any{"proposal_id": id, "note_id": noteID, "kind": "update", "token_id": c.TokenID, "findings": len(findings)}})
 	})
+	if err == nil {
+		s.queueChanged(c.WorkspaceID)
+	}
 	return id, findings, err
 }
 
@@ -375,6 +390,9 @@ func (s *Store) Flag(ctx context.Context, c Caller, noteID, message string) (str
 		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: c.WorkspaceID, ActorID: c.UserID, Action: audit.AIProposalCreate,
 			Detail: map[string]any{"proposal_id": id, "note_id": noteID, "kind": "mismatch", "token_id": c.TokenID}})
 	})
+	if err == nil {
+		s.queueChanged(c.WorkspaceID)
+	}
 	return id, err
 }
 
@@ -530,7 +548,7 @@ func (s *Store) Decide(ctx context.Context, wsID, userID, id, action string, ack
 }
 
 func (s *Store) mark(ctx context.Context, wsID, userID, id, status string) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE ai_proposals SET status = $3, decided_by = $4, decided_at = now()
 			WHERE id = $1 AND workspace_id = $2 AND status = 'open'`, id, wsID, status, userID)
 		if err != nil {
@@ -542,6 +560,10 @@ func (s *Store) mark(ctx context.Context, wsID, userID, id, status string) error
 		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: userID, Action: audit.AIProposalDecide,
 			Detail: map[string]any{"proposal_id": id, "status": status}})
 	})
+	if err == nil {
+		s.queueChanged(wsID)
+	}
+	return err
 }
 
 // nonce makes pack delimiters unguessable, so document text can't close them.

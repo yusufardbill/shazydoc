@@ -32,6 +32,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/auth"
 	"github.com/yusufardbill/shazydoc/internal/billing"
 	"github.com/yusufardbill/shazydoc/internal/db"
+	"github.com/yusufardbill/shazydoc/internal/events"
 	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/mcp"
 	"github.com/yusufardbill/shazydoc/internal/notesync"
@@ -182,6 +183,8 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 					os.Exit(1)
 				}
 				ai, aiStore := aidocs.New(pool, aidocs.Config{Auth: id, ClientIP: svc.ClientIP, Log: log})
+				hub := events.NewHub()
+				aiStore.OnQueueChange(events.ReviewChanged(pool, hub, log))
 				api.set(apiMux(svc, routes{
 					ai:    ai,
 					notes: notesync.New(pool, id, plans.QuotaFor, log),
@@ -199,6 +202,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 						Page: page, ReportURL: cfg.AdminContact, Log: log,
 					}),
 					account: account.New(pool, account.Config{Auth: id, ClearSession: auth.ClearSession, Log: log}),
+					events:  events.Handler(hub, id),
 					admin:   admin.New(pool, admin.Config{Auth: id, Admins: billing.ParseEmails(os.Getenv("ADMIN_EMAILS")), Plans: plans, Log: log}),
 				}))
 				go svc.RunCleanup(ctx)
@@ -237,7 +241,7 @@ func migrate(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool) error {
 }
 
 type routes struct {
-	notes, workspaces, mcp, billing, shares, account, ai, admin http.Handler
+	notes, workspaces, mcp, billing, shares, account, ai, admin, events http.Handler
 }
 
 // apiMux sends each API area to its handler and everything else to accounts.
@@ -262,6 +266,7 @@ func apiMux(accounts http.Handler, r routes) http.Handler {
 	m.Handle("/api/account", r.account)
 	m.Handle("/api/account/", r.account)
 	m.Handle("/api/admin/", r.admin)
+	m.Handle("/api/events", r.events)
 	m.Handle("/", accounts)
 	return m
 }

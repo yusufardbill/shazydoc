@@ -22,6 +22,7 @@ const P = {
   bolt: ['M13 3L5 14h6l-1 7 8-11h-6z'],
   user: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 20a8 8 0 0 1 16 0'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
+  review: ['M4 13l2.5-8h11l2.5 8', 'M4 13v6h16v-6', 'M4 13h5l1.5 2h3l1.5-2h5'],
 };
 
 export function icon(name, cls = 'ico') {

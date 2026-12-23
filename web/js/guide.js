@@ -211,7 +211,7 @@ Workspaces can show each role only the notes meant for it.
 
 **AI Context Pack.** Export, then **AI Context Pack…**, builds one Markdown file for a lens, ready to paste into an AI chat. It warns you if it finds something that looks like a secret.
 
-**Workspace AI tokens.** A Read & Feedback token reads verified, AI-safe notes for your lens and can report a mismatch. A Developer token can also propose an update. Proposals and reports wait in the workspace's **AI review queue** (open the workspace from the account menu); the AI never writes a workspace note directly.
+**Workspace AI tokens.** A Read & Feedback token reads verified, AI-safe notes for your lens and can report a mismatch. A Developer token can also propose an update. Proposals and reports wait in the workspace's **AI review queue**: owners and editors see **AI review** in the sidebar while the workspace is open, with a count that updates live. The AI never writes a workspace note directly.
 `],
 ];
 

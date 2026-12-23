@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/yusufardbill/shazydoc/internal/events"
 )
 
 // aiAPI calls the aidocs handler (review queue, feed approvals).
@@ -173,8 +176,30 @@ func TestWorkspaceAI(t *testing.T) {
 	if r := propose(map[string]any{"id": "doc-checkout", "base_version": 1, "content_md": dropped}); !r.Result.IsError {
 		t.Fatalf("dropping a hidden block was accepted: %+v", r)
 	}
+	// Owners and editors get a live nudge when the queue changes; viewers don't.
+	ownerCh, done1, _ := e.hub.Subscribe(owner)
+	defer done1()
+	editorCh, done2, _ := e.hub.Subscribe(editor)
+	defer done2()
+	viewerCh, done3, _ := e.hub.Subscribe(viewer)
+	defer done3()
 	if r := propose(map[string]any{"id": "doc-checkout", "base_version": 1, "content_md": edited, "message": "Rotation is hourly now.", "role": "owner"}); r.Result.IsError {
 		t.Fatalf("propose: %s", r.text())
+	}
+	for name, ch := range map[string]<-chan events.Event{"owner": ownerCh, "editor": editorCh} {
+		select {
+		case ev := <-ch:
+			if ev.Type != "review" || ev.Workspace != ws {
+				t.Fatalf("%s event: %+v", name, ev)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s got no review event", name)
+		}
+	}
+	select {
+	case ev := <-viewerCh:
+		t.Fatalf("viewer got %+v", ev)
+	case <-time.After(200 * time.Millisecond):
 	}
 
 	// Review queue: owners and editors only; accepting writes through the

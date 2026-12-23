@@ -3,7 +3,7 @@
 // The server enforces every rule; this only offers what the role allows.
 // User strings only ever reach the DOM through text nodes.
 import { plural, relativeTime } from './notes.js';
-import { syncStatus, syncNow, forgetWorkspaces } from './sync.js';
+import { syncStatus, syncNow, forgetWorkspaces, onReviewChange } from './sync.js';
 import { lineDiff, compact, revealHidden } from './diff.js';
 
 let ctx = null; // { el, toast, api, rerender, openSpace, closeDrawer, email }
@@ -13,15 +13,23 @@ let mcp = null; // { enabled, tokens, endpoint } once loaded
 let secret = null; // { token, value, feed } shown once after create or rotate
 let reviewing = null; // workspace id whose AI review queue is open
 let review = null; // { open: [...], done: [...] | null }
+let reviewNext = null; // workspace id to open the review queue for, once the drawer loads
 let feedCheck = null; // { token, findings, held } for a feedback token
 
-export function initTeamUI(c) { ctx = c; }
+export function initTeamUI(c) {
+  ctx = c;
+  // A new proposal or report, or someone else's decision: reload the open queue.
+  onReviewChange((wsId) => {
+    if (reviewing && review && (!wsId || wsId === reviewing)) loadReview();
+  });
+}
 
 // Called when the drawer opens or the account changes.
 export async function loadTeamData() {
   managing = null;
   manageData = null;
-  reviewing = null;
+  reviewing = reviewNext;
+  reviewNext = null;
   review = null;
   feedCheck = null;
   try {
@@ -29,6 +37,18 @@ export async function loadTeamData() {
   } catch {
     mcp = null;
   }
+  if (reviewing) await loadReview(false);
+}
+
+// Show a workspace's review queue: now, and again after the drawer's
+// loadTeamData (which otherwise resets the view).
+export function queueReview(id) {
+  managing = null;
+  manageData = null;
+  reviewing = id;
+  reviewNext = id;
+  review = null;
+  loadReview(false);
 }
 
 export function resetTeamUI() {
@@ -377,7 +397,7 @@ function proposalCard(p, handled) {
   const stale = update && p.note_version !== p.base_version;
   const base = `/api/review/${encodeURIComponent(reviewing)}/${encodeURIComponent(p.id)}`;
   const card = el('div', { class: 'acct-card proposal' },
-    el('p', { class: 'acct-strong' }, `${update ? 'Proposed edit' : 'Mismatch report'}: ${p.note_title || p.note_id}`),
+    el('p', { class: 'acct-strong' }, `${update ? 'Proposed edit' : 'Mismatch report'}: ${p.note_title || 'Untitled'}`),
     el('p', { class: 'device-meta' }, `AI agent with ${p.author || 'a removed member'}'s token`
       + `${p.lens ? ` · ${p.lens} lens` : ''} · ${relativeTime(p.created_at, now)}`
       + (handled ? ` · ${p.status}${p.decided_by ? ` by ${p.decided_by}` : ''}` : '')));

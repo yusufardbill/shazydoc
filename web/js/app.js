@@ -12,7 +12,7 @@ import { WELCOME } from './welcome.js';
 import { GUIDE_TAG, guideNotes } from './guide.js';
 import { TEMPLATES, PACKS, titleRange } from './templates.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
-import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
+import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount, openReviewQueue } from './account.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, fetchImage } from './sync.js';
 import { mergeHistory } from './syncplan.js';
@@ -162,6 +162,20 @@ function renderSpaces() {
   if (ws) note.textContent = ws.read_only ? 'Read-only: plan ended' : ws.role === 'viewer' ? 'View only' : ws.role === 'owner' ? 'Owner' : 'Editor';
   $('[data-action="new-note"]').disabled = !canWrite();
   $('[data-action="new-from-template"]').disabled = !canWrite();
+  renderReviewNav();
+}
+
+// The AI review queue sits in the sidebar for owners and editors of a
+// workspace whose plan is active; the count updates live (sync.js).
+function renderReviewNav() {
+  const ws = workspaceOf(spaceId());
+  const show = !!ws && !ws.read_only && ws.role !== 'viewer';
+  const nav = $('#review-nav');
+  nav.hidden = !show;
+  const n = show ? ws.review_open || 0 : 0;
+  $('#review-count').textContent = n || '';
+  nav.classList.toggle('has-items', n > 0);
+  nav.setAttribute('aria-label', n ? `AI review, ${n} waiting` : 'AI review');
 }
 
 // ---------- rendering ----------
@@ -918,6 +932,12 @@ const actionHandlers = {
   'open-data': openData,
   'close-dialog': () => { $('#data-dialog').hidden = true; },
   'open-account': () => { app.classList.remove('sidebar-open'); toggleAccount(); },
+  'open-review': () => {
+    const ws = workspaceOf(spaceId());
+    if (!ws) return;
+    app.classList.remove('sidebar-open');
+    openReviewQueue(ws.id);
+  },
   'close-account': closeAccount,
   'backup-zip': () => backup('zip'),
   'backup-json': () => backup('json'),
@@ -1188,6 +1208,7 @@ async function boot() {
   onSyncStatus((s) => {
     if (s.checked) syncKnown = true;
     renderStorage();
+    renderReviewNav();
     const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only]));
     if (key === wsKey) return;
     wsKey = key;

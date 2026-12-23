@@ -6,7 +6,7 @@
 import { relativeTime, plural } from './notes.js';
 import { icon } from './icons.js';
 import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, refreshSyncStatus } from './sync.js';
-import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut } from './teamui.js';
+import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut, queueReview } from './teamui.js';
 import { initPlanUI, loadPlanData, resetPlanUI, planCard, sharesSection, dataSection, openPricing } from './planui.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -68,6 +68,12 @@ export function openAccount() {
 export function refreshAccount() { return refresh().catch(() => {}); }
 
 export function toggleAccount() { if (isAccountOpen()) closeAccount(); else openAccount(); }
+
+// Opens the drawer on a workspace's AI review queue (the sidebar's AI review).
+export function openReviewQueue(wsId) {
+  queueReview(wsId);
+  if (isAccountOpen()) render(); else openAccount();
+}
 
 function localCard() {
   return el('div', { class: 'acct-card acct-sync' },

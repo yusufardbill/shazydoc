@@ -39,6 +39,9 @@ type Workspace struct {
 	// caller may, now: allowed role and a plan that includes sharing.
 	ShareRole string `json:"share_role"`
 	CanShare  bool   `json:"can_share"`
+	// ReviewOpen counts open AI proposals and reports in the review queue,
+	// for owners and editors (always 0 for viewers).
+	ReviewOpen int `json:"review_open"`
 }
 
 // Invite is a pending invite. Email is set for the owner's view; Workspace
@@ -162,7 +165,9 @@ func (st *Store) tx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) (List, error) {
 	out := List{Workspaces: []Workspace{}, Invites: []Invite{}}
 	rows, err := st.db.Query(ctx, `SELECT w.id::text, w.name, m.role, w.plan, m.lens, w.share_role,
-			(SELECT count(*) FROM workspace_members x WHERE x.workspace_id = w.id)
+			(SELECT count(*) FROM workspace_members x WHERE x.workspace_id = w.id),
+			CASE WHEN m.role = 'viewer' THEN 0
+				ELSE (SELECT count(*) FROM ai_proposals p WHERE p.workspace_id = w.id AND p.status = 'open') END
 		FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.user_id = $1 ORDER BY lower(w.name), w.id`, id.UserID)
 	if err != nil {
@@ -170,7 +175,7 @@ func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) 
 	}
 	ws, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Workspace, error) {
 		var w Workspace
-		err := r.Scan(&w.ID, &w.Name, &w.Role, &w.Plan, &w.Lens, &w.ShareRole, &w.Members)
+		err := r.Scan(&w.ID, &w.Name, &w.Role, &w.Plan, &w.Lens, &w.ShareRole, &w.Members, &w.ReviewOpen)
 		return withLimits(w), err
 	})
 	if err != nil {
