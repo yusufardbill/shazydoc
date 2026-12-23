@@ -3,7 +3,8 @@
 // The server enforces every rule; this only offers what the role allows.
 // User strings only ever reach the DOM through text nodes.
 import { plural, relativeTime } from './notes.js';
-import { syncStatus, syncNow, forgetWorkspaces } from './sync.js';
+import { syncStatus, syncNow, forgetWorkspaces, refreshReviewCounts } from './sync.js';
+import { PROMPTS, serverName } from './prompts.js';
 import { lineDiff, compact, revealHidden } from './diff.js';
 
 let ctx = null; // { el, toast, api, rerender, openSpace, closeDrawer, email }
@@ -353,6 +354,7 @@ function copyButton(text, label = 'Copy') {
 
 const SCOPES = {
   read: 'Personal notes · read-only',
+  propose: 'Personal notes · propose only',
   write: 'Personal notes · read & write',
   feedback: 'Read & feedback',
   developer: 'Developer (proposals)',
@@ -368,7 +370,16 @@ function tokenLabel(t) {
 }
 
 function endpointFor(scope) {
-  return (scope === 'read' || scope === 'write' ? mcp.endpoint : mcp.endpoints?.[scope]) || mcp.endpoint;
+  return (PERSONAL.includes(scope) ? mcp.endpoint : mcp.endpoints?.[scope]) || mcp.endpoint;
+}
+const PERSONAL = ['read', 'propose', 'write'];
+
+// The copy-ready prompts, each with its own Copy button.
+function promptList(server) {
+  const { el } = ctx;
+  return el('ul', { class: 'devices' }, PROMPTS.map((p) => el('li', { class: 'device' },
+    el('div', { class: 'device-main' }, el('span', { class: 'device-name' }, p.title), el('span', { class: 'device-meta' }, p.hint)),
+    copyButton(p.text(server)))));
 }
 
 async function openFeedCheck(t) {
@@ -413,9 +424,9 @@ export function aiSection() {
   if (!mcp || (!mcp.enabled && !workspaces.length && !mcp.tokens?.length)) return null;
   const box = el('div', { class: 'acct-section' },
     el('p', { class: 'acct-label' }, 'AI access (MCP)'),
-    el('p', { class: 'acct-text muted' }, 'Let an AI app use your notes through MCP. A personal token is read-only, or read & write: it can then create notes and edit them, and the version it replaces stays in the note\'s history. It can\'t delete notes. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
+    el('p', { class: 'acct-text muted' }, 'Let an AI app use your notes through MCP. A personal token is read-only; propose only, so new notes and edits wait for you in AI review; or read & write: it can then create notes and edit them, and the version it replaces stays in the note\'s history. No token can delete notes. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
   if (mcp.enabled && mcp.oauth && mcp.endpoint) {
-    box.append(el('p', { class: 'acct-text muted' }, 'Apps that sign in for you, like a custom connector in claude.ai, only need the server URL. They send you here to sign in and pick read-only or read & write, and they show up below as connected apps.'),
+    box.append(el('p', { class: 'acct-text muted' }, 'Apps that sign in for you, like a custom connector in claude.ai, only need the server URL. They send you here to sign in and pick read-only, propose only or read & write, and they show up below as connected apps.'),
       el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: mcp.endpoint, 'aria-label': 'Server URL', onfocus: (e) => e.target.select() }), copyButton(mcp.endpoint)));
   }
   if (mcp.enabled && mcp.limits?.calls_per_day) {
@@ -435,7 +446,7 @@ export function aiSection() {
   if (secret) {
     const scope = secret.token.scope || 'read';
     const endpoint = endpointFor(scope);
-    const cmd = `claude mcp add --transport http shazydoc${scope === 'read' || scope === 'write' ? '' : `-${scope}`} ${endpoint} --header "Authorization: Bearer ${secret.value}"`;
+    const cmd = `claude mcp add --transport http ${serverName(scope)} ${endpoint} --header "Authorization: Bearer ${secret.value}"`;
     const card = el('div', { class: 'acct-card secret-box' },
       el('p', { class: 'acct-strong' }, `Token for ${secret.token.name}`),
       el('p', { class: 'acct-text acct-warn' }, 'Copy it now. It won\'t be shown again.'),
@@ -448,11 +459,19 @@ export function aiSection() {
       card.append(el('p', { class: 'acct-text' }, 'Read-Only Feed URL (for AI tools that read a link; anyone with it can read the feed)'),
         el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: secret.feed, 'aria-label': 'Feed URL', onfocus: (e) => e.target.select() }), copyButton(secret.feed)));
     }
-    card.append(el('div', { class: 'acct-row' }, copyButton(cmd, 'Copy command'),
-      el('button', { class: 'text-btn', onclick: () => { secret = null; ctx.rerender(); } }, 'Done')));
+    card.append(el('div', { class: 'acct-row' }, copyButton(cmd, 'Copy command')),
+      el('p', { class: 'acct-text' }, 'Prompts to paste into your AI agent'),
+      promptList(serverName(scope)),
+      el('div', { class: 'acct-row' }, el('button', { class: 'text-btn', onclick: () => { secret = null; ctx.rerender(); } }, 'Done')));
     box.append(card);
   }
   if (feedCheck) box.append(feedCheckCard());
+  if (!secret && (mcp.enabled || workspaces.length)) {
+    box.append(el('details', { class: 'acct-details' },
+      el('summary', {}, 'Prompts for AI agents'),
+      el('p', { class: 'acct-text muted' }, 'Paste one into Claude Code, Cursor, Codex or any MCP client connected to Shazydoc. They assume the server is named "shazydoc"; change the name if yours differs.'),
+      promptList('shazydoc')));
+  }
 
   if (mcp.tokens.length) {
     const now = new Date();
@@ -486,7 +505,7 @@ export function aiSection() {
   }
 
   const access = el('select', { class: 'field', 'aria-label': 'Access' });
-  if (mcp.enabled) access.append(el('option', { value: 'read' }, SCOPES.read), el('option', { value: 'write' }, SCOPES.write));
+  if (mcp.enabled) access.append(...PERSONAL.map((v) => el('option', { value: v }, SCOPES[v])));
   for (const w of workspaces) {
     access.append(el('option', { value: `feedback:${w.id}` }, `${w.name} · ${SCOPES.feedback}`));
     if (w.role !== 'viewer') access.append(el('option', { value: `developer:${w.id}` }, `${w.name} · ${SCOPES.developer}`));
@@ -504,11 +523,12 @@ export function aiSection() {
     const [scope, workspaceId] = access.value.split(':');
     const body = { name: n, days: Number(days.value) };
     if (workspaceId) Object.assign(body, { scope, workspace_id: workspaceId });
-    else if (scope === 'write') body.scope = 'write';
+    else if (scope !== 'read') body.scope = scope;
     act(submit, async () => {
       const r = await ctx.api('POST', '/api/mcp/tokens', body);
       secret = { token: r.token, value: r.secret, feed: r.feed_url || null };
       await loadTokens();
+      if (scope === 'propose') refreshReviewCounts('personal'); // shows AI review in the sidebar
     });
   } }, access, name, el('div', { class: 'acct-row' }, days, submit)));
   return box;

@@ -499,3 +499,35 @@ func TestPlanEndedWorkspaceIsReadOnly(t *testing.T) {
 		t.Fatalf("list: %+v", list)
 	}
 }
+
+func TestPersonalReviewInList(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	me := e.user("solo@example.com")
+	var l struct {
+		PersonalReview workspace.PersonalReview `json:"personal_review"`
+	}
+	e.must(http.StatusOK, me, http.MethodGet, "/api/workspaces", nil, &l)
+	if l.PersonalReview.Show || l.PersonalReview.Open != 0 {
+		t.Fatalf("no propose token yet: %+v", l.PersonalReview)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, scope, token_hash, hint, expires_at)
+		VALUES ($1, 'Agent', 'propose', 'h1', 'abcd', now() + interval '1 day')`, me); err != nil {
+		t.Fatal(err)
+	}
+	e.must(http.StatusOK, me, http.MethodGet, "/api/workspaces", nil, &l)
+	if !l.PersonalReview.Show || l.PersonalReview.Open != 0 {
+		t.Fatalf("with a propose token: %+v", l.PersonalReview)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO ai_proposals (user_id, note_id, kind, base_version, author_type)
+		VALUES ($1, 'n1', 'create', 0, 'ai-agent'), ($1, 'n2', 'create', 0, 'ai-agent')`, me); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE mcp_tokens SET revoked_at = now() WHERE user_id = $1`, me); err != nil {
+		t.Fatal(err)
+	}
+	e.must(http.StatusOK, me, http.MethodGet, "/api/workspaces", nil, &l)
+	if !l.PersonalReview.Show || l.PersonalReview.Open != 2 {
+		t.Fatalf("token revoked, items left: %+v", l.PersonalReview)
+	}
+}

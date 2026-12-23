@@ -2,7 +2,7 @@
 // browsers over Server-Sent Events (GET /api/events), so the sidebar's AI
 // review count updates without a refresh.
 //
-// An event only names a workspace. It carries no note content and no count:
+// An event only names a workspace ("personal" for the account's own queue). It carries no note content and no count:
 // the browser then reloads the count through the normal, authorized
 // GET /api/workspaces. Recipients are looked up when the event is published,
 // so a member who lost the role stops getting nudges at once.

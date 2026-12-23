@@ -42,9 +42,11 @@ var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
       {{else}}
         <fieldset class="auth-choice">
           <legend>What can it do?</legend>
-          <label><input type="radio" name="access" value="read"{{if not .Write}} checked{{end}}>
+          <label><input type="radio" name="access" value="read"{{if eq .Access "read"}} checked{{end}}>
             <span><strong>Read only</strong><br>List, read and search your notes.</span></label>
-          <label><input type="radio" name="access" value="write"{{if .Write}} checked{{end}}>
+          <label><input type="radio" name="access" value="propose"{{if eq .Access "propose"}} checked{{end}}>
+            <span><strong>Propose only</strong><br>Also suggest new notes and edits. Nothing changes until you accept it in AI review.</span></label>
+          <label><input type="radio" name="access" value="write"{{if eq .Access "write"}} checked{{end}}>
             <span><strong>Read &amp; write</strong><br>Also create notes and edit them. The old version stays in note history.</span></label>
         </fieldset>
       {{end}}
@@ -76,7 +78,7 @@ type oauthPage struct {
 
 	// Consent page.
 	Consent    bool
-	Write      bool // read & write starts selected (the app asked for it)
+	Access     string // the access that starts selected: read, propose or write (what the app asked for)
 	CSRF       string
 	Params     []hiddenField
 	ReturnHost string

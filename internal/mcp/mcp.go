@@ -71,6 +71,9 @@ type Config struct {
 	RememberNext func(w http.ResponseWriter, path string)
 	// GoogleSignIn shows "Continue with Google" on the OAuth sign-in page.
 	GoogleSignIn bool
+	// OnPersonalQueue, when set, hears (in its own goroutine) that a user's
+	// own AI review queue changed.
+	OnPersonalQueue func(userID string)
 }
 
 // Handler serves /mcp and /api/mcp/tokens.
@@ -83,6 +86,8 @@ type Handler struct {
 	ipRL     *ratelimit.Limiter // per address, before auth
 	manageRL *ratelimit.Limiter // token management, per user
 	tokenRL  *ratelimit.Limiter // OAuth token endpoint, per address
+	// proposeRL and flagRL limit Propose only tokens, per token.
+	proposeRL, flagRL *ratelimit.Limiter
 	// registerRL limits OAuth client registrations, per address.
 	registerRL *ratelimit.Limiter
 	// fetchMetadata reads an OAuth client metadata document (tests swap it).
@@ -102,14 +107,16 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 		cfg.Quota = func(context.Context, identity.Identity) (billing.Quota, error) { return billing.PaidQuota, nil }
 	}
 	h := &Handler{
-		db:       pool,
-		notes:    notesync.NewStore(pool),
-		cfg:      cfg,
-		mux:      http.NewServeMux(),
-		callRL:   ratelimit.New(callsPerMinute, time.Minute),
-		ipRL:     ratelimit.New(240, time.Minute),
-		manageRL: ratelimit.New(30, time.Minute),
-		tokenRL:  ratelimit.New(60, time.Minute),
+		db:        pool,
+		notes:     notesync.NewStore(pool),
+		cfg:       cfg,
+		mux:       http.NewServeMux(),
+		callRL:    ratelimit.New(callsPerMinute, time.Minute),
+		ipRL:      ratelimit.New(240, time.Minute),
+		manageRL:  ratelimit.New(30, time.Minute),
+		tokenRL:   ratelimit.New(60, time.Minute),
+		proposeRL: ratelimit.New(personalPropHour, time.Hour),
+		flagRL:    ratelimit.New(personalFlagHour, time.Hour),
 		// A client registers once and keeps its client_id.
 		registerRL:    ratelimit.New(20, time.Hour),
 		fetchMetadata: fetchMetadataHTTP,
@@ -134,6 +141,8 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 	h.mux.HandleFunc("POST /api/mcp/tokens", h.handleCreateToken)
 	h.mux.HandleFunc("POST /api/mcp/tokens/{id}/rotate", h.handleRotateToken)
 	h.mux.HandleFunc("POST /api/mcp/tokens/{id}/revoke", h.handleRevokeToken)
+	h.mux.HandleFunc("GET /api/mcp/review", h.handlePersonalQueue)
+	h.mux.HandleFunc("POST /api/mcp/review/{id}/{action}", h.handlePersonalDecide)
 	h.mux.HandleFunc("/api/mcp/", func(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotFound, "not found")
 	})
@@ -279,8 +288,11 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	owner.quota = q
 	srv := personalServer
-	if owner.Write {
+	switch {
+	case owner.Write:
 		srv = personalWriteServer
+	case owner.Propose:
+		srv = personalProposeServer
 	}
 	h.serveRPC(w, r, srv, func(ctx context.Context, name string, args json.RawMessage) (toolResult, error) {
 		// The daily cap counts tool calls only, not initialize or tools/list.
@@ -308,6 +320,11 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 			return h.getDoc(ctx, owner.User.UserID, args)
 		case "search":
 			return h.search(ctx, owner.User.UserID, args)
+		}
+		if owner.Propose {
+			if res, ok, err := h.proposeTool(ctx, owner, name, args); ok {
+				return res, err
+			}
 		}
 		if owner.Write {
 			switch name {

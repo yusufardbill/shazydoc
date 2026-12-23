@@ -34,6 +34,7 @@ const st = {
   lastSync: 0,
   usage: null,
   limits: null,
+  personalReview: { open: 0, show: false }, // the account's own AI review queue (Propose only tokens)
   workspaces: [], // { id, name, role, plan, read_only, members, member_limit, can_invite, share_role, can_share }
   invites: [], // pending invites for this account
   canCreate: false,
@@ -117,6 +118,7 @@ export async function forgetWorkspaces() {
   st.workspaces = [];
   st.invites = [];
   st.canCreate = false;
+  st.personalReview = { open: 0, show: false };
   if (ids.length) app?.removed(ids);
   emit();
 }
@@ -268,6 +270,7 @@ async function syncWorkspaces(wrecords, meta) {
   st.workspaces = list.workspaces || [];
   st.invites = list.invites || [];
   st.canCreate = !!list.can_create;
+  st.personalReview = list.personal_review || { open: 0, show: false };
   await db.putMeta([{ key: 'workspaces', value: st.workspaces }]);
   await drop(workspacesToDrop(app.allNotes(), st.workspaces.map((w) => w.id)));
   for (const w of st.workspaces) {
@@ -470,9 +473,10 @@ async function pull(scope, cursor) {
 }
 
 // ---------- live review counts ----------
-// While the account owns or edits a workspace with an active plan, one
-// EventSource on /api/events tells this tab when a workspace's AI review
-// queue changed. The event carries only the workspace id: the counts come
+// While the account owns or edits a workspace with an active plan, or has a
+// personal AI review queue (Propose only tokens), one EventSource on
+// /api/events tells this tab when a review queue changed. The event carries
+// only the workspace id ("personal" for the account's own): the counts come
 // from /api/workspaces, which checks access as usual. EventSource reconnects
 // by itself; each reconnect refetches the counts, so a missed event only
 // delays the badge.
@@ -483,7 +487,7 @@ let countsTimer = null;
 const countsFor = new Set();
 const reviewListeners = new Set();
 export const onReviewChange = (fn) => reviewListeners.add(fn);
-const reviewable = () => st.workspaces.some((w) => w.role !== 'viewer' && !w.read_only);
+const reviewable = () => st.personalReview.show || st.workspaces.some((w) => w.role !== 'viewer' && !w.read_only);
 
 function updateEvents() {
   const want = !!session && reviewable() && typeof EventSource !== 'undefined';
@@ -532,6 +536,7 @@ export function refreshReviewCounts(wsId = null) {
       } else {
         const byId = new Map(fresh.map((w) => [w.id, w.review_open || 0]));
         st.workspaces = st.workspaces.map((w) => ({ ...w, review_open: byId.get(w.id) ?? 0 }));
+        st.personalReview = list.personal_review || { open: 0, show: false };
         emit();
       }
     } catch {

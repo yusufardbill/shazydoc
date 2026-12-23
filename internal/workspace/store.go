@@ -60,7 +60,17 @@ type List struct {
 	Workspaces []Workspace `json:"workspaces"`
 	Invites    []Invite    `json:"invites"`
 	CanCreate  bool        `json:"can_create"`
-	Owned      int         `json:"-"`
+	// PersonalReview is the account's own AI review queue (Propose only
+	// tokens): shown in the personal space once there is such a token or
+	// anything was ever proposed.
+	PersonalReview PersonalReview `json:"personal_review"`
+	Owned          int            `json:"-"`
+}
+
+// PersonalReview counts the open items in the account's own AI review queue.
+type PersonalReview struct {
+	Open int  `json:"open"`
+	Show bool `json:"show"`
 }
 
 // Member is one row of the members list.
@@ -185,6 +195,13 @@ func (st *Store) List(ctx context.Context, id identity.Identity, now time.Time) 
 		if w.Role == RoleOwner {
 			out.Owned++
 		}
+	}
+	if err := st.db.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM ai_proposals WHERE user_id = $1 AND status = 'open'),
+			EXISTS (SELECT 1 FROM mcp_tokens WHERE user_id = $1 AND scope = 'propose' AND revoked_at IS NULL AND expires_at > $2)
+				OR EXISTS (SELECT 1 FROM ai_proposals WHERE user_id = $1)`, id.UserID, now).
+		Scan(&out.PersonalReview.Open, &out.PersonalReview.Show); err != nil {
+		return out, err
 	}
 	if len(ws) > 0 {
 		out.Workspaces = ws

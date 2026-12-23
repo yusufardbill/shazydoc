@@ -187,6 +187,9 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 				mcpH := mcp.New(pool, mcp.Config{
 					Auth: id, Quota: plans.QuotaFor, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
 					AI: aiStore, Browser: browser(svc), RememberNext: auth.SetNext, GoogleSignIn: cfg.GoogleEnabled(),
+					OnPersonalQueue: func(userID string) {
+						hub.Send([]string{userID}, events.Event{Type: "review", Workspace: "personal"})
+					},
 				})
 				aiStore.OnQueueChange(events.ReviewChanged(pool, hub, log))
 				api.set(apiMux(svc, routes{

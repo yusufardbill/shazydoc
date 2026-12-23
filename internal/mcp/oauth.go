@@ -50,6 +50,8 @@ const (
 
 	scopeRead  = "notes:read"
 	scopeWrite = "notes:write"
+	// scopePropose: writes become suggestions in the user's AI review queue.
+	scopePropose = "notes:propose"
 )
 
 // oauthOn reports whether this server signs MCP clients in itself.
@@ -104,7 +106,7 @@ func (h *Handler) handleResourceMetadata(w http.ResponseWriter, r *http.Request)
 	writeJSONCached(w, map[string]any{
 		"resource":                 h.resourceURL(),
 		"authorization_servers":    []string{h.cfg.PublicURL},
-		"scopes_supported":         []string{scopeRead, scopeWrite},
+		"scopes_supported":         []string{scopeRead, scopePropose, scopeWrite},
 		"bearer_methods_supported": []string{"header"},
 		"resource_name":            "Shazydoc",
 		"resource_documentation":   h.cfg.PublicURL + "/#guide-mcp",
@@ -118,7 +120,7 @@ func (h *Handler) handleServerMetadata(w http.ResponseWriter, r *http.Request) {
 		"authorization_endpoint":                         h.cfg.PublicURL + "/oauth/authorize",
 		"token_endpoint":                                 h.cfg.PublicURL + "/oauth/token",
 		"registration_endpoint":                          h.cfg.PublicURL + "/oauth/register",
-		"scopes_supported":                               []string{scopeRead, scopeWrite},
+		"scopes_supported":                               []string{scopeRead, scopePropose, scopeWrite},
 		"response_types_supported":                       []string{"code"},
 		"response_modes_supported":                       []string{"query"},
 		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
@@ -464,6 +466,7 @@ type authRequest struct {
 	State       string
 	Challenge   string
 	WantWrite   bool
+	WantPropose bool
 }
 
 // redirectError is an error that goes back to the client's redirect URI.
@@ -517,8 +520,11 @@ func (h *Handler) parseAuthRequest(ctx context.Context, q url.Values) (authReque
 		return a, "", &redirectError{"invalid_target", "This server only issues tokens for " + h.resourceURL() + "."}, nil
 	}
 	for _, s := range strings.Fields(q.Get("scope")) {
-		if s == scopeWrite {
+		switch s {
+		case scopeWrite:
 			a.WantWrite = true
+		case scopePropose:
+			a.WantPropose = true
 		}
 	}
 	return a, "", nil, nil
@@ -612,7 +618,7 @@ func (h *Handler) consentPage(w http.ResponseWriter, r *http.Request, a authRequ
 		Title:      "Connect " + a.Client.Name + " to Shazydoc",
 		Text:       a.Client.Name + " wants to use your personal Shazydoc notes as " + b.Email + ". Workspace notes and trash stay out of reach.",
 		Consent:    true,
-		Write:      a.WantWrite,
+		Access:     a.access(),
 		CSRF:       b.CSRF,
 		Params:     consentParams(a),
 		ReturnHost: returnHost(a.RedirectURI),
@@ -663,8 +669,8 @@ func consentParams(a authRequest) []hiddenField {
 		"client_id": a.Client.ID, "redirect_uri": a.RedirectURI, "response_type": "code", "state": a.State,
 		"code_challenge": a.Challenge, "code_challenge_method": "S256",
 	}
-	if a.WantWrite {
-		vals["scope"] = scopeRead + " " + scopeWrite
+	if a.WantWrite || a.WantPropose {
+		vals["scope"] = oauthScope(a.access())
 	}
 	var out []hiddenField
 	for _, k := range consentFields {
@@ -740,10 +746,10 @@ func (h *Handler) handleConsent(w http.ResponseWriter, r *http.Request) {
 	scope := "read"
 	switch r.PostForm.Get("access") {
 	case "read":
-	case "write":
-		scope = "write"
+	case "write", "propose":
+		scope = r.PostForm.Get("access")
 	default:
-		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Pick the access", Text: "Choose read-only or read & write. Start connecting again from the app."})
+		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Pick the access", Text: "Choose read only, propose only or read & write. Start connecting again from the app."})
 		return
 	}
 	code, hash := newCode()
@@ -1004,10 +1010,24 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request, c oauthClient)
 }
 
 func oauthScope(scope string) string {
-	if scope == "write" {
+	switch scope {
+	case "write":
 		return scopeRead + " " + scopeWrite
+	case "propose":
+		return scopeRead + " " + scopePropose
 	}
 	return scopeRead
+}
+
+// access is the consent page's preselected choice: what the app asked for.
+func (a authRequest) access() string {
+	switch {
+	case a.WantWrite:
+		return "write"
+	case a.WantPropose:
+		return "propose"
+	}
+	return "read"
 }
 
 func (h *Handler) tokenReply(w http.ResponseWriter, access, refresh, scope string, err error) {

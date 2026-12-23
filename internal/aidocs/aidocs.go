@@ -265,9 +265,9 @@ type Finding struct {
 	Excerpt string `json:"excerpt"`
 }
 
-// newFindings lists what the proposal adds: secrets and hidden characters
+// NewFindings lists what the proposal adds: secrets and hidden characters
 // that aren't already in the current note.
-func newFindings(before, after string) []Finding {
+func NewFindings(before, after string) []Finding {
 	seen := map[string]bool{}
 	for _, f := range core.Scan(before) {
 		seen[f.Fingerprint] = true
@@ -352,7 +352,7 @@ func (s *Store) Propose(ctx context.Context, c Caller, noteID string, base int, 
 		if !s.propRL.Allow(c.TokenID) {
 			return ErrRateLimited
 		}
-		findings = newFindings(cur.content, merged)
+		findings = NewFindings(cur.content, merged)
 		fj, _ := json.Marshal(findings)
 		if err := tx.QueryRow(ctx, `INSERT INTO ai_proposals (workspace_id, note_id, kind, base_version, base_content_md, content_md,
 				message, author_type, author_id, token_id, lens, findings)

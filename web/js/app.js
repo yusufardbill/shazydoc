@@ -173,18 +173,20 @@ function renderSpaces() {
 }
 
 // The AI review queue sits in the sidebar for owners and editors of a
-// workspace whose plan is active; the count updates live (sync.js).
+// workspace whose plan is active, and in the personal space once the account
+// has a Propose only token (any plan); the count updates live (sync.js).
 const reviewAllowed = () => {
+  if (!spaceId()) return !!syncStatus().personalReview?.show;
   const ws = workspaceOf(spaceId());
   return !!ws && !ws.read_only && ws.role !== 'viewer';
 };
+const reviewOpen = () => (spaceId() ? workspaceOf(spaceId())?.review_open : syncStatus().personalReview?.open) || 0;
 
 function renderReviewNav() {
-  const ws = workspaceOf(spaceId());
   const show = reviewAllowed();
   const nav = $('#review-nav');
   nav.hidden = !show;
-  const n = show ? ws.review_open || 0 : 0;
+  const n = show ? reviewOpen() : 0;
   $('#review-count').textContent = n || '';
   nav.classList.toggle('has-items', n > 0);
   nav.setAttribute('aria-label', n ? `AI review, ${n} waiting` : 'AI review');
@@ -558,7 +560,7 @@ function pickCurrent() {
 function setView(view, tag = null) {
   flushSave();
   if (view === 'review' && !reviewAllowed()) view = 'all';
-  if (view === 'review') enterReview(spaceId());
+  if (view === 'review') enterReview(spaceId() || 'personal');
   else if (state.view === 'review') leaveReview();
   state.view = view;
   state.tag = tag;
@@ -1302,7 +1304,7 @@ async function boot() {
       renderList();
       renderRefused();
     }
-    const key = JSON.stringify(s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only]));
+    const key = JSON.stringify([s.personalReview?.show, s.workspaces.map((w) => [w.id, w.name, w.role, !!w.read_only])]);
     if (key === wsKey) return;
     wsKey = key;
     if (spaceId() && !workspaceOf(spaceId())) { setSpace('personal'); return; }

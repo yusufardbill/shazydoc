@@ -420,7 +420,7 @@ select, select option, select optgroup { color-scheme: light; }
 .acct-form .acct-row .btn { width: auto; flex: 1; }
 .secret-box { display: flex; flex-direction: column; gap: 8px; }
 .snippet { margin: 0; padding: 8px; border-radius: var(--r-sm); background: var(--code-bg); font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap; word-break: break-all; user-select: all; }
-.ws-activity summary { cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-muted); padding: 4px 0; }
+.ws-activity summary, .acct-details summary { cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-muted); padding: 4px 0; }
 .ws-manage .acct-label { margin-top: 12px; }
 .ws-invite { margin-bottom: 8px; }
 
