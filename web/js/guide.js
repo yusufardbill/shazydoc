@@ -2,6 +2,7 @@
 // exported in backups or counted in All Notes, and they open read-only.
 // They show under the #guide tag and in Ctrl/⌘ K search.
 import { makeNote } from './notes.js';
+import { PROMPTS } from './prompts.js';
 
 export const GUIDE_TAG = 'guide';
 
@@ -23,6 +24,7 @@ These guide notes are read-only. Each one covers one part of the app:
 9. Team workspaces and roles
 10. Connect your AI tools (MCP)
 11. Role Lens and AI Context Pack
+12. Prompts for AI agents
 
 Press **Ctrl/⌘ K** and type "Guide" to jump between them.
 `],
@@ -194,14 +196,14 @@ Create a workspace or invite people under **Shared workspaces** in the account m
 `],
   ['mcp', `# Guide: Connect your AI tools (MCP)
 
-Let your own AI tools read and write your notes through the personal MCP server. It works on every plan: the Free plan includes 1 personal token and 100 tool calls a day. Account, AI access shows how many you've used today and when the count starts again (00:00 UTC). Once they're used up, your AI app gets an error until then.
+Let your own AI tools read your notes, suggest changes or write them through the personal MCP server. It works on every plan: the Free plan includes 1 personal token and 100 tool calls a day. Account, AI access shows how many you've used today and when the count starts again (00:00 UTC). Once they're used up, your AI app gets an error until then.
 
-**claude.ai and Claude apps.** Turn on sync, then in claude.ai go to Settings, Connectors, **Add custom connector** and enter \`https://shazydoc.cloud/mcp\`. Select Connect, sign in to Shazydoc if asked, pick **Read-only** or **Read & write**, and select Allow. Claude Code works the same way without a token: \`claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp\`, then \`/mcp\` to sign in.
+**claude.ai and Claude apps.** Turn on sync, then in claude.ai go to Settings, Connectors, **Add custom connector** and enter \`https://shazydoc.cloud/mcp\`. Select Connect, sign in to Shazydoc if asked, pick **Read-only**, **Propose only** or **Read & write**, and select Allow. Claude Code works the same way without a token: \`claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp\`, then \`/mcp\` to sign in.
 
 **Other tools, with a token.**
 
 1. Turn on sync.
-2. Open the account menu, go to **AI access (MCP)**, and create a token. Pick **read-only** or **read & write**. The token is shown once.
+2. Open the account menu, go to **AI access (MCP)**, and create a token. Pick **read-only**, **propose only** or **read & write**. The token is shown once, with prompts you can paste into your AI tool.
 3. Add the server to a client that supports remote MCP with a header, for example Claude Code:
 
 \`\`\`
@@ -209,6 +211,7 @@ claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp --header "Au
 \`\`\`
 
 - **Read-only** tools list, read and search your synced personal notes.
+- **Propose only** can also suggest a new note, an edit, or report that a note looks out of date. Suggestions wait under **AI review** in the sidebar, with a count that updates live; nothing changes until you accept one there. Good for agents that run on their own.
 - **Read & write** can also create a note and replace a note's text. The old text goes to version history. No tool deletes, trashes or changes settings.
 - Notes an AI tool creates count toward your plan's sync limit.
 - Connected apps show in the same place and count as your token; **Disconnect** removes one. Tokens expire, and you can rotate or revoke them there.
@@ -226,6 +229,12 @@ Put each marker on its own line, with one role name. The editor draws a bar besi
 **AI Context Pack.** Export, then **AI Context Pack…**, builds one Markdown file for a lens, ready to paste into an AI chat. It warns you if it finds something that looks like a secret.
 
 **Workspace AI tokens.** A Read & Feedback token reads verified, AI-safe notes for your lens and can report a mismatch. A Developer token can also propose an update. Proposals and reports wait in the workspace's **AI review queue**: owners and editors see **AI review** in the sidebar while the workspace is open, with a count that updates live. Select it to list them where your notes usually are; select one to see its changes and accept or reject it there. The AI never writes a workspace note directly.
+`],
+  ['prompts', `# Guide: Prompts for AI agents
+
+Paste one of these into Claude Code, Cursor, Codex or any MCP client connected to Shazydoc (see the MCP guide). They assume the server is named "shazydoc". Account, **AI access (MCP)** has a Copy button for each.
+
+${PROMPTS.map((p) => `## ${p.title}\n\n${p.hint}\n\n\`\`\`text\n${p.text('shazydoc')}\n\`\`\``).join('\n\n')}
 `],
 ];
 
