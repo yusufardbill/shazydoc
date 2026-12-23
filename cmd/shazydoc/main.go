@@ -130,6 +130,16 @@ func main() {
 	h.SetContact(legal)
 	// Link previews (WhatsApp, Slack, X) need absolute URLs.
 	h.SetPublicURL(publicURL())
+	// MEDAMA_URL turns on cookieless analytics on the public pages.
+	medama, err := server.AnalyticsURL(os.Getenv("MEDAMA_URL"))
+	if err != nil {
+		log.Error("config", "err", err)
+		os.Exit(1)
+	}
+	if medama != "" {
+		h.SetAnalytics(medama)
+		log.Info("analytics on", "medama", medama)
+	}
 	srv := &http.Server{
 		Addr:              ":" + port(),
 		Handler:           h,

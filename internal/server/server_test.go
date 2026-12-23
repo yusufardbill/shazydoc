@@ -223,3 +223,85 @@ func TestPublicURLInPreviewTags(t *testing.T) {
 		t.Fatalf("not escaped: %s", body)
 	}
 }
+
+func TestAnalytics(t *testing.T) {
+	newH := func() *Handler {
+		h, err := New(fstest.MapFS{
+			"index.html":   {Data: []byte(`<head><meta name="csp-nonce" content="__CSP_NONCE__"><!--analytics--></head>`)},
+			"privacy.html": {Data: []byte(`<head><!--analytics--></head><ul><!--analytics-policy--></ul>`)},
+			"terms.html":   {Data: []byte(`<head><!--analytics--></head>`)},
+			"share.html":   {Data: []byte(`<head></head>`)},
+		}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	tag := `<script defer src="https://stats.example.com/script.js"></script>`
+
+	// Off: no script, CSP unchanged, Privacy says no analytics.
+	h := newH()
+	for _, p := range []string{"/", "/privacy", "/terms"} {
+		rec := get(h, "GET", p, nil)
+		if strings.Contains(rec.Body.String(), "script.js") || strings.Contains(rec.Body.String(), "<!--analytics") {
+			t.Fatalf("off %s: %s", p, rec.Body.String())
+		}
+		if strings.Contains(rec.Header().Get("Content-Security-Policy"), "stats.example.com") {
+			t.Fatalf("off %s CSP: %s", p, rec.Header().Get("Content-Security-Policy"))
+		}
+	}
+	if !strings.Contains(get(h, "GET", "/privacy", nil).Body.String(), "We don't use analytics") {
+		t.Fatal("privacy line when off")
+	}
+
+	// On.
+	h.SetAnalytics("https://stats.example.com")
+	for _, p := range []string{"/", "/privacy", "/terms", "/privacy.html"} {
+		rec := get(h, "GET", p, nil)
+		if !strings.Contains(rec.Body.String(), tag) {
+			t.Fatalf("on %s: %s", p, rec.Body.String())
+		}
+		csp := rec.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "script-src 'self' https://stats.example.com;") ||
+			!strings.Contains(csp, "connect-src 'self' https://stats.example.com;") {
+			t.Fatalf("on %s CSP: %s", p, csp)
+		}
+	}
+	if !strings.Contains(get(h, "GET", "/privacy", nil).Body.String(), "Medama") {
+		t.Fatal("privacy line when on")
+	}
+	// Signed in: the start page is the app, so no script.
+	rec := get(h, "GET", "/", map[string]string{"Cookie": sessionCookie + "=x"})
+	if strings.Contains(rec.Body.String(), "script.js") || strings.Contains(rec.Header().Get("Content-Security-Policy"), "stats.example.com") {
+		t.Fatalf("signed in: %s / %s", rec.Body.String(), rec.Header().Get("Content-Security-Policy"))
+	}
+	// Other pages never get it.
+	if rec := get(h, "GET", "/share.html", nil); strings.Contains(rec.Header().Get("Content-Security-Policy"), "stats.example.com") {
+		t.Fatal("share.html CSP")
+	}
+	// Off again.
+	h.SetAnalytics("")
+	if strings.Contains(get(h, "GET", "/terms", nil).Body.String(), "script.js") {
+		t.Fatal("turned off")
+	}
+}
+
+func TestAnalyticsURL(t *testing.T) {
+	ok := map[string]string{
+		"":                           "",
+		"https://stats.example.com/": "https://stats.example.com",
+		"https://example.com/medama": "https://example.com/medama",
+		"http://localhost:8081":      "http://localhost:8081",
+	}
+	for in, want := range ok {
+		got, err := AnalyticsURL(in)
+		if err != nil || got != want {
+			t.Fatalf("%q: %q %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"http://stats.example.com", "stats.example.com", "https://x.com/?a=1", "https://x.com/#a", "https://u:p@x.com", `https://x.com/"a`, "javascript:alert(1)"} {
+		if _, err := AnalyticsURL(in); err == nil {
+			t.Fatalf("%q accepted", in)
+		}
+	}
+}

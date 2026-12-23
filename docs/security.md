@@ -2,7 +2,7 @@
 
 How Shazydoc protects accounts and notes. To report a vulnerability, see [SECURITY.md](../SECURITY.md). The full baseline is in [architecture/security-baseline.md](architecture/security-baseline.md).
 
-- CSP: `script-src 'self'`, no CDNs. Fonts are self-hosted.
+- CSP: `script-src 'self'`, no CDNs. Fonts are self-hosted. The one exception is optional analytics: with `MEDAMA_URL` set, the start page for signed-out visitors, `/privacy` and `/terms` also allow that one origin in `script-src` and `connect-src`. The Medama script sends the full page URL, so it is kept off share links and sign-in pages, whose URLs carry tokens.
 - CodeMirror injects a `<style>`, so `index.html` is served with a random per-response nonce (the server replaces `__CSP_NONCE__`, `Cache-Control: no-store`).
 - Mermaid (~5 MB) is downloaded only when a note has a ```` ```mermaid ```` block, rendered in the `/mermaid-frame.html` iframe with its own CSP and `securityLevel: 'strict'`, then shown as an `<img>`.
 - Markdown is rendered by `markdown-it` with `html: false`, then DOMPurify.
