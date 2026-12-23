@@ -11,6 +11,7 @@ const P = {
   plus: ['M12 5v14', 'M5 12h14'],
   template: ['M4 4h16v5H4z', 'M4 13h7v7H4z', 'M15 13h5v7h-5z'],
   back: ['M15 5l-7 7 7 7'],
+  chevron: ['M6 9l6 6 6-6'],
   expand: ['M14 4h6v6', 'M10 20H4v-6', 'M20 4l-7 7', 'M4 20l7-7'],
   download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
   more: ['M12 6h.01', 'M12 12h.01', 'M12 18h.01'],

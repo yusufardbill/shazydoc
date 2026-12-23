@@ -212,13 +212,36 @@ function renderSidebar() {
   tree.replaceChildren();
   const sorted = [...counts.keys()].sort((a, b) => a.localeCompare(b));
   if (!sorted.length) tree.append(el('div', { class: 'tags-empty' }, 'Type a #tag in a note'));
+  const collapsed = collapsedTags();
+  const hidden = (t) => t.split('/').slice(0, -1).some((_, i, parts) => collapsed.has(parts.slice(0, i + 1).join('/')));
   for (const t of sorted) {
+    if (hidden(t)) continue;
     const depth = t.split('/').length - 1;
     const b = el('button', { class: `tag-item${state.tag === t ? ' active' : ''}`, dataset: { tag: t } },
       el('span', { class: 'tag-name' }, `#${t}`), el('span', { class: 'count' }, counts.get(t)));
-    b.style.paddingLeft = `${8 + depth * 16}px`;
-    tree.append(b);
+    b.style.paddingLeft = `${24 + depth * 16}px`;
+    const row = el('div', { class: 'tag-row' }, b);
+    if (sorted.some((o) => o.startsWith(`${t}/`))) {
+      const open = !collapsed.has(t);
+      const tg = el('button', { class: 'tag-toggle', dataset: { toggleTag: t },
+        'aria-expanded': String(open), 'aria-label': `${open ? 'Collapse' : 'Expand'} #${t}` }, icon('chevron'));
+      tg.style.left = `${2 + depth * 16}px`;
+      row.prepend(tg);
+    }
+    tree.append(row);
   }
+}
+
+// Collapsed parent tags, kept per browser.
+function collapsedTags() {
+  try { return new Set(JSON.parse(LS.get('collapsedTags') || '[]')); } catch { return new Set(); }
+}
+
+function toggleTagCollapse(t) {
+  const c = collapsedTags();
+  if (c.has(t)) c.delete(t); else c.add(t);
+  LS.set('collapsedTags', JSON.stringify([...c]));
+  renderSidebar();
 }
 
 function renderList() {
@@ -1089,6 +1112,8 @@ function bindEvents() {
     if (btn && actionHandlers[btn.dataset.action]) { actionHandlers[btn.dataset.action](e, btn); return; }
     const view = e.target.closest('[data-view]');
     if (view) return setView(view.dataset.view);
+    const toggle = e.target.closest('[data-toggle-tag]');
+    if (toggle) return toggleTagCollapse(toggle.dataset.toggleTag);
     const tag = e.target.closest('[data-tag]');
     if (tag) return setView('all', state.tag === tag.dataset.tag ? null : tag.dataset.tag);
     const item = e.target.closest('[data-review]');
@@ -1201,43 +1226,48 @@ function bindEvents() {
 // ---------- sidebar width ----------
 // Desktop only: drag the sidebar's right edge (or use the arrow keys on it);
 // the width is kept per browser. Double-click puts it back to the default.
-const SIDEBAR_MIN = 180;
-const SIDEBAR_MAX = 420;
+// Draggable column edges: the sidebar and the note list.
+const COLUMNS = {
+  sidebar: { prop: '--w-sidebar', key: 'sidebarWidth', min: 180, max: 420, col: '.sidebar', handle: '#sidebar-resize' },
+  list: { prop: '--w-list', key: 'listWidth', min: 220, max: 560, col: '.list', handle: '#list-resize' },
+};
 
-function setSidebarWidth(px, save) {
-  if (px == null) { app.style.removeProperty('--w-sidebar'); if (save) LS.set('sidebarWidth', ''); return; }
-  const w = Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, px)));
-  app.style.setProperty('--w-sidebar', `${w}px`);
-  if (save) LS.set('sidebarWidth', String(w));
+function setColumnWidth(c, px, save) {
+  if (px == null) { app.style.removeProperty(c.prop); if (save) LS.set(c.key, ''); return; }
+  const w = Math.round(Math.min(c.max, Math.max(c.min, px)));
+  app.style.setProperty(c.prop, `${w}px`);
+  if (save) LS.set(c.key, String(w));
 }
 
-function initSidebarResize() {
-  const saved = Number(LS.get('sidebarWidth'));
-  if (saved) setSidebarWidth(saved, false);
-  const handle = $('#sidebar-resize');
-  const sidebar = $('.sidebar');
+function initColumnResize(c) {
+  const saved = Number(LS.get(c.key));
+  if (saved) setColumnWidth(c, saved, false);
+  const handle = $(c.handle);
+  const col = $(c.col);
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     app.classList.add('resizing');
-    const left = sidebar.getBoundingClientRect().left;
-    const move = (ev) => setSidebarWidth(ev.clientX - left, false);
+    handle.classList.add('dragging');
+    const left = col.getBoundingClientRect().left;
+    const move = (ev) => setColumnWidth(c, ev.clientX - left, false);
     const up = () => {
       handle.removeEventListener('pointermove', move);
       app.classList.remove('resizing');
-      setSidebarWidth(sidebar.getBoundingClientRect().width, true);
+      handle.classList.remove('dragging');
+      setColumnWidth(c, col.getBoundingClientRect().width, true);
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up, { once: true });
     handle.addEventListener('pointercancel', up, { once: true });
   });
-  handle.addEventListener('dblclick', () => setSidebarWidth(null, true));
+  handle.addEventListener('dblclick', () => setColumnWidth(c, null, true));
   handle.addEventListener('keydown', (e) => {
     const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
     if (!step) return;
     e.preventDefault();
-    setSidebarWidth(sidebar.getBoundingClientRect().width + step, true);
+    setColumnWidth(c, col.getBoundingClientRect().width + step, true);
   });
 }
 
@@ -1248,7 +1278,8 @@ async function boot() {
   for (const k of document.querySelectorAll('.kbd-mod-n')) k.textContent = IS_MAC ? '⌥⌘N' : 'Ctrl Alt N';
   if (document.documentElement.dataset.theme === 'dark') $('[data-action="toggle-theme"]').replaceChildren(icon('sun'));
   if (LS.get('sidebarHidden')) app.classList.add('sidebar-hidden');
-  initSidebarResize();
+  initColumnResize(COLUMNS.sidebar);
+  initColumnResize(COLUMNS.list);
 
   editor = createEditor({
     parent: $('#editor'), bubble: $('#bubble'), picker: $('#link-picker'), onChange: onEditorChange,
