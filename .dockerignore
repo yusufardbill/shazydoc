@@ -4,3 +4,4 @@ web/dist
 docs
 *.md
 !shared/templates/*.md
+!shared/starter/*.md

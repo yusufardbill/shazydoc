@@ -33,7 +33,7 @@ const opts = {
   entryNames: '[name]',
   chunkNames: 'chunks/[name]-[hash]',
   logLevel: 'info',
-  // Built-in templates (shared/templates/*.md) are bundled as text.
+  // Built-in templates and the starter notes (shared/templates, shared/starter) are bundled as text.
   loader: { '.md': 'text' },
 };
 

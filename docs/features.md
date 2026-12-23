@@ -16,6 +16,10 @@ The template button next to **+** (or Ctrl/⌘ K, "Template") starts a note from
 
 The menu also has the **Spec before code** pack: 8 templates (`spec-*`, `"pack": "spec"` in `index.json`) for writing a project's spec in order before any code: spec state, discovery, recon, BRD, SRD, implementation plan, verification report and handoff. The spec state note tracks the current step; REQ IDs from the BRD carry into the SRD's SYS IDs, the plan and the verification. MCP agents get the same order in the server instructions. The pack's structure is adapted from [senior-fde](https://github.com/Harrypatria/senior-fde) by Harry Patria (MIT); see `shared/templates/NOTICE.md`.
 
+## Starter docs
+
+"Starter docs" in the template menu, in Ctrl/⌘ K and in an empty note list creates 4 linked example notes about a made-up project: AGENTS.md, architecture and schema, API contract, tasks and handoff. They are only made on request, never automatically. The texts are in `shared/starter/` (kept out of `shared/templates/`, so MCP doesn't list them); `web/js/starterfill.js` fills in ids and dates. For anyone but the workspace owner they start as `needs_review` without `ai_safe`, because the server refuses verified notes from others.
+
 ## Callouts and diffs
 
 A quote that starts with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own line shows as a callout, as on GitHub (top level only; a marker with no text after it stays a quote). A ```` ```diff ```` block colors added and removed lines. Both look the same in the editor, `.html` export, PDF and share pages. The rules are in `web/js/blocks.js`, the styles in `web/styles/blocks.css`, with a copy in `EXPORT_CSS` for standalone files.

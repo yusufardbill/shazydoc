@@ -11,6 +11,8 @@ import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { GUIDE_TAG, guideNotes } from './guide.js';
 import { TEMPLATES, PACKS, titleRange } from './templates.js';
+import { STARTER } from './starter.js';
+import { starterNotes } from './starterfill.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount, openReviewQueue } from './account.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
@@ -220,6 +222,9 @@ function renderList() {
   if (label && state.view === 'trash' && list.length) title.append(el('button', { class: 'text-btn danger', dataset: { action: 'empty-trash' } }, 'Empty'));
   if (!list.length) {
     box.append(el('div', { class: 'list-empty' }, state.view === 'trash' ? 'Trash is empty.' : 'No notes here yet.'));
+    if (state.view === 'all' && !state.tag && canWrite()) {
+      box.append(el('button', { class: 'text-btn starter-btn', onclick: createStarter }, 'Create starter docs'));
+    }
     return;
   }
   const now = new Date();
@@ -454,12 +459,27 @@ async function createFromTemplate(t) {
   editor.view.dispatch({ selection: { anchor, head }, scrollIntoView: true });
 }
 
+// Four linked example notes in the current space. Only ever made on request.
+async function createStarter() {
+  if (!canWrite()) { toast(readOnlyText()); return; }
+  const owner = roleIn(spaceId()) === 'owner';
+  const notes = starterNotes(STARTER, { owner }).map((n) => ({ ...n, workspace_id: spaceId() }));
+  setView('all');
+  for (const n of notes) indexNote(n);
+  await persist(notes);
+  renderSidebar();
+  openNote(notes[0].id);
+  toast(owner
+    ? 'Created 4 example notes. To see what each role gets, open Export, then AI Context Pack.'
+    : 'Created 4 example notes. They need review until the workspace owner verifies them.', 8000);
+}
+
 function templateMenu(x, y, pack = '') {
   if (!canWrite()) { toast(readOnlyText()); return; }
   const items = TEMPLATES.filter((t) => t.pack === pack).map((t) => ({ label: t.name, run: () => createFromTemplate(t) }));
   if (!pack) {
     const packs = Object.entries(PACKS).map(([id, name]) => ({ label: `${name}…`, run: () => setTimeout(() => templateMenu(x, y, id)) }));
-    if (packs.length) items.push('-', ...packs);
+    items.push('-', ...packs, { label: 'Starter docs (4 example notes)', run: createStarter });
   }
   openMenu(x, y, items);
 }
@@ -809,6 +829,7 @@ const actions = () => [
   { label: 'New note', hint: `${MOD}${IS_MAC ? '⌥N' : 'Alt N'}`, icon: 'plus', run: () => createNote() },
   { label: 'New from template…', icon: 'template', run: () => setTimeout(() => templateMenu(window.innerWidth / 2 - 120, 120)) },
   ...TEMPLATES.map((t) => ({ label: `Template: ${t.pack ? `${PACKS[t.pack]}, ` : ''}${t.name}`, icon: 'template', run: () => createFromTemplate(t), searchOnly: true })),
+  { label: 'Create starter docs (4 example notes)', icon: 'template', run: createStarter },
   { label: 'Toggle light/dark theme', icon: 'moon', run: toggleTheme },
   { label: 'Focus mode', hint: 'Esc to exit', icon: 'expand', run: () => toggleFocus(true) },
   { label: 'Export this note (.md)', icon: 'download', run: () => exportNote(current(), 'md') },

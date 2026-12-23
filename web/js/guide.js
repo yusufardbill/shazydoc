@@ -96,6 +96,8 @@ At the bottom of the menu, **Spec before code** holds 8 templates for planning a
 7. **Verification report:** each REQ checked on the running build, with the real output.
 8. **Handoff:** demo script, how to run it, and what production still needs.
 
+**Starter docs**, also in that menu, creates 4 linked example notes in the space you have open: AGENTS.md, architecture and schema, an API contract, and tasks with a handoff. They describe a made-up project, so replace the text with yours. To see what each role gets, open **Export**, then **AI Context Pack…**, and change the lens. In a workspace they start as verified and AI-safe only when the owner creates them, and connected AI tools can read them then. Delete them any time; they share the tag \`#starter\`.
+
 Ask an AI tool to "spec this project before coding" and it follows the same steps.
 
 The new note opens with its title selected, so you can type over it. Replace the *italic prompts* with your own text. The first lines (\`template: adr\` between \`---\` lines) say which template the note came from; keep them so AI tools know the layout.
