@@ -68,6 +68,8 @@ export function validDate(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
+export const STATUS_NAMES = { draft: 'Draft', needs_review: 'Needs review', verified: 'Verified', deprecated: 'Deprecated' };
+
 // parseMeta reads the Phase 2 fields. When a key repeats, the last wins.
 export function parseMeta(text) {
   const m = { has_frontmatter: false, status: 'draft', roles: [], ai_safe: false, last_verified: '' };

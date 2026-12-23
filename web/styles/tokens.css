@@ -37,6 +37,9 @@
   --on-accent-soft: #9E3B23;
   --sage: #4F6D56;
   --sage-soft: #E4ECE4;
+  --callout-note: #3F6285;
+  --callout-important: #75517F;
+  --callout-warning: #8A5A12;
   --code-bg: #F2EFE9;
   --quote-bg: #F5F2EB;
   --on-quote: #4A4742;
@@ -70,6 +73,9 @@
   --on-accent-soft: #E07A5F;
   --sage: #9DB59B;
   --sage-soft: #222B22;
+  --callout-note: #8FB3D9;
+  --callout-important: #C3A0CE;
+  --callout-warning: #D9AE63;
   --code-bg: #151513;
   --quote-bg: #242320;
   --on-quote: #B5B1A8;

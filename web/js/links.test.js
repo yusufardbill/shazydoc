@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { noteLinkId, linkText, noteLink, linksTo, linkTargets, linkedFrom } from './links.js';
+import { noteLinkId, linkText, noteLink, linksTo, linkTargets, linkedFrom, linkHint } from './links.js';
 import { renderUnsafe } from './exporter.js';
 
 const ID = '6f1c2a3b-0000-4000-8000-000000000001';
@@ -46,4 +46,11 @@ test('exports show note links as text', () => {
   assert.ok(html.includes('Read the plan and'));
   assert.ok(!html.includes('note:'));
   assert.ok(html.includes('href="https://example.com"'));
+});
+
+test('linkHint says what readers of the link should know about the note', () => {
+  assert.equal(linkHint('# Plain note'), '');
+  assert.equal(linkHint('---\nstatus: verified\n---\n# A'), 'Verified');
+  assert.equal(linkHint('---\nstatus: needs_review\nroles: [backend, qa]\n---\n# A'), 'Needs review · backend, qa only');
+  assert.equal(linkHint('---\nstatus: draft\nroles: [a1, b1, c1, d1]\n---\n# A'), 'Draft · 4 roles only');
 });

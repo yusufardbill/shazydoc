@@ -230,6 +230,9 @@ function stripInline(s) {
   return stripHtmlTags(text).trim();
 }
 
+// A callout's marker line (> [!NOTE]) is no text of its own.
+const CALLOUT_LINE = /^>[ \t]*\[!(?:note|tip|important|warning|caution)\]$/i;
+
 // Title: first heading, else first non-empty line. Snippet: the next prose.
 export function deriveMeta(text) {
   const { body } = splitFrontmatter(text);
@@ -241,7 +244,7 @@ export function deriveMeta(text) {
     fence = nextFence(fence, line);
     if (was || fence) continue;
     const t = line.trim();
-    if (!t) continue;
+    if (!t || CALLOUT_LINE.test(t)) continue;
     if (!title) {
       title = stripInline(t.replace(/^#{1,6}\s+/, ''));
       if (title) continue;

@@ -19,6 +19,7 @@ var (
 	reHeading = regexp.MustCompile(`^#{1,6}\s+`)
 	reQuote   = regexp.MustCompile(`^>\s?`)
 	reBullet  = regexp.MustCompile(`^[-*+]\s+(\[[ xX]\]\s+)?`)
+	reCallout = regexp.MustCompile(`(?i)^>[ \t]*\[!(?:note|tip|important|warning|caution)\]$`)
 	reOrdered = regexp.MustCompile(`^\d+\.\s+`)
 )
 
@@ -80,7 +81,7 @@ func DeriveMeta(text string) (title, snippet string) {
 			continue
 		}
 		t := strings.TrimSpace(line)
-		if t == "" {
+		if t == "" || reCallout.MatchString(t) {
 			continue
 		}
 		if title == "" {

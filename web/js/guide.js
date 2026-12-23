@@ -39,7 +39,9 @@ Type plain Markdown. Marks like \`#\`, \`**\` and \`*\` hide when the cursor mov
 - **Templates:** start an ADR, PRD, Gherkin feature and more from a template; see the templates guide
 - **Code:** \`\`inline\`\` or a fenced block with three backticks
 - **Tables:** Markdown pipe tables show as a table
-- **Diagrams:** a \`\`\`mermaid block is drawn under its source
+- **Diagrams:** a \`\`\`mermaid block is drawn under its source, and on share pages and in exports
+- **Callouts:** start a quote with \`> [!NOTE]\` on its own line, then write the text on the next \`>\` lines. TIP, IMPORTANT, WARNING and CAUTION work too, as on GitHub
+- **Diffs:** a \`\`\`diff block colors the lines that start with + and -
 
 Select text to bring up a small toolbar for bold, italic, code, link, tag, heading and task.
 
@@ -53,7 +55,7 @@ Select text to bring up a small toolbar for bold, italic, code, link, tag, headi
 `],
   ['links', `# Guide: Links between notes
 
-Type \`[[\` in a note, then a few letters of another note's title, and pick it from the list with the arrow keys and Enter (or a click). It becomes a link that opens that note when you click it.
+Type \`[[\` in a note, then a few letters of another note's title, and pick it from the list with the arrow keys and Enter (or a click). It becomes a link that opens that note when you click it. Next to each title the list shows the note's status and roles, if it has them: a link carries the title, so everyone who reads your note sees it.
 
 - The link points at the note itself, so it keeps working when you rename the note.
 - Under a note, **Linked from** lists the notes that link to it.

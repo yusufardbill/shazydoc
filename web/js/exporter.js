@@ -8,6 +8,7 @@ import { splitFrontmatter } from './parser.js';
 import { labelRoleBlocks, roleLabels } from './lens.js';
 import { buildBackup, slugify } from './notes.js';
 import { noteLinkId } from './links.js';
+import { CALLOUTS, calloutKind, isDiff, diffKinds } from './blocks.js';
 import { imageId, extOf, typeOfExt } from './images.js';
 
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
@@ -21,6 +22,12 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   if (env && env.diagrams && t.info.trim().toLowerCase() === 'mermaid') {
     env.diagrams.sources.push(t.content);
     return `<p>${env.diagrams.token}${env.diagrams.sources.length - 1}</p>\n`;
+  }
+  if (isDiff(t.info)) {
+    const lines = t.content.replace(/\n$/, '').split('\n');
+    const kinds = diffKinds(lines);
+    const body = lines.map((l, i) => (kinds[i] ? `<span class="diff-${kinds[i]}">${escapeHtml(l)}\n</span>` : `${escapeHtml(l)}\n`));
+    return `<pre><code class="diff">${body.join('')}</code></pre>\n`;
   }
   return defaultFence(tokens, idx, options, env, self);
 };
@@ -60,10 +67,48 @@ md.core.ruler.push('note_images', (state) => {
   }
 });
 
+// Callouts: a top-level quote whose first line is [!NOTE] (or another marker
+// in blocks.js) becomes a titled box. A marker with nothing after it stays a
+// quote, as on GitHub.
+md.core.ruler.push('callouts', (state) => {
+  const out = [];
+  let open = false;
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === 'blockquote_close' && t.level === 0 && open) { t.tag = 'div'; open = false; }
+    out.push(t);
+    if (t.type !== 'blockquote_open' || t.level !== 0 || tokens[i + 1]?.type !== 'paragraph_open') continue;
+    const inline = tokens[i + 2];
+    const kind = calloutKind(inline.content.split('\n')[0]);
+    const more = inline.content.includes('\n');
+    if (!kind || (!more && tokens[i + 4].type === 'blockquote_close')) continue;
+    open = true;
+    t.tag = 'div';
+    t.attrSet('class', `callout callout-${kind}`);
+    const p = new state.Token('paragraph_open', 'p', 1);
+    p.block = true;
+    p.attrSet('class', 'callout-title');
+    const title = new state.Token('inline', '', 0);
+    title.children = [new state.Token('text', '', 0)];
+    title.children[0].content = CALLOUTS[kind];
+    const end = new state.Token('paragraph_close', 'p', -1);
+    end.block = true;
+    out.push(p, title, end);
+    if (more) inline.children.splice(0, inline.children.findIndex((c) => c.type === 'softbreak' || c.type === 'hardbreak') + 1);
+    else i += 3; // the marker was a paragraph of its own
+  }
+  state.tokens = out;
+});
+
 const ALLOWED_TAGS = ['p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 's', 'del', 'code', 'pre',
-  'blockquote', 'ul', 'ol', 'li', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input'];
-const ALLOWED_ATTR = ['href', 'title', 'src', 'alt', 'type', 'checked', 'disabled', 'start', 'align'];
-const SAFE_URL = /^(?:https?:|mailto:|#|\/(?!\/))/i;
+  'blockquote', 'ul', 'ol', 'li', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input', 'div', 'span'];
+const ALLOWED_ATTR = ['href', 'title', 'src', 'alt', 'type', 'checked', 'disabled', 'start', 'align', 'class'];
+// The renderer's own classes, as whole attribute values. Note text can set a
+// class (the word after ```), so anything else is dropped.
+const ALLOWED_CLASSES = new Set(['task', 'role-tag', 'role-tag role-tag-end', 'callout-title', 'diff',
+  ...Object.keys(CALLOUTS).map((k) => `callout callout-${k}`), ...['add', 'del', 'hunk', 'file'].map((k) => `diff-${k}`)]);
+const SAFE_URL = /^(?:https?:|mailto:|#|\/(?![/\\]))/i;
 const SAFE_IMG = /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i;
 
 let purifier = null;
@@ -74,6 +119,7 @@ export function setPurifier(p) {
     if ((data.attrName === 'href' || data.attrName === 'src') && !SAFE_URL.test(v) && !(data.attrName === 'src' && node.tagName === 'IMG' && SAFE_IMG.test(v))) {
       data.keepAttr = false;
     }
+    if (data.attrName === 'class' && !ALLOWED_CLASSES.has(data.attrValue)) data.keepAttr = false;
     if (node.tagName === 'INPUT' && data.attrName === 'type' && data.attrValue !== 'checkbox') data.keepAttr = false;
   });
   purifier.addHook('afterSanitizeAttributes', (node) => {
@@ -92,11 +138,12 @@ export function renderUnsafe(text, env = {}) {
   return roleLabels(taskLists(md.render(labelRoleBlocks(splitFrontmatter(text).body), env)));
 }
 
-export function renderMarkdown(text, env) {
-  const html = renderUnsafe(text, env);
+export function sanitizeHtml(html) {
   if (!purifier) throw new Error('sanitizer not initialised');
   return purifier.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR, ALLOW_DATA_ATTR: false });
 }
+
+export const renderMarkdown = (text, env) => sanitizeHtml(renderUnsafe(text, env));
 
 function slotToken() {
   const b = new Uint8Array(12);
@@ -122,13 +169,19 @@ export function insertDiagrams(html, token, sources, svgs) {
   });
 }
 
+// Markdown -> sanitized HTML with a slot paragraph (token + index) for each
+// ```mermaid source.
+export function renderWithSlots(text, images = {}) {
+  const env = { diagrams: { token: slotToken(), sources: [] }, images };
+  const html = renderMarkdown(text, env);
+  return { html, ...env.diagrams };
+}
+
 // Markdown -> sanitized HTML plus the ```mermaid sources drawn by renderSvg
 // (async, returns a sanitized SVG string). renderSvg is only called when the
 // note has a mermaid block. Slots are left in `html` for the caller.
 export async function renderDiagramParts(text, renderSvg, images = {}) {
-  const env = { diagrams: { token: slotToken(), sources: [] }, images };
-  const html = renderMarkdown(text, env);
-  const { sources, token } = env.diagrams;
+  const { html, token, sources } = renderWithSlots(text, images);
   const svgs = [];
   for (const src of sources) svgs.push(await renderSvg(src).catch(() => null));
   return { html, token, sources, svgs };
@@ -148,7 +201,14 @@ code{font:13px 'JetBrains Mono',ui-monospace,monospace;background:#F2EFE9;paddin
 pre{background:#F2EFE9;padding:12px 16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
 blockquote{margin:0;padding:4px 16px;border-left:2px solid #C85A3F;background:#F5F2EB;font-style:italic;color:#4A4742}
 figure.diagram{margin:16px 0;text-align:center}table{border-collapse:collapse}th,td{border:1px solid #E5E2DA;padding:4px 10px}li.task{list-style:none}
-@media (prefers-color-scheme:dark){body{background:#1E1E1C;color:#ECEAE4}code,pre{background:#151513}blockquote{background:#242320;color:#B5B1A8}a{color:#E07A5F}}`;
+:root{--note:#3F6285;--tip:#4F6D56;--important:#75517F;--warning:#8A5A12;--caution:#9E3B23;--add:#E4ECE4;--del:#F4E8E4;--box:#F5F2EB;--muted:#757169}
+.callout{margin:16px 0;padding:8px 16px;border-left:3px solid var(--c);background:var(--box);border-radius:0 6px 6px 0}.callout>:last-child{margin-bottom:0}
+.callout-title{margin:0 0 4px;font:600 13px/1.6 system-ui,sans-serif;color:var(--c)}.callout-title+*{margin-top:0}
+.callout-note{--c:var(--note)}.callout-tip{--c:var(--tip)}.callout-important{--c:var(--important)}.callout-warning{--c:var(--warning)}.callout-caution{--c:var(--caution)}
+pre code.diff{display:inline-block;min-width:100%;font-variant-ligatures:none}.diff span{display:block}.diff-add{background:var(--add);color:var(--tip)}.diff-del{background:var(--del);color:var(--caution)}.diff-hunk,.diff-file{color:var(--muted)}
+.role-tag{font:11px/1.6 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--tip);border-top:1px dashed #B9B4A8;padding-top:4px;margin:12px 0 4px}.role-tag-end{padding:0;margin:4px 0 12px}
+@media (prefers-color-scheme:dark){body{background:#1E1E1C;color:#ECEAE4}code,pre{background:#151513}blockquote{background:#242320;color:#B5B1A8}a{color:#E07A5F}figure.diagram img{background:#FAF9F6;border-radius:6px}
+:root{--note:#8FB3D9;--tip:#9DB59B;--important:#C3A0CE;--warning:#D9AE63;--caution:#E07A5F;--add:#222B22;--del:#31231F;--box:#242320;--muted:#8E8A82}}`;
 
 // Standalone HTML file. Its own CSP blocks every script, so even a missed
 // sanitizer case cannot execute when the file is opened.

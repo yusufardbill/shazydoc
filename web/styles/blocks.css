@@ -1,0 +1,23 @@
+/* Rendered blocks shared by share pages and the app's print view: callouts,
+   diffs, diagrams and role labels. Standalone HTML exports have their own
+   copy of these rules in exporter.js (EXPORT_CSS). */
+.doc .callout { margin: 16px 0; padding: 8px 16px; border-left: 3px solid var(--callout); background: var(--quote-bg); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.doc .callout > :last-child { margin-bottom: 0; }
+.doc .callout-title { margin: 0 0 4px; font: 600 13px/1.6 var(--font-ui); color: var(--callout); }
+.doc .callout-title + * { margin-top: 0; }
+.callout-note { --callout: var(--callout-note); }
+.callout-tip { --callout: var(--sage); }
+.callout-important { --callout: var(--callout-important); }
+.callout-warning { --callout: var(--callout-warning); }
+.callout-caution { --callout: var(--on-accent-soft); }
+.doc pre code.diff { display: inline-block; min-width: 100%; font-variant-ligatures: none; }
+.doc .diff span { display: block; }
+.doc .diff-add { background: var(--sage-soft); color: var(--sage); }
+.doc .diff-del { background: var(--accent-soft); color: var(--on-accent-soft); }
+.doc .diff-hunk, .doc .diff-file { color: var(--text-muted); }
+.doc figure.diagram { margin: 16px 0; text-align: center; }
+.doc figure.diagram img { max-width: 100%; height: auto; }
+.doc .role-tag { font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sage); border-top: 1px dashed var(--border-hairline); padding-top: 4px; margin: 12px 0 4px; }
+.doc .role-tag-end { padding: 0; margin: 4px 0 12px; }
+.mermaid-frame { position: absolute; width: 1200px; height: 800px; left: -10000px; top: 0; border: 0; visibility: hidden; }
+@media print { .doc .callout, .doc .diff span { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

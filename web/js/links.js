@@ -1,6 +1,8 @@
 // Links between notes. They are plain Markdown links with a note: URL, e.g.
 // [Release plan](note:6f1c…): the id keeps a link working when the note's
 // title changes, and other Markdown tools show it as an ordinary link.
+import { parseMeta, STATUS_NAMES } from './lens.js';
+
 const NOTE_URL = /^note:([A-Za-z0-9-]{8,64})$/;
 
 // noteLinkId returns the note id of a link URL, or null.
@@ -39,4 +41,14 @@ export function linkedFrom(id, notes) {
   return notes
     .filter((n) => n.id !== id && !n.is_trashed && !n.deleted_at && linksTo(n.content_md || '', id))
     .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+}
+
+// linkHint is a short note for the [[ list: the note's status and the roles
+// it's limited to, so nobody links to (and shows the title of) a draft or a
+// restricted note by accident. '' for notes without frontmatter.
+export function linkHint(content) {
+  const m = parseMeta(content);
+  if (!m.has_frontmatter) return '';
+  const roles = m.roles.length > 3 ? `${m.roles.length} roles` : m.roles.join(', ');
+  return STATUS_NAMES[m.status] + (roles ? ` · ${roles} only` : '');
 }

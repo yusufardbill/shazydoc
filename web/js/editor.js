@@ -12,6 +12,7 @@ import { roleMarks } from './lens.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { noteLinkId, noteLink } from './links.js';
 import { imageId } from './images.js';
+import { CALLOUTS, calloutKind, isDiff, diffKinds } from './blocks.js';
 
 const HIDE = Decoration.replace({});
 const mark = (cls) => Decoration.mark({ class: cls });
@@ -26,6 +27,19 @@ class CheckWidget extends WidgetType {
     el.setAttribute('role', 'checkbox');
     el.setAttribute('aria-checked', String(this.checked));
     el.dataset.pos = String(this.pos);
+    return el;
+  }
+  ignoreEvent() { return false; }
+}
+
+// The title of a callout, in place of its [!NOTE] marker.
+class CalloutWidget extends WidgetType {
+  constructor(kind) { super(); this.kind = kind; }
+  eq(o) { return o.kind === this.kind; }
+  toDOM() {
+    const el = document.createElement('span');
+    el.className = 'md-callout-title';
+    el.textContent = CALLOUTS[this.kind];
     return el;
   }
   ignoreEvent() { return false; }
@@ -51,7 +65,7 @@ function activeLines(state) {
 
 // The callbacks the app gives createEditor, read by the decorations and the
 // [[ picker (one editor per page).
-let linkHooks = { resolve: () => null, targets: () => [], open: () => {} };
+let linkHooks = { resolve: () => null, targets: () => [], hint: () => '', open: () => {} };
 // Pictures: url(id) resolves to an object URL or null; add(files) stores
 // pasted or dropped files and resolves to their Markdown lines.
 let imageHooks = { url: async () => null, add: async () => [] };
@@ -184,6 +198,12 @@ function pickerPlugin(box) {
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', String(i === open.index));
       b.textContent = item.title || 'Untitled';
+      const hint = linkHooks.hint(item.id);
+      if (hint) {
+        const s = document.createElement('span');
+        s.textContent = hint;
+        b.append(s);
+      }
       b.addEventListener('mousedown', (e) => { e.preventDefault(); choose(view, item); });
       box.append(b);
     });
@@ -310,7 +330,13 @@ function buildDecorations(view) {
             return false;
           }
           case 'Blockquote': {
-            for (let p = node.from; p <= node.to;) { const l = doc.lineAt(p); addLine(l.from, 'md-quote'); p = l.to + 1; }
+            const first = doc.lineAt(node.from);
+            const marker = /^> ?/.exec(doc.sliceString(node.from, first.to))?.[0].length ?? 0;
+            const kind = node.node.parent.name === 'Document' && node.to > first.to
+              ? calloutKind(doc.sliceString(node.from + marker, first.to)) : null;
+            const cls = kind ? `md-callout callout-${kind}` : 'md-quote';
+            for (let p = node.from; p <= node.to;) { const l = doc.lineAt(p); addLine(l.from, cls); p = l.to + 1; }
+            if (kind && !isActive(node.from)) decos.push([node.from + marker, first.to, Decoration.replace({ widget: new CalloutWidget(kind) })]);
             return;
           }
           case 'QuoteMark': {
@@ -328,6 +354,14 @@ function buildDecorations(view) {
               if (name === 'FencedCode' && n === first) addLine(l.from, 'md-fence-start');
               if (name === 'FencedCode' && n === last) addLine(l.from, 'md-fence-end');
               codeLines.add(n);
+            }
+            const info = node.node.getChild('CodeInfo');
+            if (info && isDiff(doc.sliceString(info.from, info.to))) {
+              const indent = node.from - doc.line(first).from;
+              const body = [];
+              for (let n = first + 1; n <= last; n++) body.push(doc.line(n));
+              if (node.node.getChildren('CodeMark').length > 1) body.pop();
+              diffKinds(body.map((l) => l.text.slice(indent))).forEach((k, i) => { if (k) addLine(body[i].from, `md-diff-${k}`); });
             }
             return false;
           }

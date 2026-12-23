@@ -4,7 +4,7 @@ import DOMPurify from 'dompurify';
 import * as db from './db.js';
 import { createEditor } from './editor.js';
 import { extractTags, expandTag, countWords } from './parser.js';
-import { parseMeta, stale } from './lens.js';
+import { parseMeta, stale, STATUS_NAMES } from './lens.js';
 import { makeNote, withChanges, tombstone, isLive, mergeLWW, historyEntry, parseBackup, noteFromMarkdownFile, relativeTime, plural } from './notes.js';
 import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, download, noteFilename, backupJson, backupZip, readZip } from './exporter.js';
 import { hydrateIcons, icon } from './icons.js';
@@ -17,7 +17,7 @@ import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './pla
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, rejectedReason, fetchImage } from './sync.js';
 import { mergeHistory, historyLabel } from './syncplan.js';
 import { openPackDialog, isPackOpen } from './packui.js';
-import { linkTargets, linkedFrom } from './links.js';
+import { linkTargets, linkedFrom, linkHint } from './links.js';
 import { prepareImage, altFromName, imageMarkdown, imageIds, sha256Hex } from './images.js';
 
 setPurifier(DOMPurify);
@@ -293,9 +293,8 @@ function updateMeta() {
   const m = n ? parseMeta(text) : null;
   chip.hidden = !m?.has_frontmatter;
   if (chip.hidden) return;
-  const names = { draft: 'Draft', needs_review: 'Needs review', verified: 'Verified', deprecated: 'Deprecated' };
   const s = stale(m, n.updated_at);
-  let label = names[m.status];
+  let label = STATUS_NAMES[m.status];
   if (m.status === 'verified' && m.last_verified) label += ` · ${m.last_verified}`;
   if (s.stale) label += ' · re-check';
   chip.textContent = label + (m.ai_safe ? ' · AI-safe' : '');
@@ -1197,6 +1196,7 @@ async function boot() {
       // a workspace's notes to that workspace's notes.
       resolve: (id) => { const t = state.notes.get(id); const n = current(); return t && isLive(t) && n && (t.workspace_id || null) === (n.workspace_id || null) ? t : null; },
       targets: (q) => { const n = current(); return n ? linkTargets(q, live().filter((x) => (x.workspace_id || null) === (n.workspace_id || null)), n.id) : []; },
+      hint: (id) => linkHint(state.notes.get(id)?.content_md || ''),
       open: openLinkedNote,
     },
     images: { url: imageUrl, add: addImages },

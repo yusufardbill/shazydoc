@@ -41,6 +41,24 @@
       "name": "unclosed link and angle bracket",
       "snippet": "a [c](d and [e] 1 < 2",
       "title": "T"
+    },
+    {
+      "input": "# Setup\n> [!WARNING]\n> Take a backup first.",
+      "name": "callout marker skipped",
+      "snippet": "Take a backup first.",
+      "title": "Setup"
+    },
+    {
+      "input": "> [!note]\n> # Heads up\ntext",
+      "name": "callout first",
+      "snippet": "text",
+      "title": "> # Heads up"
+    },
+    {
+      "input": "# T\n> [!INFO]\n> x",
+      "name": "not a callout marker",
+      "snippet": "[!INFO] x",
+      "title": "T"
     }
   ],
   "hidden_cases": [
