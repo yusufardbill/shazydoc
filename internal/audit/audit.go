@@ -39,6 +39,12 @@ const (
 	ShareCreate           = "share.create"
 	ShareUpdate           = "share.update"
 	ShareRevoke           = "share.revoke"
+	SiteCreate            = "site.create"
+	SiteUpdate            = "site.update"
+	SiteTokenRotate       = "site.token_rotate"
+	SiteDelete            = "site.delete"
+	ArticlePublish        = "article.publish"
+	ArticleUnpublish      = "article.unpublish"
 	AccountDelete         = "account.delete"
 )
 

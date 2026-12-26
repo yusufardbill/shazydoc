@@ -4,7 +4,7 @@
 
 - [Development](development.md): run locally, with accounts, tests
 - [Self-hosting](self-hosting.md): deploy, environment variables, plans, database roles, backups
-- [Features](features.md): how the main features work
+- [Features](features.md): how the main features work, including publishing to your own site
 - [AI access (MCP)](mcp.md): personal MCP, workspace AI, review queue, CLI
 - [Security](security.md): how accounts and notes are protected
 

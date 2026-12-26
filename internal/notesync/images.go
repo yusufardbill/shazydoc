@@ -20,8 +20,9 @@ import (
 // of the image's bytes. The app resizes and stores them in the browser, and
 // uploads the ones the server is missing after it pushes notes; another
 // device downloads an image when it shows it. An image no live note refers
-// to any more is deleted an hour after its upload, on the scope's next
-// upload, so removing it from a note frees its room.
+// to any more (and no published article uses) is deleted an hour after its
+// upload, on the scope's next upload, so removing it from a note frees its
+// room.
 const (
 	MaxImageBytes      = 2 << 20   // one image; the app sends at most 1600 px WebP
 	MaxScopeImageBytes = 500 << 20 // ceiling per scope; personal images go by the plan quota
@@ -114,9 +115,14 @@ func (st *Store) PutImage(ctx context.Context, s Scope, id, mime string, data []
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`, s.images, s.id); err != nil {
 			return err
 		}
+		// A published article keeps the pictures it was published with.
+		published := ""
+		if !s.workspace {
+			published = ` AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.user_id = $1 AND i.id = ANY(a.images))`
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM `+s.images+` i WHERE i.`+s.key+` = $1 AND i.created_at < $2
 			AND NOT EXISTS (SELECT 1 FROM `+s.notes+` n WHERE n.`+s.key+` = $1 AND n.deleted_at IS NULL
-				AND strpos(n.content_md, 'img:' || i.id) > 0)`, s.id, now.Add(-orphanAfter)); err != nil {
+				AND strpos(n.content_md, 'img:' || i.id) > 0)`+published, s.id, now.Add(-orphanAfter)); err != nil {
 			return err
 		}
 		var exists bool

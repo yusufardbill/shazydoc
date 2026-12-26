@@ -1,13 +1,14 @@
 // Account drawer: sign in with a magic link or Google (M2), see and revoke
 // devices, sign out, turn cloud sync on or off for this browser (M3),
 // shared workspaces and AI access (M4, in teamui.js), and the plan, share
-// links and account data (M5, M6, in planui.js).
+// links and account data (M5, M6, in planui.js), and sites (siteui.js).
 // User strings only ever reach the DOM through text nodes.
 import { relativeTime, plural } from './notes.js';
 import { icon } from './icons.js';
 import { setSession, syncStatus, onSyncStatus, turnOnSync, turnOffSync, syncNow, unsentWorkspaceNotes, refreshSyncStatus } from './sync.js';
 import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as teamSignedOut } from './teamui.js';
 import { initPlanUI, loadPlanData, resetPlanUI, planCard, sharesSection, dataSection, openPricing } from './planui.js';
+import { initSiteUI, loadSites, resetSiteUI, sitesSection } from './siteui.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -60,7 +61,7 @@ export function openAccount() {
   $('#account-drawer').hidden = false;
   $('#account-drawer').querySelector('input, button.primary, .account-close')?.focus();
   refresh().then(async () => {
-    if (me.user && !me.pending) { await Promise.all([loadTeamData(), loadPlanData()]); if (isAccountOpen()) render(); }
+    if (me.user && !me.pending) { await Promise.all([loadTeamData(), loadPlanData(), loadSites()]); if (isAccountOpen()) render(); }
   }).catch(() => {});
   refreshSyncStatus();
 }
@@ -260,6 +261,7 @@ function signedInView() {
     planCard(),
     syncCard(),
     sharesSection(),
+    sitesSection(),
     workspacesSection(),
     aiSection(),
     dataSection(),
@@ -321,6 +323,7 @@ async function signOut() {
     await setSession(null);
     await teamSignedOut();
     resetPlanUI();
+    resetSiteUI();
     sentTo = null;
     renderButton();
     render();
@@ -342,12 +345,15 @@ const RESULTS = {
 
 export async function initAccount(helpers) {
   ({ el, toast, backupNow, localCount, openSpace, openReview } = helpers);
+  const { getNote, flush, openGuide } = helpers;
   const rerender = () => { if (isAccountOpen() && me.user && !me.pending) render(); };
   initTeamUI({ el, toast, api, openSpace, openReview: (id) => openReview(id), closeDrawer: closeAccount, email: () => me.user?.email, rerender });
+  initSiteUI({ el, toast, api, rerender, closeDrawer: closeAccount, getNote, flush, openGuide });
   initPlanUI({
     el, toast, api, rerender, closeDrawer: closeAccount, email: () => me.user?.email, config: () => config,
     signedOut: async () => {
       me = { user: null };
+      resetSiteUI();
       await setSession(null);
       await teamSignedOut();
       renderButton();
@@ -390,7 +396,7 @@ export async function initAccount(helpers) {
   } catch {
     return;
   }
-  if (me.user && !me.pending) loadPlanData().catch(() => {});
+  if (me.user && !me.pending) { loadPlanData().catch(() => {}); loadSites(); }
   if (result && result in RESULTS) {
     if (result === 'sign-in') {
       openAccount();

@@ -36,6 +36,9 @@ Delivered in milestones M1–M6, each deployable on its own (details in `docs/pl
 * **GitHub One-Way Sync & CLI Bridge:** One-way sync from repo/OpenAPI into a Markdown folder, plus a Go CLI (`pull`, `propose`, `pack`).
 * **Phase 2 security gate:** Must pass *secret/PII scanning*, *indirect prompt injection* protection, hashed *scoped* MCP tokens, anti-path traversal, and anti-SSRF.
 
+### Publish to your own site (Dec 2026)
+Personal notes as articles on the user's own website, read over an API while the site builds (Pro plans). First site: shaziadev.id. Later, if there's demand: a drop-in script for sites without a build step, and workspace notes (verified ones only).
+
 ## 3. User RBAC Matrix (Pro Team & Enterprise)
 
 | Role | Phase 1 access (base app) | Phase 2 readiness (AI collaboration) |
@@ -51,7 +54,7 @@ The pairs above are examples. Permissions come from the role (Owner, Editor, Vie
 | Tier | Audience & capacity | Main features | Price / method |
 | :--- | :--- | :--- | :--- |
 | **Free (Local-First)** | Everyone, local in the browser, with a small cloud taste | Unlimited notes in the browser, `#nested/tag`, local search, export `.md`/`.html`/PDF, backup/restore JSON/ZIP. With an account: cloud sync up to **50 notes or 1 MB on 1 device** plus **10 MB of synced images**, personal MCP with **1 token (read-only or read & write) and 100 tool calls a day** | **Rp0** forever |
-| **Pro Individual Contributor** | **1 user** (no RBAC) | Cloud sync (20,000 notes, 200 MB, max. 3 devices, 500 MB of images), *public share link*, personal Phase 2 features (*AI Context Pack* & personal MCP without a daily cap) | Monthly / yearly *(to validate: ~Rp15k–20k/month or ~Rp120k–149k/year)* |
+| **Pro Individual Contributor** | **1 user** (no RBAC) | Cloud sync (20,000 notes, 200 MB, max. 3 devices, 500 MB of images), *public share link*, publishing to your own site, personal Phase 2 features (*AI Context Pack* & personal MCP without a daily cap) | Monthly / yearly *(to validate: ~Rp15k–20k/month or ~Rp120k–149k/year)* |
 | **Pro Team** | **Up to 10 users** | Everything in Pro + shared workspace, **full RBAC** (`Owner`, `Editor`, `Viewer`), RBAC audit log, Phase 2 collaboration features | Team plan monthly / yearly *(price set during validation)* |
 | **Enterprise** | **>10 users / special needs** | Custom quotas, priority support, *self-host* / SLA / custom integration options | **Chat with admin** |
 

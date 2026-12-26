@@ -21,10 +21,11 @@ These guide notes are read-only. Each one covers one part of the app:
 6. Account and cloud sync
 7. Version history
 8. Share links
-9. Team workspaces and roles
-10. Connect your AI tools (MCP)
-11. Role Lens and AI Context Pack
-12. Prompts for AI agents
+9. Integration: publish to your own site
+10. Team workspaces and roles
+11. Connect your AI tools (MCP)
+12. Role Lens and AI Context Pack
+13. Prompts for AI agents
 
 Press **Ctrl/⌘ K** and type "Guide" to jump between them.
 `],
@@ -155,7 +156,7 @@ An account is optional. Open the account button at the top right and sign in wit
 - A note the server refuses is marked **Not synced**; select the mark in the editor to see why. Signing out asks first when workspace notes have changes that didn't sync, because it removes those notes from this browser.
 - Cloud notes are not end-to-end encrypted.
 
-**Plans.** The Free plan syncs up to 50 notes or 1 MB on 1 device, plus 10 MB of images. Pro Individual syncs up to 20,000 notes and 200 MB on up to 3 devices, plus 500 MB of images, with share links. If you're in a paid team workspace, you get 3 devices on any plan. Over a limit nothing is lost: synced notes stay readable, editable and deletable, you just can't add more until you upgrade or make room. Notes kept only in this browser have no limit. See the plans from the account menu.
+**Plans.** The Free plan syncs up to 50 notes or 1 MB on 1 device, plus 10 MB of images. Pro Individual syncs up to 20,000 notes and 200 MB on up to 3 devices, plus 500 MB of images, with share links and publishing to your own site. If you're in a paid team workspace, you get 3 devices on any plan. Over a limit nothing is lost: synced notes stay readable, editable and deletable, you just can't add more until you upgrade or make room. Notes kept only in this browser have no limit. See the plans from the account menu.
 `],
   ['history', `# Guide: Version history
 
@@ -181,6 +182,121 @@ Workspace notes can be shared too, with the workspace's plan: your own plan and 
 - Each note has one link.
 - A link stops when the person who made it leaves the workspace or can no longer share there, when the note goes to Trash, or when the workspace's plan ends.
 - The owner sees every link of the workspace in its settings and can stop any of them.
+`],
+  ['integration', `# Guide: Integration
+
+Write articles in Shazydoc and show them on your own website. Your site reads the published notes while it builds and makes its own pages, so articles have your address, your design and full SEO, and they stay up when Shazydoc is down.
+
+It works with any site that has a build step (Astro, Next.js, Eleventy, Hugo and so on). You need cloud sync and a plan with publishing.
+
+## Connect a site
+
+1. Open the account menu, go to **Sites** and select **Add a site**. Copy the token; it's shown once.
+2. Put the token in your site's build settings as \`SHAZYDOC_TOKEN\`. Never put it in a page or in browser code: anyone could read it there.
+3. Add the script below to your site and run it before each build.
+4. Optional: paste your host's **deploy hook** in the site's settings, so publishing starts a build by itself.
+
+## Publish
+
+Open a personal note's menu and pick **Publish to site…**. Set the address, description, date and cover, then select **Publish**.
+
+- The article is a copy. Later edits, yours or an AI tool's, stay in the note until you select **Publish update**. AI tools can't publish.
+- The first \`# Heading\` becomes the title. Frontmatter, role-only blocks, comments and lines with only tags are left out, and links to other notes become plain text.
+- **Unpublish** takes the article off the site at its next build.
+- Moving the note to Trash hides the article until you restore the note. Deleting the note forever deletes the article. Neither starts a build; use **Rebuild site** for that.
+
+## Endpoints
+
+The address starts with \`https://shazydoc.cloud/api/content/v1\`. Send the header \`Authorization: Bearer <your site token>\` with every request. All of them only read.
+
+| Request | Answer |
+| --- | --- |
+| \`GET /articles\` | \`site\` and \`articles\`, newest first, without the text |
+| \`GET /articles/{slug}\` | one article, with \`content_md\` and \`images\` |
+| \`GET /images/{id}\` | the picture itself |
+
+An article looks like this:
+
+\`\`\`json
+{
+  "slug": "my-first-post",
+  "title": "My first post",
+  "description": "Why I moved my blog.",
+  "published_on": "2026-12-26",
+  "updated_at": "2026-12-26T09:30:00Z",
+  "tags": ["blog"],
+  "cover": { "id": "9f2c…", "url": "https://shazydoc.cloud/api/content/v1/images/9f2c…", "mime": "image/webp" },
+  "content_md": "Hello **world**.\\n\\n![Editor](img:9f2c…)",
+  "images": [{ "id": "9f2c…", "url": "https://shazydoc.cloud/api/content/v1/images/9f2c…", "mime": "image/webp" }]
+}
+\`\`\`
+
+\`cover\` is \`null\` when there is none. A picture in \`content_md\` is written \`img:<id>\`: download it with the token and put your own address there, as the script does.
+
+| Status | Meaning |
+| --- | --- |
+| 401 | the token is missing, wrong or was replaced |
+| 403 | the plan doesn't include publishing now |
+| 404 | nothing is published at that address |
+| 429 | too many requests; wait a minute |
+
+Let the build fail on any of these. Your host then keeps the last good version of the site online.
+
+## Script
+
+Save it as \`scripts/articles.mjs\`. It needs Node 18 or newer and no packages. It writes every article to \`src/data/articles.json\` and the pictures to \`public/article-images\`.
+
+\`\`\`js
+import { mkdir, writeFile } from 'node:fs/promises';
+
+const API = process.env.SHAZYDOC_API || 'https://shazydoc.cloud/api/content/v1';
+const headers = { Authorization: 'Bearer ' + process.env.SHAZYDOC_TOKEN };
+
+async function get(url) {
+  const res = await fetch(url, { headers });
+  if (!res.ok) throw new Error('Shazydoc answered ' + res.status + ' for ' + url);
+  return res;
+}
+
+await mkdir('public/article-images', { recursive: true });
+await mkdir('src/data', { recursive: true });
+
+const list = await (await get(API + '/articles')).json();
+const articles = [];
+for (const { slug } of list.articles) {
+  const article = await (await get(API + '/articles/' + slug)).json();
+  for (const image of article.images) {
+    const file = '/article-images/' + image.id + '.' + image.mime.split('/')[1];
+    const bytes = await (await get(image.url)).arrayBuffer();
+    await writeFile('public' + file, Buffer.from(bytes));
+    article.content_md = article.content_md.replaceAll('img:' + image.id, file);
+    if (article.cover?.id === image.id) article.cover.url = file;
+  }
+  articles.push(article);
+}
+await writeFile('src/data/articles.json', JSON.stringify(articles, null, 2));
+console.log('Articles: ' + articles.length);
+\`\`\`
+
+In \`package.json\`, npm runs a script named \`prebuild\` before \`build\`:
+
+\`\`\`json
+"scripts": {
+  "prebuild": "node scripts/articles.mjs",
+  "build": "astro build"
+}
+\`\`\`
+
+Then make a list page and one page per \`slug\` from \`articles.json\`, and turn \`content_md\` into HTML with your site's Markdown library, with raw HTML turned off. Shazydoc notes also use GitHub-style callouts (\`> [!NOTE]\`), task lists, \`diff\` blocks and \`mermaid\` diagrams; without support for them they show as quotes, lists and code.
+
+## Deploy hooks
+
+Shazydoc sends a \`POST\` to the hook when you publish, update or unpublish. It must be a public \`https://\` address.
+
+- **Vercel, Netlify, Cloudflare Pages:** make a deploy hook in the project's settings and paste its address.
+- **Dokploy:** in the application's **Deployments** tab, copy the webhook URL. Set **Branch** to the branch the application builds, and keep Autodeploy on. If the site builds with a Dockerfile, also turn on **Clean cache** (the code didn't change, so Docker would otherwise reuse the last build with the old articles) and pass the token as a build argument or build secret.
+
+If the hook fails, the article is still published and the app tells you why. Fix the hook, then select **Rebuild site**.
 `],
   ['workspaces', `# Guide: Team workspaces and roles
 
@@ -240,7 +356,7 @@ ${PROMPTS.map((p) => `## ${p.title}\n\n${p.hint}\n\n\`\`\`text\n${p.text('shazyd
 
 // Fixed ids and dates so the notes look the same on every load.
 export function guideNotes() {
-  const date = new Date('2026-12-21T00:00:00Z');
+  const date = new Date('2026-12-26T00:00:00Z');
   return PAGES.map(([slug, content], i) => ({
     ...makeNote(`${content}\n#${GUIDE_TAG}\n`, date, `guide-${slug}`),
     builtin: true,

@@ -17,6 +17,7 @@ import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
 import { initReview, enterReview, leaveReview, selectReview, renderReviewList, renderReviewPane } from './review.js';
 import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
+import { canPublishNote, openPublishDialog } from './siteui.js';
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, rejectedReason, fetchImage } from './sync.js';
 import { mergeHistory, historyLabel } from './syncplan.js';
 import { openPackDialog, isPackOpen } from './packui.js';
@@ -862,12 +863,14 @@ function noteMenuItems(n) {
   const targets = wsList().filter((w) => w.role !== 'viewer' && !w.read_only && w.id !== n.workspace_id);
   const copy = targets.length ? [{ label: 'Copy to workspace…', run: () => copyToMenu(n, targets) }] : [];
   const share = canShareNote(n) ? [{ label: 'Share link…', run: () => openShareDialog(n) }] : [];
+  const publish = canPublishNote(n) ? [{ label: 'Publish to site…', run: () => openPublishDialog(n) }] : [];
   if (!write) return [...exports, ...copy];
   return [
     { label: n.is_pinned ? 'Unpin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
     '-',
     ...exports,
     ...share,
+    ...publish,
     ...(copy.length ? ['-', ...copy] : []),
     '-',
     { label: 'Move to Trash', danger: true, run: () => updateNote(n.id, { is_trashed: true, is_pinned: false }, 'Moved to Trash.') },
@@ -903,6 +906,7 @@ const actions = () => [
   { label: 'Import .md files', icon: 'note', run: () => $('#file-import').click() },
   { label: 'Open Trash', icon: 'trash', run: () => setView('trash') },
   ...(canShareNote(current()) && !current().builtin ? [{ label: 'Share this note (link)', icon: 'link', run: () => openShareDialog(current()) }] : []),
+  ...(canPublishNote(current()) ? [{ label: 'Publish this note to your site', icon: 'link', run: () => openPublishDialog(current()) }] : []),
   ...(!$('#account-btn').hidden ? [{ label: 'See plans', icon: 'user', run: openPricing }] : []),
 ];
 
@@ -1346,7 +1350,8 @@ async function boot() {
   });
   initReview({ el, toast, rerender: () => { renderList(); renderPane(); }, openNote: openReviewedNote });
   const openReview = (id) => { closeAccount(); setSpace(id); setView('review'); };
-  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace, openReview })
+  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace, openReview,
+    getNote: (id) => state.notes.get(id), flush: () => flushSave(), openGuide: (id) => { setView('all', GUIDE_TAG); openNote(id); } })
     .then(() => { if (location.hash === '#pricing') openPricing(); });
   window.addEventListener('hashchange', () => { if (location.hash === '#pricing') openPricing(); });
 }

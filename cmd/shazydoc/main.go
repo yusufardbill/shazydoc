@@ -36,6 +36,7 @@ import (
 	"github.com/yusufardbill/shazydoc/internal/identity"
 	"github.com/yusufardbill/shazydoc/internal/mcp"
 	"github.com/yusufardbill/shazydoc/internal/notesync"
+	"github.com/yusufardbill/shazydoc/internal/publish"
 	"github.com/yusufardbill/shazydoc/internal/server"
 	"github.com/yusufardbill/shazydoc/internal/share"
 	"github.com/yusufardbill/shazydoc/internal/workspace"
@@ -205,6 +206,9 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 						Auth: id, CanShare: plans.CanShare, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL,
 						Page: page, ReportURL: cfg.AdminContact, Log: log,
 					}),
+					publish: publish.New(pool, publish.Config{
+						Auth: id, CanPublish: plans.CanShare, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
+					}),
 					account: account.New(pool, account.Config{Auth: id, ClearSession: auth.ClearSession, Log: log}),
 					events:  events.Handler(hub, id),
 					admin:   admin.New(pool, admin.Config{Auth: id, Admins: billing.ParseEmails(os.Getenv("ADMIN_EMAILS")), Plans: plans, Log: log}),
@@ -246,7 +250,7 @@ func migrate(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool) error {
 }
 
 type routes struct {
-	notes, workspaces, mcp, billing, shares, account, ai, admin, events http.Handler
+	notes, workspaces, mcp, billing, shares, publish, account, ai, admin, events http.Handler
 }
 
 // apiMux sends each API area to its handler and everything else to accounts.
@@ -273,6 +277,9 @@ func apiMux(accounts http.Handler, r routes) http.Handler {
 	m.Handle("/api/shares/", r.shares)
 	m.Handle("/api/p/", r.shares)
 	m.Handle("/p/", r.shares)
+	m.Handle("/api/sites", r.publish)
+	m.Handle("/api/sites/", r.publish)
+	m.Handle("/api/content/", r.publish)
 	m.Handle("/api/account", r.account)
 	m.Handle("/api/account/", r.account)
 	m.Handle("/api/admin/", r.admin)
