@@ -5,6 +5,7 @@
 import { syncStatus, syncNow } from './sync.js';
 import { plural, relativeTime } from './notes.js';
 import { sha256Hex } from './images.js';
+import { parseMeta } from './lens.js';
 import { articleSlug, validSlug, coverOptions, localDate, deployMessage } from './articles.js';
 
 let ctx = null; // { el, toast, api, rerender, closeDrawer, openGuide, getNote, flush }
@@ -180,10 +181,13 @@ async function unpublish(site, a, btn) {
 
 // ---------- note menu: publish ----------
 
-// Personal notes only, with sync on: the server publishes its synced copy.
+// Personal notes with sync on, and notes in a workspace the user owns: the
+// server publishes its synced copy.
 export function canPublishNote(n) {
   const s = syncStatus();
-  return !!n && !n.builtin && !n.is_trashed && !n.workspace_id && s.signedIn && s.on && s.available && !!data?.can_publish;
+  if (!n || n.builtin || n.is_trashed || !s.signedIn || !data?.can_publish) return false;
+  if (!n.workspace_id) return s.on && s.available;
+  return s.workspaces.some((w) => w.id === n.workspace_id && w.role === 'owner' && !w.read_only);
 }
 
 export async function openPublishDialog(n, siteId = null) {
@@ -200,6 +204,19 @@ export async function openPublishDialog(n, siteId = null) {
   const site = data.sites.find((s) => s.id === siteId)
     || data.sites.find((s) => s.articles.some((a) => a.note_id === n.id)) || data.sites[0];
   const a = site.articles.find((x) => x.note_id === n.id);
+  // The server refuses it too: the same rule as share links of workspace notes.
+  const meta = note.workspace_id ? parseMeta(note.content_md) : null;
+  if (meta && (meta.status !== 'verified' || meta.roles.length)) {
+    const un = a ? el('button', { class: 'text-btn danger', type: 'button', onclick: async () => { if (await unpublish(site, a, un)) close(); } }, 'Unpublish') : null;
+    draw('Publish to site',
+      text(meta.status !== 'verified'
+        ? 'From a workspace, only verified notes can be published. When you\'ve read this one, set its status at the very top of the note, then publish.'
+        : 'This note is limited to some roles, so it can\'t be published. Remove the roles line at the top of the note first.'),
+      meta.status !== 'verified' ? el('pre', { class: 'snippet' }, '---\nstatus: verified\n---') : null,
+      a ? text(`The version published on ${site.name} stays up.`, 'muted') : null,
+      un ? el('div', { class: 'dialog-actions' }, un) : null);
+    return;
+  }
   const changed = !!a && a.note_sha256 !== await noteHash(n.id);
 
   const pick = data.sites.length > 1
@@ -232,7 +249,7 @@ export async function openPublishDialog(n, siteId = null) {
       const hash = await noteHash(n.id);
       await syncNow();
       return ctx.api('PUT', `/api/sites/${site.id}/articles/${encodeURIComponent(n.id)}`,
-        { slug: address, description: desc.value, published_on: date.value, cover: cover?.value || '', content_sha256: hash });
+        { slug: address, description: desc.value, published_on: date.value, cover: cover?.value || '', content_sha256: hash, workspace_id: n.workspace_id || '' });
     });
     if (r) { close(); deployToast(a ? 'Update published.' : 'Published.', r); }
   } },

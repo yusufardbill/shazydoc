@@ -85,10 +85,14 @@ func (h *Handler) siteOf(w http.ResponseWriter, r *http.Request) (siteCtx, bool)
 func (h *Handler) imageURL(id string) string { return h.cfg.PublicURL + "/api/content/v1/images/" + id }
 
 // liveArticles joins an article to its note: one in Trash is hidden.
-const liveArticles = ` FROM articles a JOIN notes n ON n.user_id = a.user_id AND n.id = a.note_id AND n.deleted_at IS NULL AND NOT n.is_trashed`
+const liveArticles = ` FROM articles a JOIN LATERAL ` + articleNote + ` ON n.deleted_at IS NULL AND NOT n.is_trashed`
+
+// articleImages is the pictures of the place an article a came from.
+const articleImages = `(SELECT id, mime, data FROM images WHERE a.workspace_id IS NULL AND user_id = a.user_id
+	UNION ALL SELECT id, mime, data FROM workspace_images WHERE workspace_id = a.workspace_id) i`
 
 const articleCols = `a.slug, a.title, a.description, to_char(a.published_on, 'YYYY-MM-DD'), a.updated_at, a.tags, a.cover,
-	coalesce((SELECT i.mime FROM images i WHERE i.user_id = a.user_id AND i.id = a.cover), '')`
+	coalesce((SELECT i.mime FROM ` + articleImages + ` WHERE i.id = a.cover), '')`
 
 func (h *Handler) scanArticle(row pgx.Row, more ...any) (article, error) {
 	var a article
@@ -129,10 +133,11 @@ func (h *Handler) handleArticle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ids []string
+	var articleID string
 	out := articleFull{Images: []image{}}
 	var err error
-	out.article, err = h.scanArticle(h.db.QueryRow(r.Context(), `SELECT `+articleCols+`, a.content_md, a.images`+liveArticles+`
-		WHERE a.site_id = $1 AND a.slug = $2`, s.id, r.PathValue("slug")), &out.ContentMD, &ids)
+	out.article, err = h.scanArticle(h.db.QueryRow(r.Context(), `SELECT `+articleCols+`, a.content_md, a.images, a.id::text`+liveArticles+`
+		WHERE a.site_id = $1 AND a.slug = $2`, s.id, r.PathValue("slug")), &out.ContentMD, &ids, &articleID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		jsonError(w, http.StatusNotFound, "No article is published at this address.")
 		return
@@ -141,7 +146,8 @@ func (h *Handler) handleArticle(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "content article", err)
 		return
 	}
-	rows, err := h.db.Query(r.Context(), `SELECT id, mime FROM images WHERE user_id = $1 AND id = ANY($2) ORDER BY array_position($2, id)`, s.userID, ids)
+	rows, err := h.db.Query(r.Context(), `SELECT i.id, i.mime FROM articles a, LATERAL `+articleImages+`
+		WHERE a.id = $1 AND i.id = ANY($2) ORDER BY array_position($2, i.id)`, articleID, ids)
 	if err != nil {
 		h.fail(w, "content images", err)
 		return
@@ -173,8 +179,8 @@ func (h *Handler) handleImage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var mime string
 	var data []byte
-	err := h.db.QueryRow(r.Context(), `SELECT i.mime, i.data FROM images i WHERE i.user_id = $1 AND i.id = $2
-		AND EXISTS (SELECT 1`+liveArticles+` WHERE a.site_id = $3 AND i.id = ANY(a.images))`, s.userID, id, s.id).Scan(&mime, &data)
+	err := h.db.QueryRow(r.Context(), `SELECT i.mime, i.data`+liveArticles+`, LATERAL `+articleImages+`
+		WHERE a.site_id = $1 AND i.id = $2 AND i.id = ANY(a.images) LIMIT 1`, s.id, id).Scan(&mime, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		jsonError(w, http.StatusNotFound, "No published article uses this image.")
 		return

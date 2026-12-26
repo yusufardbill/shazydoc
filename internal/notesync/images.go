@@ -116,13 +116,14 @@ func (st *Store) PutImage(ctx context.Context, s Scope, id, mime string, data []
 			return err
 		}
 		// A published article keeps the pictures it was published with.
-		published := ""
-		if !s.workspace {
-			published = ` AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.user_id = $1 AND i.id = ANY(a.images))`
+		from := `a.workspace_id IS NULL AND a.user_id`
+		if s.workspace {
+			from = `a.workspace_id`
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM `+s.images+` i WHERE i.`+s.key+` = $1 AND i.created_at < $2
 			AND NOT EXISTS (SELECT 1 FROM `+s.notes+` n WHERE n.`+s.key+` = $1 AND n.deleted_at IS NULL
-				AND strpos(n.content_md, 'img:' || i.id) > 0)`+published, s.id, now.Add(-orphanAfter)); err != nil {
+				AND strpos(n.content_md, 'img:' || i.id) > 0)
+			AND NOT EXISTS (SELECT 1 FROM articles a WHERE `+from+` = $1 AND i.id = ANY(a.images))`, s.id, now.Add(-orphanAfter)); err != nil {
 			return err
 		}
 		var exists bool

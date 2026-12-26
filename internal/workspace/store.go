@@ -618,6 +618,11 @@ func (st *Store) Remove(ctx context.Context, id identity.Identity, wsID, target 
 		if err := revokeTokens(ctx, tx, wsID, target); err != nil {
 			return err
 		}
+		// Their connected apps lose the workspace too, for good.
+		if _, err := tx.Exec(ctx, `DELETE FROM mcp_workspace_access a USING mcp_tokens t
+			WHERE t.id = a.token_id AND a.workspace_id = $1 AND t.user_id = $2`, wsID, target); err != nil {
+			return err
+		}
 		detail := map[string]any{"role": role}
 		n, err := stopLinks(ctx, tx, wsID, target)
 		if err != nil {

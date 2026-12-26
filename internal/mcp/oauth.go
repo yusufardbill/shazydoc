@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/yusufardbill/shazydoc/internal/audit"
 	"github.com/yusufardbill/shazydoc/internal/identity"
+	"github.com/yusufardbill/shazydoc/internal/notesync"
 )
 
 const (
@@ -622,7 +623,7 @@ func (h *Handler) consentPage(w http.ResponseWriter, r *http.Request, a authRequ
 	}
 	p := oauthPage{
 		Title:      "Connect " + a.Client.Name + " to Shazydoc",
-		Text:       a.Client.Name + " wants to use your personal Shazydoc notes as " + b.Email + ". Workspace notes and trash stay out of reach.",
+		Text:       a.Client.Name + " wants to use your Shazydoc notes as " + b.Email + ". Your trash stays out of reach.",
 		Consent:    true,
 		Access:     a.access(),
 		CSRF:       b.CSRF,
@@ -652,6 +653,17 @@ func (h *Handler) consentPage(w http.ResponseWriter, r *http.Request, a authRequ
 		}
 		if n >= q.MCPTokens {
 			p.Blocked = planTokenError(q.MCPTokens).Error() + " You'll find it in Shazydoc under Account, AI access."
+		}
+	}
+	spaces, err := h.spaces(r.Context(), b.UserID, "")
+	if err != nil {
+		h.cfg.Log.Error("oauth workspaces", "err", err)
+		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
+		return
+	}
+	for _, s := range spaces {
+		if !s.Paused {
+			p.Spaces = append(p.Spaces, consentSpace{ID: s.ID, Name: s.Name, MayPropose: s.Role != notesync.RoleViewer})
 		}
 	}
 	h.oauthPage(w, http.StatusOK, p)
@@ -758,10 +770,20 @@ func (h *Handler) handleConsent(w http.ResponseWriter, r *http.Request) {
 		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Pick the access", Text: "Choose read only, propose only or read & write. Start connecting again from the app."})
 		return
 	}
+	spaces := map[string]string{}
+	for k, v := range r.PostForm {
+		if id, ok := strings.CutPrefix(k, spaceField); ok && v[0] != accessOff {
+			spaces[id] = v[0]
+		}
+	}
+	if !validSpaces(spaces) {
+		h.oauthPage(w, http.StatusBadRequest, oauthPage{Title: "Pick the access", Text: "Choose off, read only or propose only for each workspace. Start connecting again from the app."})
+		return
+	}
 	code, hash := newCode()
 	now := h.now()
-	if _, err := h.db.Exec(r.Context(), `INSERT INTO oauth_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, scope, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, hash, a.Client.ID, b.UserID, a.RedirectURI, a.Challenge, scope, now, now.Add(codeTTL)); err != nil {
+	if _, err := h.db.Exec(r.Context(), `INSERT INTO oauth_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, scope, created_at, expires_at, workspaces)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, hash, a.Client.ID, b.UserID, a.RedirectURI, a.Challenge, scope, now, now.Add(codeTTL), spaces); err != nil {
 		h.cfg.Log.Error("oauth code", "err", err)
 		h.oauthPage(w, http.StatusInternalServerError, oauthPage{Title: "Something went wrong", Text: "Try again in a moment."})
 		return
@@ -879,9 +901,10 @@ func (h *Handler) exchangeCode(w http.ResponseWriter, r *http.Request, c oauthCl
 		var expires time.Time
 		var used *time.Time
 		var tokenID *string
-		err := tx.QueryRow(r.Context(), `SELECT user_id::text, client_id, redirect_uri, code_challenge, scope, expires_at, used_at, token_id::text
+		var spaces map[string]string
+		err := tx.QueryRow(r.Context(), `SELECT user_id::text, client_id, redirect_uri, code_challenge, scope, expires_at, used_at, token_id::text, workspaces
 			FROM oauth_codes WHERE code_hash = $1 FOR UPDATE`, hashToken(code)).
-			Scan(&userID, &clientID, &redirectURI, &challenge, &scope, &expires, &used, &tokenID)
+			Scan(&userID, &clientID, &redirectURI, &challenge, &scope, &expires, &used, &tokenID, &spaces)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return grantError("The authorization code is invalid.")
 		}
@@ -950,8 +973,18 @@ func (h *Handler) exchangeCode(w http.ResponseWriter, r *http.Request, c oauthCl
 		if _, err := tx.Exec(r.Context(), `UPDATE oauth_codes SET used_at = $2, token_id = $3 WHERE code_hash = $1`, hashToken(code), now, id); err != nil {
 			return err
 		}
-		return audit.Log(r.Context(), tx, audit.Entry{ActorID: userID, Action: audit.MCPTokenCreate,
-			Detail: map[string]any{"token_id": id, "scope": scope, "oauth_client": c.ID}})
+		if err := audit.Log(r.Context(), tx, audit.Entry{ActorID: userID, Action: audit.MCPTokenCreate,
+			Detail: map[string]any{"token_id": id, "scope": scope, "oauth_client": c.ID}}); err != nil {
+			return err
+		}
+		for _, ws := range sortedKeys(spaces) {
+			// The user may have left the workspace meanwhile: it stays off.
+			err := setSpace(r.Context(), tx, userID, id, ws, spaces[ws])
+			if err != nil && !errors.Is(err, errNoWorkspace) && !errors.Is(err, errFreePlan) && !errors.Is(err, errViewerPropose) {
+				return err
+			}
+		}
+		return nil
 	})
 	if err == nil && replay != "" {
 		err = replay

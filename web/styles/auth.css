@@ -26,3 +26,7 @@ p { margin: 0 0 24px; color: var(--text-muted); }
 .auth-choice input { margin-top: 4px; accent-color: var(--accent); }
 .auth-choice span { color: var(--text-muted); font-size: 13px; line-height: 20px; }
 .auth-choice strong { color: var(--text-primary); font-weight: 600; }
+.auth-spaces label { align-items: center; justify-content: space-between; }
+.auth-spaces strong { min-width: 0; overflow-wrap: anywhere; }
+.auth-spaces select { flex: none; padding: 6px 8px; border: 1px solid var(--border-hairline); border-radius: var(--r); background: var(--bg-canvas);
+  color: var(--text-primary); font: 400 13px/20px var(--font-ui); }

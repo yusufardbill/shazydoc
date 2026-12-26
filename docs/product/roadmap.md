@@ -37,7 +37,10 @@ Delivered in milestones M1–M6, each deployable on its own (details in `docs/pl
 * **Phase 2 security gate:** Must pass *secret/PII scanning*, *indirect prompt injection* protection, hashed *scoped* MCP tokens, anti-path traversal, and anti-SSRF.
 
 ### Publish to your own site (Dec 2026)
-Personal notes as articles on the user's own website, read over an API while the site builds (Pro plans). First site: shaziadev.id. Later, if there's demand: a drop-in script for sites without a build step, and workspace notes (verified ones only).
+Personal notes as articles on the user's own website, read over an API while the site builds (Pro plans). First site: shaziadev.id. Since 27 Dec 2026 also verified notes of a workspace the user owns. Later, if there's demand: a drop-in script for sites without a build step.
+
+### Workspaces for connected AI apps (Dec 2026)
+An app connected by signing in can use the workspaces its user turns on, read only or propose only, set per app and per workspace. Open question for later: whether Pro Individual gets a workspace of its own (they need Pro Team now).
 
 ## 3. User RBAC Matrix (Pro Team & Enterprise)
 

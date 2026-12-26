@@ -32,6 +32,7 @@ const (
 	MCPTokenCreate        = "mcp_token.create"
 	MCPTokenRotate        = "mcp_token.rotate"
 	MCPTokenRevoke        = "mcp_token.revoke"
+	MCPTokenAccess        = "mcp_token.access"
 	PlanGrant             = "plan.grant"
 	PlanEnd               = "plan.end"
 	AdminRevokeMCPTokens  = "admin.revoke_mcp_tokens"

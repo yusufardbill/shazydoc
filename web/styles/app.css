@@ -428,6 +428,10 @@ select, select option, select optgroup { color-scheme: light; }
 .btn.small { padding: 4px 10px; font-size: 12px; flex: 0 0 auto; }
 .acct-form .acct-row .btn { width: auto; flex: 1; }
 .secret-box { display: flex; flex-direction: column; gap: 8px; }
+.access-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.access-row .device-name { flex: 1; min-width: 0; }
+.access-row ~ .acct-text { margin: 8px 0 12px; }
+.devices .text-btn { flex: none; white-space: nowrap; }
 .snippet { margin: 0; padding: 8px; border-radius: var(--r-sm); background: var(--code-bg); font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap; word-break: break-all; user-select: all; }
 .ws-activity summary, .acct-details summary { cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-muted); padding: 4px 0; }
 .ws-manage .acct-label { margin-top: 12px; }

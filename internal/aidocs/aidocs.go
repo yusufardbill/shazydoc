@@ -369,6 +369,50 @@ func (s *Store) Propose(ctx context.Context, c Caller, noteID string, base int, 
 	return id, findings, err
 }
 
+// ProposeNew stores a suggestion for a new note, which gets the id noteID if
+// a reviewer accepts it. Returns the proposal id and its findings.
+func (s *Store) ProposeNew(ctx context.Context, c Caller, noteID, content, message string) (string, []Finding, error) {
+	if c.Scope != ScopeDeveloper {
+		return "", nil, ErrForbidden
+	}
+	msg, ok := cleanMessage(message)
+	if !ok {
+		return "", nil, ErrNoMessage
+	}
+	if !validText(content) {
+		return "", nil, ErrBadText
+	}
+	if len(content) > notesync.MaxNoteBytes {
+		return "", nil, ErrTooLarge
+	}
+	if humanOnly("", content) {
+		return "", nil, ErrHumanOnly
+	}
+	findings := NewFindings("", content)
+	fj, _ := json.Marshal(findings)
+	var id string
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := s.queueRoom(ctx, tx, c.WorkspaceID); err != nil {
+			return err
+		}
+		if !s.propRL.Allow(c.TokenID) {
+			return ErrRateLimited
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO ai_proposals (workspace_id, note_id, kind, base_version, content_md,
+				message, author_type, author_id, token_id, lens, findings)
+			VALUES ($1, $2, 'create', 0, $3, $4, 'ai-agent', $5, $6, $7, $8) RETURNING id::text`,
+			c.WorkspaceID, noteID, content, msg, c.UserID, c.TokenID, c.Lens, fj).Scan(&id); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: c.WorkspaceID, ActorID: c.UserID, Action: audit.AIProposalCreate,
+			Detail: map[string]any{"proposal_id": id, "note_id": noteID, "kind": "create", "token_id": c.TokenID, "findings": len(findings)}})
+	})
+	if err == nil {
+		s.queueChanged(c.WorkspaceID)
+	}
+	return id, findings, err
+}
+
 // Flag stores a flag_mismatch report: the AI says a document doesn't match
 // reality (code, API, behaviour).
 func (s *Store) Flag(ctx context.Context, c Caller, noteID, message string) (string, error) {
@@ -486,6 +530,9 @@ func (s *Store) Queue(ctx context.Context, wsID, userID, status string) ([]Propo
 			if err == nil {
 				err = json.Unmarshal(fj, &p.Findings)
 			}
+			if p.Kind == "create" && p.NoteTitle == "" {
+				p.NoteTitle, _ = core.DeriveMeta(p.Content)
+			}
 			return p, err
 		})
 		return err
@@ -493,8 +540,8 @@ func (s *Store) Queue(ctx context.Context, wsID, userID, status string) ([]Propo
 	return out, err
 }
 
-// Decide accepts, rejects or resolves a proposal. Accepting an update
-// writes it through notesync with the strict base check and the same
+// Decide accepts, rejects or resolves a proposal. Accepting an edit or a
+// new note writes it through notesync with the strict base check and the same
 // human-only verify lock as any edit, as the reviewer.
 func (s *Store) Decide(ctx context.Context, wsID, userID, id, action string, ackFindings bool) error {
 	var p struct {
@@ -520,7 +567,7 @@ func (s *Store) Decide(ctx context.Context, wsID, userID, id, action string, ack
 	switch {
 	case status == "":
 		return ErrForbidden
-	case action == "accept" && p.kind != "update", action == "resolve" && p.kind != "mismatch":
+	case action == "accept" && p.kind == "mismatch", action == "resolve" && p.kind != "mismatch":
 		return ErrForbidden
 	}
 	if action == "accept" {
@@ -538,7 +585,7 @@ func (s *Store) Decide(ctx context.Context, wsID, userID, id, action string, ack
 		res, err := s.notes.Push(ctx, notesync.Workspace(wsID, userID), []notesync.Change{{
 			Note: notesync.Note{ID: p.noteID, Title: title, Snippet: snippet, ContentMD: p.content, IsPinned: cur.pinned,
 				IsTrashed: cur.trashed, UpdatedAt: notesync.Time{Time: now}, Version: p.base + 1},
-			BaseVersion: p.base, RequireBase: true, HistoryReason: notesync.HistoryAIEdit,
+			BaseVersion: p.base, RequireBase: p.kind == "update", HistoryReason: notesync.HistoryAIEdit,
 		}}, now)
 		if err != nil {
 			return err

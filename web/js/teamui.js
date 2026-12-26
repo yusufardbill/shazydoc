@@ -12,6 +12,7 @@ let managing = null; // workspace id whose settings are open
 let manageData = null; // { workspace, members, invites, audit }
 let mcp = null; // { enabled, tokens, endpoint } once loaded
 let secret = null; // { token, value, feed } shown once after create or rotate
+let accessFor = null; // id of the connected app whose access is being changed
 let feedCheck = null; // { token, findings, held } for a feedback token
 
 export function initTeamUI(c) { ctx = c; }
@@ -21,6 +22,7 @@ export async function loadTeamData() {
   managing = null;
   manageData = null;
   feedCheck = null;
+  accessFor = null;
   try {
     mcp = await ctx.api('GET', '/api/mcp/tokens');
   } catch {
@@ -33,6 +35,7 @@ export function resetTeamUI() {
   managing = null;
   manageData = null;
   feedCheck = null;
+  accessFor = null;
   mcp = null;
   secret = null;
 }
@@ -309,9 +312,13 @@ const ACTIONS = {
   'note.delete_forever': 'deleted a note forever',
   'note.large_edit': 'removed most of a note',
   'member.lens_change': 'changed the lens of',
-  'ai.proposal_create': 'sent an AI proposal or report',
-  'ai.proposal_decide': 'handled an AI proposal',
-  'ai.feed_approve': 'approved held feed items',
+  'ai_proposal.create': 'sent an AI proposal or report',
+  'ai_proposal.decide': 'handled an AI proposal',
+  'feed.approve_findings': 'approved held feed items',
+  'mcp_token.create': 'made an AI token',
+  'mcp_token.access': 'changed an AI app\'s access',
+  'article.publish': 'published a note to a site',
+  'article.unpublish': 'unpublished a note from a site',
   'workspace.share_setting': 'changed who can share links',
   'share.create': 'shared a note by link',
   'share.update': 'changed a share link',
@@ -326,6 +333,7 @@ function describe(a) {
   if (a.action === 'note.large_edit' && a.detail?.title) {
     return `${a.actor || 'Someone'} ${verb}: ${a.detail.title} (old text kept in history)`;
   }
+  if (a.action === 'mcp_token.access') return `${a.actor || 'Someone'} ${verb} to ${(ACCESS[a.detail?.access] || 'off').toLowerCase()}`;
   const target = a.target && !['invite.accept', 'member.leave', 'invite.decline'].includes(a.action) ? ` ${a.target}` : '';
   const role = a.detail?.to ? ` to ${roleName(a.detail.to).toLowerCase()}` : a.detail?.role ? ` as ${roleName(a.detail.role).toLowerCase()}` : '';
   return `${a.actor || 'Someone'} ${verb}${target}${role}`;
@@ -360,13 +368,48 @@ const SCOPES = {
   developer: 'Developer (proposals)',
 };
 
+// What a connected app may do in a workspace.
+const ACCESS = { off: 'Off', read: 'Read only', propose: 'Propose only' };
+
 // Workspaces a token can be made for: any plan but free.
 const aiWorkspaces = () => syncStatus().workspaces.filter((w) => !w.read_only);
 
 function tokenLabel(t) {
-  if (!t.workspace_id) return SCOPES[t.scope] || SCOPES.read;
+  if (!t.workspace_id) {
+    const n = Object.keys(t.workspaces || {}).length;
+    return (SCOPES[t.scope] || SCOPES.read) + (n ? ` · ${plural(n, 'workspace')}` : '');
+  }
   const w = syncStatus().workspaces.find((x) => x.id === t.workspace_id);
   return `${w ? w.name : 'Workspace'} · ${SCOPES[t.scope] || t.scope}${t.lens ? ` · ${t.lens} lens` : ''}`;
+}
+
+// Manage access: what a connected app may do with personal notes and in each
+// workspace. The app itself can't change it.
+function accessForm(t) {
+  const { el } = ctx;
+  const select = (options, value) => el('select', { class: 'field small' }, options.map(([v, label]) => el('option', { value: v, selected: v === value }, label)));
+  const line = (name, input) => el('label', { class: 'access-row' }, el('span', { class: 'device-name' }, name), input);
+  const personal = select([['read', 'Read only'], ['propose', 'Propose only'], ['write', 'Read & write']], t.scope);
+  const rows = aiWorkspaces().map((w) => ({ w, input: select(
+    Object.entries(ACCESS).filter(([v]) => v !== 'propose' || w.role !== 'viewer'), t.workspaces?.[w.id] || 'off') }));
+  const save = el('button', { class: 'btn small primary', type: 'submit' }, 'Save');
+  return el('form', { class: 'acct-card', onsubmit: (e) => {
+    e.preventDefault();
+    act(save, async () => {
+      await ctx.api('PATCH', `/api/mcp/tokens/${encodeURIComponent(t.id)}/access`,
+        { scope: personal.value, workspaces: Object.fromEntries(rows.map(({ w, input }) => [w.id, input.value])) });
+      accessFor = null;
+      await loadTokens();
+      if (personal.value === 'propose') refreshReviewCounts('personal');
+    }, 'Access saved.');
+  } },
+  el('p', { class: 'acct-strong' }, `What ${t.name} can do`),
+  line('Personal notes', personal),
+  rows.map(({ w, input }) => line(w.name, input)),
+  el('p', { class: 'acct-text muted' }, rows.length
+    ? 'In a workspace an app never changes a note itself: what it proposes waits in that workspace\'s AI review. New workspaces start as Off. If the app doesn\'t notice a change, reconnect it.'
+    : 'Workspaces you join or create show here too.'),
+  el('div', { class: 'acct-row' }, save, el('button', { class: 'text-btn', type: 'button', onclick: () => { accessFor = null; ctx.rerender(); } }, 'Cancel')));
 }
 
 function endpointFor(scope) {
@@ -424,9 +467,9 @@ export function aiSection() {
   if (!mcp || (!mcp.enabled && !workspaces.length && !mcp.tokens?.length)) return null;
   const box = el('div', { class: 'acct-section' },
     el('p', { class: 'acct-label' }, 'AI access (MCP)'),
-    el('p', { class: 'acct-text muted' }, 'Let an AI app use your notes through MCP. A personal token is read-only; propose only, so new notes and edits wait for you in AI review; or read & write: it can then create notes and edit them, and the version it replaces stays in the note\'s history. No token can delete notes. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
+    el('p', { class: 'acct-text muted' }, 'Let an AI app use your notes through MCP. A personal token is read-only; propose only, so new notes and edits wait for you in AI review; or read & write: it can then create notes and edit them, and the version it replaces stays in the note\'s history. No token can delete notes. An app you connect by signing in can also use the workspaces you turn on under Manage access. Workspace tokens read only what your lens allows: "Read & feedback" sees verified, AI-safe documents and can report mismatches; "Developer" can also suggest edits that an owner or editor reviews. No AI can verify a note.'));
   if (mcp.enabled && mcp.oauth && mcp.endpoint) {
-    box.append(el('p', { class: 'acct-text muted' }, 'Apps that sign in for you, like a custom connector in claude.ai, only need the server URL. They send you here to sign in and pick read-only, propose only or read & write, and they show up below as connected apps.'),
+    box.append(el('p', { class: 'acct-text muted' }, 'Apps that sign in for you, like a custom connector in claude.ai, only need the server URL. They send you here to sign in and pick what they may do with your personal notes and in each workspace, and they show up below as connected apps.'),
       el('div', { class: 'acct-row' }, el('input', { class: 'field mono', readonly: true, value: mcp.endpoint, 'aria-label': 'Server URL', onfocus: (e) => e.target.select() }), copyButton(mcp.endpoint)));
   }
   if (mcp.enabled && mcp.limits?.calls_per_day) {
@@ -476,6 +519,7 @@ export function aiSection() {
   if (mcp.tokens.length) {
     const now = new Date();
     box.append(el('ul', { class: 'devices' }, mcp.tokens.map((t) => {
+      if (t.app && accessFor === t.id) return el('li', {}, accessForm(t));
       const rotate = el('button', { class: 'text-btn', onclick: () => {
         if (!confirm(`Rotate "${t.name}"? The current token stops working right away.`)) return;
         act(rotate, async () => {
@@ -494,7 +538,7 @@ export function aiSection() {
         }, 'Token revoked.');
       } }, t.app ? 'Disconnect' : 'Revoke');
       // An app that signed in (OAuth) renews its own token, so it has no Rotate.
-      const actions = el('div', { class: 'acct-row' }, ...(t.app ? [revoke] : [rotate, revoke]));
+      const actions = el('div', { class: 'acct-row' }, ...(t.app ? [el('button', { class: 'text-btn', onclick: () => { accessFor = t.id; ctx.rerender(); } }, 'Manage access'), revoke] : [rotate, revoke]));
       if (t.scope === 'feedback') actions.prepend(el('button', { class: 'text-btn', onclick: () => openFeedCheck(t) }, 'Feed check'));
       return el('li', { class: 'device' },
         el('div', { class: 'device-main' },

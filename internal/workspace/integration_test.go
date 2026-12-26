@@ -319,7 +319,18 @@ func TestMembershipManagement(t *testing.T) {
 			t.Fatalf("review_open for %s: %+v", user, l.Workspaces)
 		}
 	}
+	// Removing a member also ends what their AI apps may do here, so it doesn't
+	// come back if they're invited again.
+	if _, err := e.pool.Exec(context.Background(), `WITH t AS (INSERT INTO mcp_tokens (user_id, name, token_hash, hint, expires_at)
+			VALUES ($1, 'app', 'x', 'x', now() + interval '1 day') RETURNING id)
+		INSERT INTO mcp_workspace_access (token_id, workspace_id, access) SELECT id, $2, 'read' FROM t`, viewer, ws.ID); err != nil {
+		t.Fatal(err)
+	}
 	e.must(http.StatusOK, owner, http.MethodDelete, "/api/workspaces/"+ws.ID+"/members/"+viewer, nil, nil)
+	var left int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM mcp_workspace_access`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("AI access after leaving: %d %v", left, err)
+	}
 
 	// Only the owner manages members.
 	for _, c := range []struct {

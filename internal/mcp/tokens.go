@@ -43,6 +43,9 @@ type Token struct {
 	// App is set for a grant an app got by signing in (OAuth): its name.
 	// Such a token renews itself while the app uses it and can't be rotated.
 	App string `json:"app,omitempty"`
+	// Workspaces is what such an app may do per workspace: read or propose.
+	// A workspace that isn't in it is off.
+	Workspaces map[string]string `json:"workspaces,omitempty"`
 }
 
 // newToken returns a token with 256 bits of randomness and its hash.
@@ -80,7 +83,8 @@ var (
 
 func (h *Handler) listTokens(ctx context.Context, userID string, now time.Time) ([]Token, error) {
 	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.name, t.scope, t.workspace_id::text, t.lens, t.hint, t.created_at, t.expires_at,
-		t.last_used_at, coalesce(c.client_name, '')
+		t.last_used_at, coalesce(c.client_name, ''),
+		coalesce((SELECT jsonb_object_agg(a.workspace_id, a.access) FROM mcp_workspace_access a WHERE a.token_id = t.id), '{}')
 		FROM mcp_tokens t LEFT JOIN oauth_clients c ON c.id = t.oauth_client_id
 		WHERE t.user_id = $1 AND t.revoked_at IS NULL AND t.expires_at > $2
 		ORDER BY t.created_at DESC`, userID, now)
@@ -89,7 +93,7 @@ func (h *Handler) listTokens(ctx context.Context, userID string, now time.Time) 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Token, error) {
 		var t Token
-		err := r.Scan(&t.ID, &t.Name, &t.Scope, &t.Workspace, &t.Lens, &t.Hint, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.App)
+		err := r.Scan(&t.ID, &t.Name, &t.Scope, &t.Workspace, &t.Lens, &t.Hint, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.App, &t.Workspaces)
 		return t, err
 	})
 }
@@ -269,6 +273,10 @@ type tokenOwner struct {
 	Write   bool // a "write" token: may create and edit notes
 	Propose bool // a "propose" token: suggestions go to the user's review queue
 	quota   billing.Quota
+	// App is set for an app that signed in (OAuth). Only those reach
+	// workspaces, through spaces.
+	App    bool
+	spaces []space
 }
 
 // lookup returns the live token's owner. It records use at most once a
@@ -279,10 +287,10 @@ func (h *Handler) lookup(ctx context.Context, tok string, now time.Time) (tokenO
 		return o, false, nil
 	}
 	var scope string
-	err := h.db.QueryRow(ctx, `SELECT t.id::text, u.id::text, u.email, t.scope FROM mcp_tokens t JOIN users u ON u.id = t.user_id
+	err := h.db.QueryRow(ctx, `SELECT t.id::text, u.id::text, u.email, t.scope, t.oauth_client_id IS NOT NULL FROM mcp_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > $2 AND t.scope IN ('read', 'write', 'propose')
 		AND (t.access_expires_at IS NULL OR t.access_expires_at > $2)`,
-		hashToken(tok), now).Scan(&o.TokenID, &o.User.UserID, &o.User.Email, &scope)
+		hashToken(tok), now).Scan(&o.TokenID, &o.User.UserID, &o.User.Email, &scope, &o.App)
 	o.Write, o.Propose = scope == "write", scope == "propose"
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, false, nil
@@ -336,7 +344,7 @@ func (h *Handler) tokenError(w http.ResponseWriter, what string, err error) {
 		jsonError(w, http.StatusConflict, err.Error())
 	case errTokenGone, errNoWorkspace:
 		jsonError(w, http.StatusNotFound, err.Error())
-	case errDeveloperRole, errFreePlan:
+	case errDeveloperRole, errFreePlan, errViewerPropose:
 		jsonError(w, http.StatusForbidden, err.Error())
 	default:
 		h.fail(w, what, err)

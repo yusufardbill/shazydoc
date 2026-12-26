@@ -559,10 +559,12 @@ func (st *Store) pushOne(ctx context.Context, tx pgx.Tx, s Scope, role string, c
 				return res, err
 			}
 			// Articles published from the note go with it.
-			if !s.workspace {
-				if _, err := tx.Exec(ctx, `DELETE FROM articles WHERE user_id = $1 AND note_id = $2`, s.id, c.ID); err != nil {
-					return res, err
-				}
+			from := `workspace_id IS NULL AND user_id`
+			if s.workspace {
+				from = `workspace_id`
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM articles WHERE `+from+` = $1 AND note_id = $2`, s.id, c.ID); err != nil {
+				return res, err
 			}
 			if s.workspace && ex.DeletedAt == nil {
 				if err := audit.Log(ctx, tx, audit.Entry{WorkspaceID: s.id, ActorID: s.userID,

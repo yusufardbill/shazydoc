@@ -41,7 +41,7 @@ var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
         <p class="auth-warn">{{.Blocked}}</p>
       {{else}}
         <fieldset class="auth-choice">
-          <legend>What can it do?</legend>
+          <legend>Personal notes</legend>
           <label><input type="radio" name="access" value="read"{{if eq .Access "read"}} checked{{end}}>
             <span><strong>Read only</strong><br>List, read and search your notes.</span></label>
           <label><input type="radio" name="access" value="propose"{{if eq .Access "propose"}} checked{{end}}>
@@ -49,6 +49,17 @@ var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
           <label><input type="radio" name="access" value="write"{{if eq .Access "write"}} checked{{end}}>
             <span><strong>Read &amp; write</strong><br>Also create notes and edit them. The old version stays in note history.</span></label>
         </fieldset>
+        {{if .Spaces}}<fieldset class="auth-choice auth-spaces">
+          <legend>Workspaces</legend>
+          {{range .Spaces}}<label><strong>{{.Name}}</strong>
+            <select name="workspace_{{.ID}}">
+              <option value="off" selected>Off</option>
+              <option value="read">Read only</option>
+              {{if .MayPropose}}<option value="propose">Propose only</option>{{end}}
+            </select></label>
+          {{end}}
+          <p class="auth-note">In a workspace the app never changes a note itself: an owner or editor accepts what it proposes. You can change this later in Account, AI access.</p>
+        </fieldset>{{end}}
       {{end}}
       <p class="auth-note">After you allow it, you go back to <strong>{{.ReturnHost}}</strong>.{{if .ClientURL}} The app identifies itself as {{.ClientURL}}.{{end}}
         {{if .Unverified}}Shazydoc hasn't verified this app's name, so only continue if you started connecting it yourself.{{end}}
@@ -85,8 +96,18 @@ type oauthPage struct {
 	ClientURL  string // a metadata-document client's client_id
 	Localhost  bool
 	Unverified bool
+	Spaces     []consentSpace
 	Blocked    string // why Allow isn't offered (plan, token limit)
 }
+
+// consentSpace is a workspace the user can turn on for the app.
+type consentSpace struct {
+	ID, Name   string
+	MayPropose bool
+}
+
+// spaceField starts the name of a workspace's field in the consent form.
+const spaceField = "workspace_"
 
 const oauthCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"base-uri 'none'; frame-ancestors 'none'; form-action 'self'"

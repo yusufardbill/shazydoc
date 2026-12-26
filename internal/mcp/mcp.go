@@ -142,6 +142,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Handler {
 	h.mux.HandleFunc("POST /api/mcp/tokens", h.handleCreateToken)
 	h.mux.HandleFunc("POST /api/mcp/tokens/{id}/rotate", h.handleRotateToken)
 	h.mux.HandleFunc("POST /api/mcp/tokens/{id}/revoke", h.handleRevokeToken)
+	h.mux.HandleFunc("PATCH /api/mcp/tokens/{id}/access", h.handleSetAccess)
 	h.mux.HandleFunc("GET /api/mcp/review", h.handlePersonalQueue)
 	h.mux.HandleFunc("POST /api/mcp/review/{id}/{action}", h.handlePersonalDecide)
 	h.mux.HandleFunc("/api/mcp/", func(w http.ResponseWriter, r *http.Request) {
@@ -295,6 +296,14 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 	case owner.Propose:
 		srv = personalProposeServer
 	}
+	spaces := owner.App && h.cfg.AI != nil
+	if spaces {
+		if owner.spaces, err = h.spaces(r.Context(), owner.User.UserID, owner.TokenID); err != nil {
+			h.fail(w, "mcp workspaces", err)
+			return
+		}
+		srv = withSpaces(srv, owner)
+	}
 	h.serveRPC(w, r, srv, func(ctx context.Context, name string, args json.RawMessage) (toolResult, error) {
 		// The daily cap counts tool calls only, not initialize or tools/list.
 		if q.MCPCallsPerDay > 0 {
@@ -313,6 +322,13 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		if res, ok, err := templateTool(name, args, strictArgs); ok {
 			return res, err
+		}
+		if spaces {
+			res, rest, done, err := h.spaceTool(ctx, owner, name, args)
+			if done {
+				return res, err
+			}
+			args = rest
 		}
 		switch name {
 		case "list_docs":

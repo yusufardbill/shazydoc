@@ -26,18 +26,6 @@ import (
 // note stops qualifying (an editor's change sends it back to review), its
 // link pauses until the owner verifies it again.
 
-// pausedBy says why a note's content may not be public, "" when it may.
-func pausedBy(content string) string {
-	m := core.ParseMeta(content)
-	switch {
-	case !core.Visible(m, core.Policy{VerifiedOnly: true}):
-		return "the note isn't verified"
-	case !core.Visible(m, core.Policy{StrictRoles: true}):
-		return "the note is limited to some roles"
-	}
-	return ""
-}
-
 // makerMayShare is true when the link l's maker may share in its workspace w.
 const makerMayShare = `EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = l.workspace_id
 	AND m.user_id = l.user_id AND (m.role = 'owner' OR (m.role = 'editor' AND w.share_role = 'editor')))`
@@ -57,7 +45,7 @@ func (h *Handler) scanWSLink(row pgx.Row, caller string, owner bool) (Link, erro
 	err := row.Scan(&l.Slug, &l.NoteID, &l.WorkspaceID, &l.Title, &l.NoIndex, &l.CreatedAt, &l.Live, &l.CreatedBy, &plan, &maker, &content)
 	l.URL = h.url(l.Slug)
 	if l.Live = l.Live && billing.FeaturesOf(plan).Share; l.Live {
-		l.Paused = pausedBy(content)
+		l.Paused = core.NotPublic(content)
 		l.Live = l.Paused == ""
 	}
 	l.CanManage = owner || maker == caller
@@ -182,7 +170,7 @@ func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request, id ide
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if paused = pausedBy(content); paused != "" {
+		if paused = core.NotPublic(content); paused != "" {
 			return errNotPublic
 		}
 		var n int
@@ -250,7 +238,7 @@ func (h *Handler) lookupWorkspace(ctx context.Context, p public, slug string) (p
 	if err != nil || !billing.FeaturesOf(plan).Share {
 		return p, false, err
 	}
-	if pausedBy(content) != "" {
+	if core.NotPublic(content) != "" {
 		return p, false, nil
 	}
 	p.show(content)

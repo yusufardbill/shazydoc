@@ -38,9 +38,20 @@ In a workspace, when anyone but the owner empties a note or removes more than ha
 
 Pro users can share a synced note from the note menu (**Share link…**). The link `https://shazydoc.cloud/p/<slug>` shows a read-only page, hidden from search engines unless they turn that off, and stops working when they press **Stop sharing**, trash the note, or their plan ends. Workspace notes can be shared too: the owner picks **Who can share links** in the workspace's settings (owners only, the default, or owners and editors; viewers never). Shared pages leave out role-only blocks and the frontmatter. In a workspace only verified notes without a `roles` list can be shared; the link pauses while the note isn't verified (for example after an editor's change) and works again once the owner verifies it. A workspace link stops when its maker leaves the workspace or can no longer share there, when the note is trashed, or when the workspace's plan ends, and the owner can see and stop every link of the workspace. In the Account drawer, **Export account data** downloads everything the server stores for the account, and **Delete account** removes it for good.
 
+## Workspaces for connected AI apps
+
+An app that signed in to `/mcp` (OAuth) reaches the user's personal notes and each workspace the user turned on for it: off (the default), read only or propose only. The user sets it on the consent page and under **Manage access** in the Account drawer (`PATCH /api/mcp/tokens/{id}/access`), also after connecting.
+
+- The levels are in `mcp_workspace_access` (migration `0017_mcp_workspaces.sql`). Role, lens and plan are read on every call. Leaving a workspace deletes its rows.
+- `list_workspaces` names only the workspaces that are on. `list_docs`, `search` and `propose_new_doc` take a `workspace` id; tools with a note id find the workspace themselves.
+- An app never writes in a workspace. New notes, edits and reports wait in the workspace's AI review.
+- Pasted tokens don't change: personal ones stay personal, and `/mcp/feedback` and `/mcp/developer` stay bound to one workspace.
+
+Code: `internal/mcp/spaces.go`. Design: `docs/superpowers/specs/2026-12-27-mcp-workspace-access-design.md`.
+
 ## Publish to your own site
 
-Pro users can show personal notes as articles on their own website. They add a site under **Sites** in the Account drawer, put its token in the site's build, and pick **Publish to site…** in a note's menu. The site reads the articles while it builds and makes its own pages. The in-app guide (**Integration**, under `#guide`) has the endpoints, a ready script and the deploy hook setup.
+Pro users can show their notes as articles on their own website: personal notes, and verified notes of a workspace they own (the same rule as public share links). They add a site under **Sites** in the Account drawer, put its token in the site's build, and pick **Publish to site…** in a note's menu. The site reads the articles while it builds and makes its own pages. The in-app guide (**Integration**, under `#guide`) has the endpoints, a ready script and the deploy hook setup.
 
 - An article is a copy (`articles` table, migration `0016_sites.sql`), so an edit reaches the site only after **Publish update**. The app sends the SHA-256 of the note on screen, and the server refuses when its synced copy differs. No MCP tool or CLI command can publish.
 - For the site: `GET /api/content/v1/articles`, `/articles/{slug}` and `/images/{id}`, with `Authorization: Bearer shz_site_…`. For the app: `/api/sites` and `/api/sites/{id}` with `/token`, `/deploy` and `/articles/{note_id}`.

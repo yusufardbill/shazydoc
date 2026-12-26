@@ -198,10 +198,11 @@ It works with any site that has a build step (Astro, Next.js, Eleventy, Hugo and
 
 ## Publish
 
-Open a personal note's menu and pick **Publish to site…**. Set the address, description, date and cover, then select **Publish**.
+Open a note's menu and pick **Publish to site…**. It's there for personal notes and for notes in a workspace you own. Set the address, description, date and cover, then select **Publish**.
 
 - The article is a copy. Later edits, yours or an AI tool's, stay in the note until you select **Publish update**. AI tools can't publish.
 - The first \`# Heading\` becomes the title. Frontmatter, role-only blocks, comments and lines with only tags are left out, and links to other notes become plain text.
+- From a workspace, only a **verified** note can be published. Put \`status: verified\` between two \`---\` lines at the very top of the note. If an editor changes it later, the published version stays up.
 - **Unpublish** takes the article off the site at its next build.
 - Moving the note to Trash hides the article until you restore the note. Deleting the note forever deletes the article. Neither starts a build; use **Rebuild site** for that.
 
@@ -314,7 +315,7 @@ Create a workspace or invite people under **Shared workspaces** in the account m
 
 Let your own AI tools read your notes, suggest changes or write them through the personal MCP server. It works on every plan: the Free plan includes 1 personal token and 100 tool calls a day. Account, AI access shows how many you've used today and when the count starts again (00:00 UTC). Once they're used up, your AI app gets an error until then.
 
-**claude.ai and Claude apps.** Turn on sync, then in claude.ai go to Settings, Connectors, **Add custom connector** and enter \`https://shazydoc.cloud/mcp\`. Select Connect, sign in to Shazydoc if asked, pick **Read-only**, **Propose only** or **Read & write**, and select Allow. Claude Code works the same way without a token: \`claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp\`, then \`/mcp\` to sign in.
+**claude.ai and Claude apps.** Turn on sync, then in claude.ai go to Settings, Connectors, **Add custom connector** and enter \`https://shazydoc.cloud/mcp\`. Select Connect, sign in to Shazydoc if asked, pick what it can do with your personal notes and in each workspace, and select Allow. Claude Code works the same way without a token: \`claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp\`, then \`/mcp\` to sign in.
 
 **Other tools, with a token.**
 
@@ -332,7 +333,15 @@ claude mcp add --transport http shazydoc https://shazydoc.cloud/mcp --header "Au
 - Notes an AI tool creates count toward your plan's sync limit.
 - Connected apps show in the same place and count as your token; **Disconnect** removes one. Tokens expire, and you can rotate or revoke them there.
 
-Workspaces have their own AI tokens; see the Role Lens guide.
+**Workspaces.** An app you connect by signing in can use your workspaces too. In the account menu, under **AI access (MCP)**, select **Manage access** next to the app and pick a level for each one:
+
+- **Off:** the app can't open it. New workspaces start like this. The app only learns how many are off, not their names.
+- **Read only:** it can list, read and search the notes there.
+- **Propose only:** it can also suggest a new note or an edit, or report a mismatch. An owner or editor accepts or rejects it in that workspace's **AI review**. An app never changes a workspace note itself.
+
+You can change this at any time, and different apps can have different levels. As a viewer you can give read only, and the app sees just the verified, AI-safe notes for your lens. If the app doesn't notice a change, reconnect it. Then ask for the workspace by name, for example "suggest a new article in my Articles workspace". Creating, renaming and deleting a workspace, and publishing to a site, stay in Shazydoc.
+
+Pasted tokens work as before: one for personal notes, or one for a single workspace; see the Role Lens guide.
 `],
   ['lens', `# Guide: Role Lens and AI Context Pack
 
@@ -344,7 +353,7 @@ Put each marker on its own line, with one role name. The editor draws a bar besi
 
 **AI Context Pack.** Export, then **AI Context Pack…**, builds one Markdown file for a lens, ready to paste into an AI chat. It warns you if it finds something that looks like a secret.
 
-**Workspace AI tokens.** A Read & Feedback token reads verified, AI-safe notes for your lens and can report a mismatch. A Developer token can also propose an update. Proposals and reports wait in the workspace's **AI review queue**: owners and editors see **AI review** in the sidebar while the workspace is open, with a count that updates live. Select it to list them where your notes usually are; select one to see its changes and accept or reject it there. The AI never writes a workspace note directly.
+**Workspace AI tokens.** For tools that take a pasted token. (An app that signs in uses **Manage access** instead; see the MCP guide.) A Read & Feedback token reads verified, AI-safe notes for your lens and can report a mismatch. A Developer token can also propose an update. Proposals and reports wait in the workspace's **AI review queue**: owners and editors see **AI review** in the sidebar while the workspace is open, with a count that updates live. Select it to list them where your notes usually are; select one to see its changes and accept or reject it there. The AI never writes a workspace note directly.
 `],
   ['prompts', `# Guide: Prompts for AI agents
 
@@ -356,7 +365,7 @@ ${PROMPTS.map((p) => `## ${p.title}\n\n${p.hint}\n\n\`\`\`text\n${p.text('shazyd
 
 // Fixed ids and dates so the notes look the same on every load.
 export function guideNotes() {
-  const date = new Date('2026-12-26T00:00:00Z');
+  const date = new Date('2026-12-27T00:00:00Z');
   return PAGES.map(([slug, content], i) => ({
     ...makeNote(`${content}\n#${GUIDE_TAG}\n`, date, `guide-${slug}`),
     builtin: true,

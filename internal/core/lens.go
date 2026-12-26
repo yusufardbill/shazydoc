@@ -243,6 +243,20 @@ func Visible(m Meta, p Policy) bool {
 	return true
 }
 
+// NotPublic says why a workspace note may not be public (a share link, an
+// article), "" when it may: only a verified note that isn't limited to some
+// roles.
+func NotPublic(content string) string {
+	m := ParseMeta(content)
+	switch {
+	case !Visible(m, Policy{VerifiedOnly: true}):
+		return "the note isn't verified"
+	case !Visible(m, Policy{StrictRoles: true}):
+		return "the note is limited to some roles"
+	}
+	return ""
+}
+
 // IsRoleMarker reports whether line is a role block marker in its official,
 // whole-line form.
 func IsRoleMarker(line string) bool {

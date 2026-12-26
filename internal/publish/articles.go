@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/yusufardbill/shazydoc/internal/audit"
 	"github.com/yusufardbill/shazydoc/internal/core"
+	"github.com/yusufardbill/shazydoc/internal/notesync"
 )
 
 type articleInput struct {
@@ -21,6 +23,9 @@ type articleInput struct {
 	Description string `json:"description"`
 	PublishedOn string `json:"published_on"` // YYYY-MM-DD, "" is today (UTC)
 	Cover       string `json:"cover"`        // id of a picture in the note, or ""
+	// WorkspaceID says the note is in a workspace the caller owns; "" is a
+	// personal note.
+	WorkspaceID string `json:"workspace_id"`
 	// ContentSHA256 is the hash of the note as the owner sees it. Publishing
 	// stops when the synced note is different, so an edit from another
 	// device or an AI tool can't go live unread.
@@ -47,6 +52,9 @@ func (in *articleInput) check(now time.Time) error {
 	}
 	if on.After(now.UTC().Add(24 * time.Hour)) {
 		return bad("The date can't be in the future: an article goes live as soon as you publish it.")
+	}
+	if in.WorkspaceID != "" && !uuidRe.MatchString(in.WorkspaceID) {
+		return bad("invalid request")
 	}
 	if in.Cover != "" && !imageRe.MatchString(in.Cover) || !imageRe.MatchString(in.ContentSHA256) {
 		return bad("invalid request")
@@ -90,18 +98,19 @@ func (h *Handler) handlePublish(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		var text string
-		err = tx.QueryRow(ctx, `SELECT content_md FROM notes WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL AND NOT is_trashed FOR SHARE`,
-			id.UserID, noteID).Scan(&text)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return userError{http.StatusNotFound, "Sync this note first, then publish it."}
-		}
+		text, err := noteText(ctx, tx, id.UserID, in.WorkspaceID, noteID)
 		if err != nil {
 			return err
 		}
 		sum := sha256.Sum256([]byte(text))
 		if hex.EncodeToString(sum[:]) != in.ContentSHA256 {
 			return userError{http.StatusConflict, "The synced note is different from the one you have open, so nothing was published. Check the note, then publish again."}
+		}
+		if in.WorkspaceID != "" {
+			// The same rule as public share links of workspace notes.
+			if why := core.NotPublic(text); why != "" {
+				return userError{http.StatusConflict, "Nothing was published: " + why + ". From a workspace, only verified notes for every role can be published."}
+			}
 		}
 		a := core.ArticleOf(text)
 		if a.Title == "" {
@@ -114,7 +123,8 @@ func (h *Handler) handlePublish(w http.ResponseWriter, r *http.Request) {
 			return userError{http.StatusBadRequest, "The cover must be a picture in the article."}
 		}
 		var have int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM images WHERE user_id = $1 AND id = ANY($2)`, id.UserID, a.Images).Scan(&have); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT id FROM images WHERE $3 = '' AND user_id = $1
+			UNION ALL SELECT id FROM workspace_images WHERE workspace_id = nullif($3, '')::uuid) i WHERE id = ANY($2)`, id.UserID, a.Images, in.WorkspaceID).Scan(&have); err != nil {
 			return err
 		}
 		if have < len(a.Images) {
@@ -132,15 +142,15 @@ func (h *Handler) handlePublish(w http.ResponseWriter, r *http.Request) {
 		if others >= MaxArticles {
 			return userError{http.StatusConflict, "A site can have up to " + strconv.Itoa(MaxArticles) + " articles. Unpublish one first."}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO articles (site_id, user_id, note_id, slug, title, description, cover, content_md, tags, images, note_sha256, published_on)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::date)
+		if _, err := tx.Exec(ctx, `INSERT INTO articles (site_id, user_id, note_id, slug, title, description, cover, content_md, tags, images, note_sha256, published_on, workspace_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::date, nullif($13, '')::uuid)
 			ON CONFLICT (site_id, note_id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, description = EXCLUDED.description,
 				cover = EXCLUDED.cover, content_md = EXCLUDED.content_md, tags = EXCLUDED.tags, images = EXCLUDED.images,
-				note_sha256 = EXCLUDED.note_sha256, published_on = EXCLUDED.published_on, updated_at = now()`,
-			siteID, id.UserID, noteID, in.Slug, a.Title, in.Description, in.Cover, a.Body, a.Tags, a.Images, in.ContentSHA256, in.PublishedOn); err != nil {
+				note_sha256 = EXCLUDED.note_sha256, published_on = EXCLUDED.published_on, workspace_id = EXCLUDED.workspace_id, updated_at = now()`,
+			siteID, id.UserID, noteID, in.Slug, a.Title, in.Description, in.Cover, a.Body, a.Tags, a.Images, in.ContentSHA256, in.PublishedOn, in.WorkspaceID); err != nil {
 			return err
 		}
-		if err := audit.Log(ctx, tx, audit.Entry{ActorID: id.UserID, Action: audit.ArticlePublish,
+		if err := audit.Log(ctx, tx, audit.Entry{ActorID: id.UserID, WorkspaceID: in.WorkspaceID, Action: audit.ArticlePublish,
 			Detail: map[string]any{"site_id": siteID, "note_id": noteID}}); err != nil {
 			return err
 		}
@@ -157,6 +167,41 @@ func (h *Handler) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}{out, h.deploy(ctx, siteID, hook, branch)})
 }
 
+// noteText reads the synced note to publish: a personal note, or one in a
+// workspace the user owns whose plan is active.
+func noteText(ctx context.Context, tx pgx.Tx, userID, wsID, noteID string) (string, error) {
+	var text string
+	if wsID == "" {
+		err := tx.QueryRow(ctx, `SELECT content_md FROM notes WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL AND NOT is_trashed FOR SHARE`,
+			userID, noteID).Scan(&text)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", userError{http.StatusNotFound, "Sync this note first, then publish it."}
+		}
+		return text, err
+	}
+	var role, plan string
+	err := tx.QueryRow(ctx, `SELECT m.role, w.plan FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.workspace_id = $1 AND m.user_id = $2 FOR SHARE OF m`, wsID, userID).Scan(&role, &plan)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", userError{http.StatusNotFound, "You're not a member of that workspace."}
+	}
+	if err != nil {
+		return "", err
+	}
+	if role != notesync.RoleOwner {
+		return "", userError{http.StatusForbidden, "Only the workspace's owner can publish its notes."}
+	}
+	if plan == "free" {
+		return "", userError{http.StatusForbidden, "This workspace's plan has ended, so its notes can't be published."}
+	}
+	err = tx.QueryRow(ctx, `SELECT content_md FROM workspace_notes WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND NOT is_trashed FOR SHARE`,
+		wsID, noteID).Scan(&text)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", userError{http.StatusNotFound, "Sync this note first, then publish it."}
+	}
+	return text, err
+}
+
 // handleUnpublish works on every plan, so nobody is stuck with an article.
 func (h *Handler) handleUnpublish(w http.ResponseWriter, r *http.Request) {
 	id, siteID, ok := h.siteCaller(w, r)
@@ -165,17 +210,17 @@ func (h *Handler) handleUnpublish(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	noteID := r.PathValue("note")
-	var hook, branch string
+	var hook, branch, wsID string
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `DELETE FROM articles a USING sites s WHERE s.id = a.site_id AND a.site_id = $1 AND a.user_id = $2 AND a.note_id = $3
-			RETURNING s.hook_url, s.hook_branch`, siteID, id.UserID, noteID).Scan(&hook, &branch)
+			RETURNING s.hook_url, s.hook_branch, coalesce(a.workspace_id::text, '')`, siteID, id.UserID, noteID).Scan(&hook, &branch, &wsID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return userError{http.StatusNotFound, "This article isn't published anymore."}
 		}
 		if err != nil {
 			return err
 		}
-		return audit.Log(ctx, tx, audit.Entry{ActorID: id.UserID, Action: audit.ArticleUnpublish,
+		return audit.Log(ctx, tx, audit.Entry{WorkspaceID: wsID, ActorID: id.UserID, Action: audit.ArticleUnpublish,
 			Detail: map[string]any{"site_id": siteID, "note_id": noteID}})
 	})
 	if err != nil {

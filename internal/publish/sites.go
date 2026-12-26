@@ -82,11 +82,18 @@ func scanSite(row pgx.Row) (Site, error) {
 	return s, err
 }
 
+// articleNote is the note an article a came from: a personal one, or one in
+// a workspace.
+const articleNote = `(SELECT content_md, deleted_at, is_trashed FROM notes
+		WHERE a.workspace_id IS NULL AND user_id = a.user_id AND id = a.note_id
+	UNION ALL SELECT content_md, deleted_at, is_trashed FROM workspace_notes
+		WHERE workspace_id = a.workspace_id AND id = a.note_id) n`
+
 const ownerArticleCols = `a.site_id::text, a.note_id, a.slug, a.title, a.description, a.cover, to_char(a.published_on, 'YYYY-MM-DD'), a.updated_at, a.note_sha256,
 	coalesce(encode(sha256(convert_to(n.content_md, 'UTF8')), 'hex') <> a.note_sha256, false),
 	coalesce(n.deleted_at IS NULL AND NOT n.is_trashed, false)`
 
-const ownerArticleFrom = ` FROM articles a LEFT JOIN notes n ON n.user_id = a.user_id AND n.id = a.note_id`
+const ownerArticleFrom = ` FROM articles a LEFT JOIN LATERAL ` + articleNote + ` ON true`
 
 func scanOwnerArticle(row pgx.Row) (site string, a OwnerArticle, err error) {
 	err = row.Scan(&site, &a.NoteID, &a.Slug, &a.Title, &a.Description, &a.Cover, &a.PublishedOn, &a.UpdatedAt, &a.NoteSHA256, &a.Changed, &a.Live)
