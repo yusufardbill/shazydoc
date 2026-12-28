@@ -12,6 +12,7 @@ import { roleMarks } from './lens.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
 import { noteLinkId, noteLink } from './links.js';
 import { imageId } from './images.js';
+import { cellParts } from './cells.js';
 import { CALLOUTS, calloutKind, isDiff, diffKinds } from './blocks.js';
 
 const HIDE = Decoration.replace({});
@@ -147,13 +148,17 @@ const imageInput = EditorView.domEventHandlers({
   },
 });
 
-function noteLinkMark(id, view, rendered) {
+function noteLinkAttrs(id, rendered) {
   const ok = !!linkHooks.resolve(id);
-  return Decoration.mark({
+  return {
     class: `md-link md-notelink${ok ? '' : ' md-notelink-missing'}`,
-    attributes: { 'data-note': id, ...(rendered ? { 'data-open': '' } : {}), title: ok ? (rendered ? 'Open note' : 'Ctrl/⌘ click to open') : 'This note was deleted or is in another space' },
-  });
+    'data-note': id,
+    ...(rendered ? { 'data-open': '' } : {}),
+    title: ok ? (rendered ? 'Open note' : 'Ctrl/⌘ click to open') : 'This note was deleted or is in another space',
+  };
 }
+
+const noteLinkMark = (id, rendered) => Decoration.mark({ attributes: noteLinkAttrs(id, rendered) });
 
 // ---------- [[ note picker ----------
 // Typing [[ opens a list of the notes in the same space; picking one
@@ -307,10 +312,10 @@ function buildDecorations(view) {
             const target = url ? noteLinkId(doc.sliceString(url.from, url.to)) : null;
             if (!act && marks.length >= 2) {
               decos.push([marks[0].from, marks[0].to, HIDE]);
-              decos.push([marks[0].to, marks[1].from, target ? noteLinkMark(target, view, true) : mark('md-link')]);
+              decos.push([marks[0].to, marks[1].from, target ? noteLinkMark(target, true) : mark('md-link')]);
               decos.push([marks[1].from, node.to, HIDE]);
             } else {
-              decos.push([node.from, node.to, target ? noteLinkMark(target, view, false) : mark('md-link')]);
+              decos.push([node.from, node.to, target ? noteLinkMark(target, false) : mark('md-link')]);
               if (url) decos.push([url.from, url.to, mark('md-url')]);
             }
             return false;
@@ -501,10 +506,28 @@ const mermaidField = StateField.define({
 
 // ---------- tables ----------
 // A GFM table shows as a real table unless the cursor is inside it; then
-// the source lines come back for editing. Cells are plain text.
+// the source lines come back for editing. Cells show links and text styles
+// (cells.js), built as DOM nodes, never as HTML.
+function appendParts(parent, parts) {
+  for (const p of parts) {
+    if (typeof p === 'string') { parent.append(p); continue; }
+    const el = document.createElement('span');
+    if (p.note) for (const [k, v] of Object.entries(noteLinkAttrs(p.note, true))) el.setAttribute(k, v);
+    else el.className = p.cls;
+    appendParts(el, p.parts);
+    parent.append(el);
+  }
+}
+
 class TableWidget extends WidgetType {
-  constructor(src, from) { super(); this.src = src; this.from = from; }
-  eq(o) { return o.src === this.src && o.from === this.from; }
+  constructor(src, from) {
+    super();
+    this.src = src;
+    this.from = from;
+    // Which linked notes exist, so the table is redrawn when that changes.
+    this.links = [...src.matchAll(/\(note:([A-Za-z0-9-]+)/g)].map((m) => (linkHooks.resolve(m[1]) ? 1 : 0)).join('');
+  }
+  eq(o) { return o.src === this.src && o.from === this.from && o.links === this.links; }
   ignoreEvent() { return false; }
   toDOM(view) {
     const t = parseTable(this.src);
@@ -515,7 +538,7 @@ class TableWidget extends WidgetType {
       const n = t.head.length;
       for (let i = 0; i < n; i++) {
         const c = document.createElement(tag);
-        c.textContent = cells[i] ?? '';
+        appendParts(c, cellParts(cells[i] ?? ''));
         if (t.align[i]) c.classList.add(`align-${t.align[i]}`);
         tr.append(c);
       }
@@ -531,6 +554,7 @@ class TableWidget extends WidgetType {
     box.title = 'Click to edit the table';
     box.append(table);
     box.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && e.target.closest('[data-note]')) return; // noteLinkClicks opens it
       e.preventDefault();
       view.dispatch({ selection: { anchor: this.from } });
       view.focus();
