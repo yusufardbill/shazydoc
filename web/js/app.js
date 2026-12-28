@@ -1,30 +1,42 @@
 // Shazydoc app shell: state, list, tags, switcher, menus, data dialog.
 // User strings only ever reach the DOM through textContent / text nodes.
-import DOMPurify from 'dompurify';
 import * as db from './db.js';
 import { createEditor } from './editor.js';
 import { extractTags, expandTag, countWords } from './parser.js';
 import { parseMeta, stale, STATUS_NAMES } from './lens.js';
 import { makeNote, withChanges, tombstone, isLive, mergeLWW, historyEntry, parseBackup, noteFromMarkdownFile, relativeTime, plural } from './notes.js';
-import { setPurifier, renderDiagramParts, renderWithDiagrams, toStandaloneHtml, download, noteFilename, backupJson, backupZip, readZip } from './exporter.js';
 import { hydrateIcons, icon } from './icons.js';
 import { WELCOME } from './welcome.js';
 import { GUIDE_TAG, guideNotes } from './guide.js';
-import { TEMPLATES, PACKS, titleRange } from './templates.js';
-import { STARTER } from './starter.js';
+import { titleRange } from './templatetitle.js';
 import { starterNotes } from './starterfill.js';
 import { renderMermaidSvg, svgBlobUrl } from './mermaid.js';
-import { initAccount, toggleAccount, closeAccount, isAccountOpen, refreshAccount } from './account.js';
 import { initReview, enterReview, leaveReview, selectReview, renderReviewList, renderReviewPane } from './review.js';
-import { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
-import { canPublishNote, openPublishDialog } from './siteui.js';
 import { initSync, scheduleSync, remoteHistory, syncStatus, onSyncStatus, rejectedReason, fetchImage } from './sync.js';
 import { mergeHistory, historyLabel } from './syncplan.js';
-import { openPackDialog, isPackOpen } from './packui.js';
 import { linkTargets, linkedFrom, linkHint } from './links.js';
 import { prepareImage, altFromName, imageMarkdown, imageIds, sha256Hex } from './images.js';
 
-setPurifier(DOMPurify);
+// Parts the first screen doesn't show. They load right after it (warmParts),
+// so a phone gets to the notes sooner, and an open tab still exports and
+// backs up when it goes offline later. The browser keeps a loaded part, so
+// asking again is free.
+const part = (load) => () => load().catch(() => { throw new Error('This part of the app didn\'t load. Check your connection, then reload the page.'); });
+const loadExports = part(() => import('./exports.js'));
+const loadTemplates = part(() => import('./templates.js'));
+const loadStarter = part(() => import('./starter.js'));
+const loadPack = part(() => import('./packui.js'));
+const loadAccount = part(() => import('./account.js'));
+
+let account = null; // account.js, once loaded: the drawer, plans, sharing and publishing
+let templates = null; // templates.js, once loaded
+let packUI = null; // packui.js, once loaded
+
+function warmParts() {
+  const load = () => Promise.allSettled([loadExports(), loadStarter(), loadPack(), loadTemplates().then((m) => { templates = m; })]);
+  const idle = () => (window.requestIdleCallback ? requestIdleCallback(load, { timeout: 3000 }) : setTimeout(load, 500));
+  if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
+}
 
 const $ = (sel) => document.querySelector(sel);
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -507,8 +519,10 @@ async function createFromTemplate(t) {
 // Four linked example notes in the current space. Only ever made on request.
 async function createStarter() {
   if (!canWrite()) { toast(readOnlyText()); return; }
+  let texts;
+  try { texts = (await loadStarter()).STARTER; } catch (e) { toast(e.message, 5000); return; }
   const owner = roleIn(spaceId()) === 'owner';
-  const notes = starterNotes(STARTER, { owner }).map((n) => ({ ...n, workspace_id: spaceId() }));
+  const notes = starterNotes(texts, { owner }).map((n) => ({ ...n, workspace_id: spaceId() }));
   setView('all');
   for (const n of notes) indexNote(n);
   await persist(notes);
@@ -519,8 +533,10 @@ async function createStarter() {
     : 'Created 4 example notes. They need review until the workspace owner verifies them.', 8000);
 }
 
-function templateMenu(x, y, pack = '') {
+async function templateMenu(x, y, pack = '') {
   if (!canWrite()) { toast(readOnlyText()); return; }
+  try { templates = await loadTemplates(); } catch (e) { toast(e.message, 5000); return; }
+  const { TEMPLATES, PACKS } = templates;
   const items = TEMPLATES.filter((t) => t.pack === pack).map((t) => ({ label: t.name, run: () => createFromTemplate(t) }));
   if (!pack) {
     const packs = Object.entries(PACKS).map(([id, name]) => ({ label: `${name}…`, run: () => setTimeout(() => templateMenu(x, y, id)) }));
@@ -661,21 +677,23 @@ async function imageDataUrls(n) {
 }
 
 // ---------- export ----------
-function exportNote(n, kind) {
+async function exportNote(n, kind) {
   if (!n) return;
   if (n.id === state.currentId) flushSave();
-  if (kind === 'md') download(noteFilename(n, 'md'), n.content_md, 'text/markdown;charset=utf-8');
-  if (kind === 'html') {
-    // Exports always use the light diagram theme.
-    imageDataUrls(n)
-      .then((images) => renderWithDiagrams(n.content_md, (src) => renderMermaidSvg(src, 'light'), images))
-      .then((body) => download(noteFilename(n, 'html'), toStandaloneHtml(n.title, n.content_md, body), 'text/html;charset=utf-8'))
-      .catch((e) => toast(`Export failed: ${e.message}`));
-  }
-  if (kind === 'pdf') printNote(n).catch((e) => toast(`Export failed: ${e.message}`));
+  try {
+    const { download, noteFilename, renderWithDiagrams, toStandaloneHtml } = await loadExports();
+    if (kind === 'md') download(noteFilename(n, 'md'), n.content_md, 'text/markdown;charset=utf-8');
+    if (kind === 'html') {
+      // Exports always use the light diagram theme.
+      const body = await renderWithDiagrams(n.content_md, (src) => renderMermaidSvg(src, 'light'), await imageDataUrls(n));
+      download(noteFilename(n, 'html'), toStandaloneHtml(n.title, n.content_md, body), 'text/html;charset=utf-8');
+    }
+    if (kind === 'pdf') await printNote(n);
+  } catch (e) { toast(`Export failed: ${e.message}`, 5000); }
 }
 
 async function printNote(n) {
+  const { DOMPurify, renderDiagramParts } = await loadExports();
   const images = await imageDataUrls(n);
   const { html, token, sources, svgs } = await renderDiagramParts(n.content_md, (src) => renderMermaidSvg(src, 'light'), images);
   const frag = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
@@ -719,9 +737,12 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 // Backups hold personal notes only: workspace notes belong to the workspace
 // and stay in its cloud copy.
 // The ZIP also holds the pictures personal notes use; JSON is text only.
+// Throws when it fails, so turning on sync doesn't go ahead without the
+// backup that was asked for (account.js).
 async function backup(kind) {
   flushSave();
   const notes = personalNotes();
+  const { download, backupJson, backupZip } = await loadExports();
   if (kind === 'json') download(`shazydoc-backup-${stamp()}.json`, backupJson(notes), 'application/json');
   else {
     const used = new Set(notes.filter(isLive).flatMap((n) => imageIds(n.content_md)));
@@ -734,6 +755,7 @@ async function backup(kind) {
   markBackup();
   toast('Backup downloaded.');
 }
+const backupNow = (kind) => backup(kind).catch((e) => toast(`Backup failed: ${e.message}`, 6000));
 
 async function mergeIncoming(incoming) {
   const toPut = [];
@@ -762,6 +784,7 @@ async function restoreFile(file) {
   if (file.size > MAX_FILE) throw new Error('File is larger than 50 MB.');
   let incoming;
   if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
+    const { readZip } = await loadExports();
     const r = readZip(new Uint8Array(await file.arrayBuffer()));
     incoming = r.backup ? parseBackup(r.backup) : r.markdown.map((f) => noteFromMarkdownFile(f.name, f.text));
     for (const img of r.images) {
@@ -862,8 +885,8 @@ function noteMenuItems(n) {
   const exports = exportsOnly;
   const targets = wsList().filter((w) => w.role !== 'viewer' && !w.read_only && w.id !== n.workspace_id);
   const copy = targets.length ? [{ label: 'Copy to workspace…', run: () => copyToMenu(n, targets) }] : [];
-  const share = canShareNote(n) ? [{ label: 'Share link…', run: () => openShareDialog(n) }] : [];
-  const publish = canPublishNote(n) ? [{ label: 'Publish to site…', run: () => openPublishDialog(n) }] : [];
+  const share = account?.canShareNote(n) ? [{ label: 'Share link…', run: () => account.openShareDialog(n) }] : [];
+  const publish = account?.canPublishNote(n) ? [{ label: 'Publish to site…', run: () => account.openPublishDialog(n) }] : [];
   if (!write) return [...exports, ...copy];
   return [
     { label: n.is_pinned ? 'Unpin' : 'Pin', run: () => updateNote(n.id, { is_pinned: !n.is_pinned }) },
@@ -895,19 +918,19 @@ function copyToMenu(n, targets) {
 const actions = () => [
   { label: 'New note', hint: `${MOD}${IS_MAC ? '⌥N' : 'Alt N'}`, icon: 'plus', run: () => createNote() },
   { label: 'New from template…', icon: 'template', run: () => setTimeout(() => templateMenu(window.innerWidth / 2 - 120, 120)) },
-  ...TEMPLATES.map((t) => ({ label: `Template: ${t.pack ? `${PACKS[t.pack]}, ` : ''}${t.name}`, icon: 'template', run: () => createFromTemplate(t), searchOnly: true })),
+  ...(templates?.TEMPLATES ?? []).map((t) => ({ label: `Template: ${t.pack ? `${templates.PACKS[t.pack]}, ` : ''}${t.name}`, icon: 'template', run: () => createFromTemplate(t), searchOnly: true })),
   { label: 'Create starter docs (4 example notes)', icon: 'template', run: createStarter },
   { label: 'Toggle light/dark theme', icon: 'moon', run: toggleTheme },
   { label: 'Focus mode', hint: 'Esc to exit', icon: 'expand', run: () => toggleFocus(true) },
   { label: 'Export this note (.md)', icon: 'download', run: () => exportNote(current(), 'md') },
   { label: 'Export this note (PDF)', icon: 'download', run: () => exportNote(current(), 'pdf') },
-  { label: 'Back up everything (ZIP)', icon: 'download', run: () => backup('zip') },
+  { label: 'Back up everything (ZIP)', icon: 'download', run: () => backupNow('zip') },
   { label: 'Restore from backup', icon: 'bolt', run: () => $('#file-restore').click() },
   { label: 'Import .md files', icon: 'note', run: () => $('#file-import').click() },
   { label: 'Open Trash', icon: 'trash', run: () => setView('trash') },
-  ...(canShareNote(current()) && !current().builtin ? [{ label: 'Share this note (link)', icon: 'link', run: () => openShareDialog(current()) }] : []),
-  ...(canPublishNote(current()) ? [{ label: 'Publish this note to your site', icon: 'link', run: () => openPublishDialog(current()) }] : []),
-  ...(!$('#account-btn').hidden ? [{ label: 'See plans', icon: 'user', run: openPricing }] : []),
+  ...(account?.canShareNote(current()) && !current().builtin ? [{ label: 'Share this note (link)', icon: 'link', run: () => account.openShareDialog(current()) }] : []),
+  ...(account?.canPublishNote(current()) ? [{ label: 'Publish this note to your site', icon: 'link', run: () => account.openPublishDialog(current()) }] : []),
+  ...(!$('#account-btn').hidden ? [{ label: 'See plans', icon: 'user', run: () => account.openPricing() }] : []),
 ];
 
 let swItems = [];
@@ -920,6 +943,8 @@ function openSwitcher() {
   input.value = '';
   renderSwitcher();
   input.focus();
+  // Opened before the templates arrived: search them once they're here.
+  if (!templates) loadTemplates().then((m) => { templates = m; if (!$('#switcher').hidden && input.value) renderSwitcher(); }).catch(() => {});
 }
 function closeSwitcher() { $('#switcher').hidden = true; }
 
@@ -1012,6 +1037,9 @@ function toggleSidebar() {
 }
 
 // ---------- first visit: app-as-landing ----------
+// Until here the intro was shown by CSS alone (theme-init.js).
+const introTakenOver = () => document.documentElement.classList.remove('first-visit');
+
 function startIntro() {
   LS.set('introSeen', '1');
   $('#intro-strip').hidden = false;
@@ -1032,7 +1060,7 @@ function startIntro() {
     };
     window.addEventListener('keydown', interrupt, true);
     $('#canvas').addEventListener('pointerdown', interrupt, true);
-  });
+  }).finally(introTakenOver);
 }
 
 // ---------- events ----------
@@ -1046,10 +1074,10 @@ const actionHandlers = {
   'open-data': openData,
   'sync-refused': () => toast(`This note isn't synced: ${rejectedReason(state.currentId)}`, 8000),
   'close-dialog': () => { $('#data-dialog').hidden = true; },
-  'open-account': () => { app.classList.remove('sidebar-open'); toggleAccount(); },
-  'close-account': closeAccount,
-  'backup-zip': () => backup('zip'),
-  'backup-json': () => backup('json'),
+  'open-account': () => { app.classList.remove('sidebar-open'); account?.toggleAccount(); },
+  'close-account': () => account?.closeAccount(),
+  'backup-zip': () => backupNow('zip'),
+  'backup-json': () => backupNow('json'),
   restore: () => $('#file-restore').click(),
   'import-md': () => $('#file-import').click(),
   'empty-trash': emptyTrash,
@@ -1082,10 +1110,11 @@ const actionHandlers = {
 
 // AI Context Pack (Phase 2) from the live notes of the current space. A
 // viewer's copy is already filtered by the server for their lens.
-function openPack() {
+async function openPack() {
   flushSave();
+  try { packUI = await loadPack(); } catch (e) { toast(e.message, 5000); return; }
   const w = workspaceOf(spaceId());
-  openPackDialog({
+  packUI.openPackDialog({
     el, toast,
     notes: spaceNotes().filter((n) => !n.is_trashed),
     spaceName: w ? w.name : 'Personal notes',
@@ -1128,7 +1157,7 @@ function bindEvents() {
     if (e.target.id === 'switcher') closeSwitcher();
     if (e.target.id === 'data-dialog') $('#data-dialog').hidden = true;
     // composedPath, not closest: a click can re-render (detach) its own target.
-    if (isAccountOpen() && !e.composedPath().includes($('#account-drawer'))) closeAccount();
+    if (account?.isAccountOpen() && !e.composedPath().includes($('#account-drawer'))) account.closeAccount();
     if (app.classList.contains('sidebar-open') && !e.target.closest('.sidebar')) app.classList.remove('sidebar-open');
   });
 
@@ -1190,8 +1219,8 @@ function bindEvents() {
       if (!$('#menu').hidden) return closeMenu();
       if (!$('#switcher').hidden) return closeSwitcher();
       if (!$('#data-dialog').hidden) { $('#data-dialog').hidden = true; return; }
-      if (isPricingOpen() || isPackOpen()) return;
-      if (isAccountOpen()) return closeAccount();
+      if (account?.isPricingOpen() || packUI?.isPackOpen()) return;
+      if (account?.isAccountOpen()) return account.closeAccount();
       if (app.classList.contains('focus')) return toggleFocus(false);
     }
   });
@@ -1312,7 +1341,10 @@ async function boot() {
 
   const hasNotes = live().length > 0;
   if (!hasNotes && !LS.get('introSeen')) startIntro();
-  else if (current() && !window.matchMedia('(max-width: 760px)').matches) app.classList.add('editing');
+  else {
+    introTakenOver();
+    if (current() && !window.matchMedia('(max-width: 760px)').matches) app.classList.add('editing');
+  }
   if (window.matchMedia('(max-width: 760px)').matches) app.classList.remove('editing');
   initSync({
     allNotes: () => [...state.notes.values()],
@@ -1322,7 +1354,7 @@ async function boot() {
     apply: applySynced,
     removed: (ids) => { removeNotes(ids); channel?.postMessage({ type: 'removed', ids }); },
     changed: () => channel?.postMessage({ type: 'changed' }),
-    signedOut: () => { toast('You were signed out, so sync stopped. Your notes stay in this browser.', 5000); refreshAccount(); },
+    signedOut: () => { toast('You were signed out, so sync stopped. Your notes stay in this browser.', 5000); account?.refreshAccount(); },
     conflict: (c) => toast(c.text, 12000, c.id && { label: 'See versions', run: () => showConflict(c.id) }),
   });
   // Workspaces or roles changed: refresh the space picker and whether the
@@ -1349,11 +1381,19 @@ async function boot() {
     renderAll();
   });
   initReview({ el, toast, rerender: () => { renderList(); renderPane(); }, openNote: openReviewedNote });
-  const openReview = (id) => { closeAccount(); setSpace(id); setView('review'); };
-  initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace, openReview,
-    getNote: (id) => state.notes.get(id), flush: () => flushSave(), openGuide: (id) => { setView('all', GUIDE_TAG); openNote(id); } })
-    .then(() => { if (location.hash === '#pricing') openPricing(); });
-  window.addEventListener('hashchange', () => { if (location.hash === '#pricing') openPricing(); });
+  const openReview = (id) => { account.closeAccount(); setSpace(id); setView('review'); };
+  window.addEventListener('hashchange', () => { if (location.hash === '#pricing') account?.openPricing(); });
+  warmParts();
+  // The account button stays hidden and sync waits until this has answered.
+  try {
+    account = await loadAccount();
+  } catch {
+    toast('Accounts and sync didn\'t load. Reload the page to try again.', 8000);
+    return;
+  }
+  await account.initAccount({ el, toast, backupNow: () => backup('zip'), localCount: () => personalNotes().filter(isLive).length, openSpace: setSpace, openReview,
+    getNote: (id) => state.notes.get(id), flush: () => flushSave(), openGuide: (id) => { setView('all', GUIDE_TAG); openNote(id); } });
+  if (location.hash === '#pricing') account.openPricing();
 }
 
 boot();

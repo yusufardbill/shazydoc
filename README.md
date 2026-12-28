@@ -15,7 +15,7 @@ Notes live in your browser and the app works without an account. Sign in to sync
 
 ## Quick start
 
-Requires Node 22+ and Go 1.25+.
+Requires Node 22+ and Go 1.27.5+.
 
 ```sh
 npm ci

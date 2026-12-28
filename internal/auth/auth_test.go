@@ -70,7 +70,16 @@ func TestFromEnv(t *testing.T) {
 	if err != nil || c.PublicURL != "https://shazydoc.cloud" || c.SMTP.Port != "465" || c.origin() != "https://shazydoc.cloud" {
 		t.Fatalf("smtp: %+v %v", c, err)
 	}
+	for _, u := range []string{"http://localhost:8080", "http://app.localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "https://localhost"} {
+		if _, err := FromEnv(env(map[string]string{"PUBLIC_URL": u}), "8080"); err != nil {
+			t.Errorf("%s without SMTP should work: %v", u, err)
+		}
+	}
 	bad := []map[string]string{
+		// Sign-in links would end up in the log of a public server.
+		{"PUBLIC_URL": "https://shazydoc.cloud"},
+		{"PUBLIC_URL": "http://shazydoc.cloud"},
+		{"PUBLIC_URL": "https://localhost.example.com"},
 		{"PUBLIC_URL": "shazydoc.cloud"},
 		{"PUBLIC_URL": "https://x.com/app"},
 		{"GOOGLE_CLIENT_ID": "id"},

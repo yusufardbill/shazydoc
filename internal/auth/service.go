@@ -69,7 +69,8 @@ func devicesText(n int) string {
 }
 
 // New builds the service. mailer may be nil: then SMTP is used when
-// configured, otherwise links are only logged (dev mode).
+// configured, otherwise links are only logged (dev mode: FromEnv allows that
+// on localhost only).
 func New(cfg Config, pool *pgxpool.Pool, mailer Mailer, log *slog.Logger) *Service {
 	if mailer == nil {
 		if cfg.SMTP.Host != "" {

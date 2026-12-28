@@ -4,7 +4,7 @@ How to run, build and test Shazydoc on your machine. For contribution rules, see
 
 ## Run locally
 
-Requires Node 22+ and Go 1.25+.
+Requires Node 22+ and Go 1.27.5+.
 
 ```sh
 npm ci

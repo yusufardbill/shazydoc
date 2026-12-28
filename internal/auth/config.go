@@ -5,6 +5,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 )
@@ -60,6 +61,11 @@ func FromEnv(getenv func(string) string, port string) (Config, error) {
 	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
 		return c, errors.New("set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither")
 	}
+	// Without SMTP the sign-in links go to the log (LogMailer), where anyone
+	// who can read it could sign in as someone else. Only fine on a laptop.
+	if c.SMTP.Host == "" && !isLoopback(u.Hostname()) {
+		return c, errors.New("SMTP_HOST is required when PUBLIC_URL isn't localhost: without it, sign-in links would be written to the log")
+	}
 	if c.SMTP.Host != "" {
 		if c.SMTP.From == "" {
 			return c, errors.New("SMTP_FROM is required when SMTP_HOST is set")
@@ -75,6 +81,12 @@ func FromEnv(getenv func(string) string, port string) (Config, error) {
 		}
 	}
 	return c, nil
+}
+
+// isLoopback reports whether host only reaches this machine.
+func isLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || strings.HasSuffix(host, ".localhost") || ip != nil && ip.IsLoopback()
 }
 
 // GoogleEnabled reports whether Google sign-in is configured.

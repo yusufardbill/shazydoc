@@ -10,6 +10,10 @@ import { initTeamUI, loadTeamData, workspacesSection, aiSection, signedOut as te
 import { initPlanUI, loadPlanData, resetPlanUI, planCard, sharesSection, dataSection, openPricing } from './planui.js';
 import { initSiteUI, loadSites, resetSiteUI, sitesSection } from './siteui.js';
 
+// app.js loads this module after the first screen, and these with it.
+export { openPricing, isPricingOpen, canShareNote, openShareDialog } from './planui.js';
+export { canPublishNote, openPublishDialog } from './siteui.js';
+
 const $ = (sel) => document.querySelector(sel);
 
 let el;
@@ -171,11 +175,11 @@ function personalSyncCard(s) {
 
 async function startSync(btn, backup) {
   btn.disabled = true;
-  // Download the backup right away, while the click still counts as the
-  // user's action (browsers may block a later download).
+  // The backup comes first, while the click still counts as the user's action
+  // (browsers may block a later download). If it fails, sync stays off.
   const backedUp = backup && localCount() > 0;
-  if (backedUp) backupNow();
   try {
+    if (backedUp) await backupNow();
     await turnOnSync();
     toast(backedUp ? 'Backup downloaded. Cloud sync is on.' : 'Cloud sync is on.', 4000);
   } catch (err) {

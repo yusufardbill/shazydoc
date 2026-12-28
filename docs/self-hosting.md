@@ -27,7 +27,7 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `DATABASE_URL` | yes | Internal Connection URL from step 2. Setting it turns accounts on. |
 | `PUBLIC_URL` | yes | `https://shazydoc.cloud` (no trailing path). Used for links in emails, the Google OAuth redirect, the CSRF origin check, link previews (`og:image`) and the MCP OAuth metadata (`https` needed for claude.ai connectors). |
 | `TRUST_PROXY` | yes behind Traefik | `true`, so rate limits use the client IP from `X-Forwarded-For`. Leave unset if the app is reachable without the proxy. |
-| `SMTP_HOST` | for real emails | Your SMTP server. Without it, sign-in links only appear in the logs (fine for testing, nobody else can sign in). |
+| `SMTP_HOST` | yes, unless `PUBLIC_URL` is localhost | Your SMTP server. Without it the server stops at startup, because sign-in links would end up in the logs, where anyone who can read them could sign in. On localhost it's optional and the links are logged. |
 | `SMTP_PORT` | no | Default `587` (STARTTLS) or `465` when `SMTP_TLS=tls`. |
 | `SMTP_TLS` | no | `starttls` (default) or `tls` (implicit TLS). |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | usually | SMTP credentials. |
@@ -44,7 +44,7 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 
 Cloud sync needs no extra service: it uses the same database. The migration adds the `notes` and `note_history` tables on the next deploy. In the app, open the Account drawer and press **Turn on sync**; it offers to download a backup of this browser's notes before uploading them.
 
-Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (without SMTP the invite link is only in the logs, but the invited person also sees the invite in their Account drawer).
+Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (the invited person also sees the invite in their Account drawer).
 
 **Live review counts (SSE).** Owners and editors keep one Server-Sent Events stream open at `/api/events`, so the sidebar's **AI review** count updates when an AI files a proposal or report, or someone decides one. Dokploy's Traefik streams responses by default, so there is nothing to set. If you add a compression or buffering middleware to this router, or another proxy (nginx) in front, make sure `/api/events` isn't buffered; the app sends `X-Accel-Buffering: no` and `Cache-Control: no-store`. The stream sends a heartbeat every 25 seconds and closes after 15 minutes (the browser reconnects and signs in again), so proxy idle timeouts of a minute or more are fine. The event hub lives in the app process: run **one replica**. Several replicas would need the events passed between them (Postgres `LISTEN/NOTIFY`), which isn't built; without it the counts still update on the next sync.
 

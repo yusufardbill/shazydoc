@@ -143,6 +143,7 @@ kbd { font: 500 12px/14px var(--font-mono); color: var(--text-muted); }
 .trash-banner span { flex: 1; }
 .canvas { flex: 1; overflow-y: auto; min-height: 0; position: relative; }
 .intro-strip { max-width: var(--w-canvas); margin: 8px auto 0; padding: 6px 24px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.first-visit .intro-strip[hidden] { display: flex !important; } /* before app.js runs, see theme-init.js */
 .editor-host { max-width: var(--w-canvas); margin: 0 auto; padding: 24px 24px 48px; min-height: 100%; }
 .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
 .empty-title { margin: 0; font: 400 22px/30px var(--font-editor); color: var(--text-muted); }
@@ -337,8 +338,8 @@ a.btn { color: var(--text-primary); text-decoration: none; }
   .icon-btn.show-when-sidebar-hidden { display: inline-flex; }
   .list { width: 100%; border-right: 0; }
   .pane { display: none; }
-  .app.editing .list { display: none; }
-  .app.editing .pane { display: flex; }
+  .app.editing .list, .first-visit .list { display: none; }
+  .app.editing .pane, .first-visit .pane { display: flex; }
   .mobile-only { display: inline-flex !important; }
   .desktop-only { display: none !important; }
   .pane-head { padding: 8px 12px; border-bottom: 1px solid var(--border-hairline); }
