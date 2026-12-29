@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yusufardbill/shazydoc/internal/aidocs"
@@ -333,11 +332,7 @@ func (h *Handler) inSpace(ctx context.Context, o tokenOwner, s space, name strin
 		}
 		return h.wsList(ctx, c, limit, offset)
 	case "search":
-		q := strings.TrimSpace(in.Query)
-		if q == "" || utf8.RuneCountInString(q) > maxQueryRunes {
-			return toolResult{}, errBadArgs
-		}
-		return h.wsSearch(ctx, c, q)
+		return h.wsSearch(ctx, c, in.Query)
 	case "get_doc":
 		d, err := h.cfg.AI.Doc(ctx, c, in.ID, propose)
 		if err != nil {

@@ -145,7 +145,7 @@ func TestWorkspaceAI(t *testing.T) {
 	if r := e.callAt("/mcp/feedback", fb, "get_doc", map[string]any{"id": "doc-draft01"}); r.Result == nil || !r.Result.IsError {
 		t.Fatalf("draft readable through feedback: %+v", r)
 	}
-	if s := e.callAt("/mcp/feedback", fb, "search_context", map[string]any{"query": "password"}).text(); s != "Nothing matched." {
+	if s := e.callAt("/mcp/feedback", fb, "search_context", map[string]any{"query": "password"}).text(); s != noMatch {
 		t.Fatalf("search found a hidden block: %s", s)
 	}
 	if r := e.callAt("/mcp/feedback", fb, "flag_mismatch", map[string]any{"id": "doc-checkout", "message": "The cart id is now a token."}); r.Result == nil || r.Result.IsError {

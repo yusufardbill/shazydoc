@@ -19,8 +19,6 @@ const (
 	maxTitleRunes    = 200
 	defaultListLimit = 50
 	maxListLimit     = 100
-	maxSearchResults = 20
-	maxQueryRunes    = 200
 )
 
 var noteIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
@@ -57,10 +55,10 @@ var toolList = []map[string]any{
 	{
 		"name":        "search",
 		"title":       "Search notes",
-		"description": "Find the user's own Shazydoc notes whose title or text contains the query (case-insensitive). Returns up to 20 notes with a snippet.",
+		"description": "Find the user's own Shazydoc notes by keyword. " + searchDesc,
 		"inputSchema": map[string]any{
 			"type":                 "object",
-			"properties":           map[string]any{"query": map[string]any{"type": "string", "minLength": 1, "maxLength": maxQueryRunes, "description": "Text to look for."}},
+			"properties":           map[string]any{"query": queryProp},
 			"required":             []string{"query"},
 			"additionalProperties": false,
 		},
@@ -206,63 +204,5 @@ func (h *Handler) getDoc(ctx context.Context, userID string, raw json.RawMessage
 	if truncated {
 		fmt.Fprintf(&b, "The note is %d KB; only the first %d KB is shown.\n", len(content)>>10, maxDocBytes>>10)
 	}
-	return textResult(b.String()), nil
-}
-
-// likePattern escapes LIKE wildcards so the query matches literally.
-func likePattern(q string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return "%" + r.Replace(q) + "%"
-}
-
-func (h *Handler) search(ctx context.Context, userID string, raw json.RawMessage) (toolResult, error) {
-	var a struct {
-		Query string `json:"query"`
-	}
-	if err := strictArgs(raw, &a); err != nil {
-		return toolResult{}, err
-	}
-	q := strings.TrimSpace(a.Query)
-	if q == "" || utf8.RuneCountInString(q) > maxQueryRunes || !utf8.ValidString(q) || strings.ContainsRune(q, 0) {
-		return toolResult{}, errBadArgs
-	}
-	// position() and substr() count characters, so the snippet lines up
-	// with the match even for non-ASCII text.
-	rows, err := h.db.Query(ctx, `SELECT id, title, updated_at,
-			CASE WHEN p > 0 THEN substr(content_md, greatest(p - 80, 1), 160 + length($3)) ELSE left(content_md, 160) END
-		FROM (SELECT id, title, updated_at, content_md, position(lower($3) IN lower(content_md)) AS p
-			FROM notes WHERE `+ownLiveNotes+` AND (title ILIKE $2 OR content_md ILIKE $2)) m
-		ORDER BY updated_at DESC, id LIMIT $4`, userID, likePattern(q), q, maxSearchResults)
-	if err != nil {
-		return toolResult{}, err
-	}
-	type hit struct {
-		id, title, snippet string
-		updated            time.Time
-	}
-	hits, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (hit, error) {
-		var x hit
-		err := r.Scan(&x.id, &x.title, &x.updated, &x.snippet)
-		return x, err
-	})
-	if err != nil {
-		return toolResult{}, err
-	}
-	var b strings.Builder
-	if len(hits) == 0 {
-		b.WriteString("No notes match.\n")
-		return textResult(b.String()), nil
-	}
-	fmt.Fprintf(&b, "%d matching notes, most recently updated first (at most %d). Use get_doc with an id to read one.\n", len(hits), maxSearchResults)
-	b.WriteString(dataNotice)
-	var data strings.Builder
-	for _, x := range hits {
-		title := oneLine(x.title, maxTitleRunes)
-		if title == "" {
-			title = "Untitled"
-		}
-		fmt.Fprintf(&data, "id: %s | updated: %s | title: %s\n  …%s…\n", x.id, ts(x.updated), title, oneLine(x.snippet, 400))
-	}
-	wrap(&b, nonce(), data.String())
 	return textResult(b.String()), nil
 }
