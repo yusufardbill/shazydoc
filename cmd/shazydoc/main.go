@@ -187,7 +187,7 @@ func startAccounts(ctx context.Context, log *slog.Logger, dbURL string, cfg auth
 				hub := events.NewHub()
 				mcpH := mcp.New(pool, mcp.Config{
 					Auth: id, Quota: plans.QuotaFor, ClientIP: svc.ClientIP, PublicURL: cfg.PublicURL, Log: log,
-					AI: aiStore, Browser: browser(svc), RememberNext: auth.SetNext, GoogleSignIn: cfg.GoogleEnabled(),
+					AI: aiStore, Browser: browser(svc), RememberNext: auth.SetNext, GoogleSignIn: svc.CanSignIn(),
 					OnPersonalQueue: func(userID string) {
 						hub.Send([]string{userID}, events.Event{Type: "review", Workspace: "personal"})
 					},
@@ -322,7 +322,10 @@ func logAccountMode(log *slog.Logger, cfg auth.Config) {
 		"plans_without_subscription", fallbackMode(planFallback()), "admin_contact", cfg.AdminContact != "",
 		"admins", len(billing.ParseEmails(os.Getenv("ADMIN_EMAILS"))))
 	if cfg.SMTP.Host == "" {
-		log.Warn("SMTP_HOST is not set: sign-in links are written to this log instead of emailed (dev only)")
+		log.Warn("SMTP_HOST is not set: workspace invites aren't emailed (the invited person still sees them under Account after signing in)")
+	}
+	if !cfg.GoogleEnabled() {
+		log.Warn("GOOGLE_CLIENT_ID is not set: nobody can sign in, except on localhost with a binary built with -tags devlogin")
 	}
 	if !strings.HasPrefix(cfg.PublicURL, "https://") && !strings.Contains(cfg.PublicURL, "://localhost") {
 		log.Warn("PUBLIC_URL is not https; session cookies need HTTPS outside localhost")

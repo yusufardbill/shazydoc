@@ -456,7 +456,7 @@ func (h *Handler) sendInvite(ctx context.Context, from, to, wsName, role string)
 		return
 	}
 	text := from + " invited you to the workspace \"" + wsName + "\" on Shazydoc as " + article(role) + " " + role + ".\n\n" +
-		"To accept, sign in with this email address at " + h.cfg.PublicURL + " and open Account.\n\n" +
+		"To accept, sign in at " + h.cfg.PublicURL + " with the Google account for this email address, then open Account.\n\n" +
 		"If you don't know the sender, you can ignore this email. The invite expires in 14 days."
 	if err := h.cfg.Mail(ctx, to, "You're invited to a Shazydoc workspace", text); err != nil {
 		h.cfg.Log.Error("send invite email", "err", err)

@@ -21,9 +21,9 @@ This document is the required reference for *coding agents* and human *reviewers
 * **Supply Chain:** Pin *CodeMirror 6* package versions and Go dependencies (`go.sum`, lockfile), run vulnerability audits in CI, and avoid third-party CDNs without integrity checks (SRI).
 
 ### B. Authentication, Sessions & Device Limits
-* **Magic Link & Google OAuth:**
-  * Magic Link tokens must be cryptographically random (at least 256-bit), *single-use*, expire in 10–15 minutes, and be **stored as a hash** in the database. Rate limit per IP and per email to prevent *email bombing* and *account enumeration*.
-  * Google OAuth must validate the `state` parameter, PKCE, and the `id_token` claims (`iss`, `aud`, `exp`).
+* **Google OAuth is the only way to sign in:**
+  * There are no passwords and no sign-in links by email. A public server must not start without Google credentials, and a sign-in for local development must not be able to run on one.
+  * Google OAuth must validate the `state` parameter, PKCE, and the `id_token` claims (`iss`, `aud`, `exp`, `email_verified`).
 * **Session Cookies & CSRF:** Use `HttpOnly`, `Secure`, `SameSite=Lax` (at minimum) cookies. Rotate the session ID on sign-in and when the role changes. Apply CSRF protection to every mutating endpoint (`POST`, `PUT`, `PATCH`, `DELETE`).
 * **Device Revocation:** When a user revokes a device (max. 3 active devices), removes a member, or changes a role, that device's session/token must be invalidated on the server immediately, not just deleted from the client browser.
 

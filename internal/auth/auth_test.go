@@ -66,18 +66,30 @@ func TestFromEnv(t *testing.T) {
 	if err != nil || c.PublicURL != "http://localhost:8080" || c.GoogleEnabled() {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
-	c, err = FromEnv(env(map[string]string{"PUBLIC_URL": "https://shazydoc.cloud/", "SMTP_HOST": "smtp.example.com", "SMTP_FROM": "Shazydoc <no-reply@example.com>", "SMTP_TLS": "tls"}), "8080")
-	if err != nil || c.PublicURL != "https://shazydoc.cloud" || c.SMTP.Port != "465" || c.origin() != "https://shazydoc.cloud" {
+	c, err = FromEnv(env(map[string]string{"SMTP_HOST": "smtp.example.com", "SMTP_FROM": "Shazydoc <no-reply@example.com>", "SMTP_TLS": "tls"}), "8080")
+	if err != nil || c.SMTP.Port != "465" {
 		t.Fatalf("smtp: %+v %v", c, err)
+	}
+	// Google is enough for a public server; email is optional.
+	c, err = FromEnv(env(map[string]string{"PUBLIC_URL": "https://shazydoc.cloud/", "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret"}), "8080")
+	if devLoginBuild {
+		if err == nil {
+			t.Fatal("a devlogin build must not start on a public address")
+		}
+		return
+	}
+	if err != nil || c.PublicURL != "https://shazydoc.cloud" || c.origin() != "https://shazydoc.cloud" {
+		t.Fatalf("public server: %+v %v", c, err)
 	}
 	for _, u := range []string{"http://localhost:8080", "http://app.localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "https://localhost"} {
 		if _, err := FromEnv(env(map[string]string{"PUBLIC_URL": u}), "8080"); err != nil {
-			t.Errorf("%s without SMTP should work: %v", u, err)
+			t.Errorf("%s without Google should work: %v", u, err)
 		}
 	}
 	bad := []map[string]string{
-		// Sign-in links would end up in the log of a public server.
+		// Nobody could sign in to a public server without Google.
 		{"PUBLIC_URL": "https://shazydoc.cloud"},
+		{"PUBLIC_URL": "https://shazydoc.cloud", "SMTP_HOST": "smtp.example.com", "SMTP_FROM": "a@b.co"},
 		{"PUBLIC_URL": "http://shazydoc.cloud"},
 		{"PUBLIC_URL": "https://localhost.example.com"},
 		{"PUBLIC_URL": "shazydoc.cloud"},
@@ -102,7 +114,7 @@ func TestSMTPRejectsHeaderInjection(t *testing.T) {
 
 func TestBuildMessage(t *testing.T) {
 	from, _ := mail.ParseAddress("Shazydoc <no-reply@example.com>")
-	b := string(buildMessage(from, Message{To: "u@example.com", Subject: "Sign in", Text: "Hi\nhttps://x/auth/verify?token=abc\n"}))
+	b := string(buildMessage(from, Message{To: "u@example.com", Subject: "Invite", Text: "Hi\nhttps://x/?token=abc\n"}))
 	for _, want := range []string{"From: \"Shazydoc\" <no-reply@example.com>\r\n", "To: u@example.com\r\n", "Content-Transfer-Encoding: quoted-printable", "token=3Dabc"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("message missing %q:\n%s", want, b)
@@ -197,25 +209,21 @@ func TestDisabled(t *testing.T) {
 		t.Fatalf("config: %d %s", rec.Code, body)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/auth/magic-link", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/auth/logout", nil))
 	if rec.Code != 404 {
 		t.Fatalf("other routes: %d", rec.Code)
 	}
 }
 
-func TestLogMailerLogsLinksOnTheirOwn(t *testing.T) {
+// Without SMTP an invite isn't sent, and the log doesn't hold who it was for.
+func TestNoMailerKeepsAddressesOutOfTheLog(t *testing.T) {
 	var buf bytes.Buffer
-	m := LogMailer{Log: slog.New(slog.NewJSONHandler(&buf, nil))} // same handler as main
-	link := "http://localhost:8080/auth/verify?token=" + strings.Repeat("a", 43)
-	err := m.Send(context.Background(), Message{To: "a@example.com", Subject: "Sign in", Text: "Hi,\n\nUse this link.\n\n" + link + "\n\nIgnore otherwise.\n"})
-	if err != nil {
+	svc := New(Config{PublicURL: "http://localhost:8080"}, nil, nil, slog.New(slog.NewJSONHandler(&buf, nil)))
+	if err := svc.SendMail(context.Background(), "a@example.com", "You're invited", "b@example.com invited you"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), `"link":"`+link+`"`) {
-		t.Fatalf("no clean link attribute in log:\n%s", buf.String())
-	}
-	if got := links("see https://a.example and\n  https://b.example/x  \nhttp://c.example\n\"https://d.example\""); len(got) != 2 || got[0] != "https://b.example/x" || got[1] != "http://c.example" {
-		t.Fatalf("links = %q", got)
+	if out := buf.String(); !strings.Contains(out, "SMTP_HOST") || strings.Contains(out, "@example.com") {
+		t.Fatalf("log: %s", out)
 	}
 }
 

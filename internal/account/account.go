@@ -71,7 +71,7 @@ var ErrSharedWorkspaces = errors.New("owns shared workspaces")
 // personal notes and history, devices and sessions, subscriptions, share
 // links, sites and articles, MCP tokens, and workspaces it owns alone. It refuses while the
 // account owns a workspace that has other members, so nobody loses a team's
-// notes by surprise. Pending sign-in links and invites for the email go too.
+// notes by surprise. Old sign-in links and pending invites for the email go too.
 // The audit log keeps an "account.delete" row with the old id, no email.
 func Delete(ctx context.Context, pool *pgxpool.Pool, userID string) (workspaces int, err error) {
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {

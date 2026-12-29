@@ -284,10 +284,14 @@ func TestOAuthFlow(t *testing.T) {
 
 	// Signed out: a sign-in page, and the way back is remembered.
 	r, body := e.get("/oauth/authorize?"+q.Encode(), "")
-	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Sign in to connect Test App") || !strings.Contains(body, `href="/?account=sign-in"`) {
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Sign in to connect Test App") || !strings.Contains(body, "Sign-in isn't set up") || strings.Contains(body, "email") {
 		t.Fatalf("sign-in page: %d %s", r.StatusCode, body)
 	}
-	if len(*next) != 1 || (*next)[0] != "/oauth/authorize?"+q.Encode() {
+	e.h.cfg.GoogleSignIn = true
+	if _, body = e.get("/oauth/authorize?"+q.Encode(), ""); !strings.Contains(body, `href="/auth/google/start"`) || strings.Contains(body, "email") {
+		t.Fatalf("sign-in page with Google: %s", body)
+	}
+	if len(*next) != 2 || (*next)[0] != "/oauth/authorize?"+q.Encode() {
 		t.Fatalf("remembered %v", *next)
 	}
 

@@ -1,4 +1,4 @@
-// Account drawer: sign in with a magic link or Google (M2), see and revoke
+// Account drawer: sign in with Google (M2), see and revoke
 // devices, sign out, turn cloud sync on or off for this browser (M3),
 // shared workspaces and AI access (M4, in teamui.js), and the plan, share
 // links and account data (M5, M6, in planui.js), and sites (siteui.js).
@@ -24,7 +24,6 @@ let openSpace; // switches the app to a space
 let openReview; // opens a workspace's AI review in the main view
 let config = { accounts: false, google: false, admin_contact: '' };
 let me = { user: null };
-let sentTo = null; // email a link was just sent to
 
 async function api(method, path, body) {
   const headers = {};
@@ -204,36 +203,15 @@ function render() {
 }
 
 function signedOutView() {
-  if (sentTo) {
+  if (!config.google) {
     return [localCard(), el('div', { class: 'acct-section' },
-      el('p', { class: 'acct-strong' }, 'Check your inbox'),
-      el('p', { class: 'acct-text' }, 'We sent a sign-in link to ', el('b', {}, sentTo), '. It works once and expires in 15 minutes.'),
-      el('button', { class: 'text-btn', onclick: () => { sentTo = null; render(); } }, 'Use a different email'))];
+      el('p', { class: 'acct-text' }, 'Sign-in isn\'t set up on this server. Your notes stay in this browser.'))];
   }
-  const input = el('input', { class: 'field', type: 'email', name: 'email', placeholder: 'you@example.com', autocomplete: 'email', required: true, 'aria-label': 'Email address' });
-  const submit = el('button', { class: 'btn primary', type: 'submit' }, 'Email me a sign-in link');
-  const form = el('form', { class: 'acct-form', novalidate: true, onsubmit: async (e) => {
-    e.preventDefault();
-    const email = input.value.trim();
-    if (!email) { input.focus(); return; }
-    submit.disabled = true;
-    try {
-      await api('POST', '/api/auth/magic-link', { email });
-      sentTo = email;
-      render();
-    } catch (err) {
-      toast(err.message, 5000);
-      submit.disabled = false;
-    }
-  } }, input, submit);
   const section = el('div', { class: 'acct-section' },
-    el('p', { class: 'acct-strong' }, 'Sign in'),
-    el('p', { class: 'acct-text' }, 'Sign in to manage your devices. No password needed.'),
-    form);
-  if (config.google) {
-    section.append(el('div', { class: 'acct-or' }, 'or'),
-      el('a', { class: 'btn wide', href: '/auth/google/start' }, 'Continue with Google'));
-  }
+    el('p', { class: 'acct-strong' }, 'Sign in or create an account'),
+    el('p', { class: 'acct-text' }, 'Use your Google account. Shazydoc gets your name and email address, not access to your Gmail, Drive or contacts.'),
+    el('a', { class: 'btn primary wide', href: '/auth/google/start' }, 'Continue with Google'),
+    el('p', { class: 'acct-text muted' }, 'Used to sign in with an email link? Pick the Google account with that same address and your notes are there.'));
   section.append(el('p', { class: 'acct-text acct-legal' }, 'By signing in, you agree to the ',
     el('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' and ',
     el('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy Policy'), '.'));
@@ -328,7 +306,6 @@ async function signOut() {
     await teamSignedOut();
     resetPlanUI();
     resetSiteUI();
-    sentTo = null;
     renderButton();
     render();
     toast('Signed out. Your personal notes stay in this browser, sync is paused, and workspace notes were removed from it.');
@@ -340,11 +317,9 @@ async function signOut() {
 // After a sign-in redirect the server adds ?account=<result>.
 const RESULTS = {
   'signed-in': null,
-  // The OAuth consent page sends a signed-out browser here to sign in.
-  'sign-in': null,
   cancelled: 'Google sign-in was cancelled.',
   error: 'Sign-in didn\'t work. Please try again.',
-  'google-conflict': 'This email is already linked to a different Google account. Use a sign-in link instead.',
+  'google-conflict': 'This email is already linked to a different Google account. Sign in with the Google account you used before.',
 };
 
 export async function initAccount(helpers) {
@@ -402,9 +377,7 @@ export async function initAccount(helpers) {
   }
   if (me.user && !me.pending) { loadPlanData().catch(() => {}); loadSites(); }
   if (result && result in RESULTS) {
-    if (result === 'sign-in') {
-      openAccount();
-    } else if (result === 'signed-in') {
+    if (result === 'signed-in') {
       toast(me.pending ? 'Signed in, but you\'re at the device limit.' : `Signed in as ${me.user?.email}.`, 4000);
       openAccount();
     } else {

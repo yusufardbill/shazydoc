@@ -50,7 +50,7 @@ Free, no account, all data in the browser. This is what goes to production first
 No sync yet. The goal is that users can sign in and manage their devices.
 
 - [x] PostgreSQL + migrations: `users`, `sessions`, `magic_links`, `devices`.
-- [x] Magic Link sign-in (256-bit token, hashed, single-use, expires in 15 minutes, rate limited per IP & email). Google OAuth (state + PKCE + `id_token` validation) can follow in this milestone too.
+- [x] Magic Link sign-in (256-bit token, hashed, single-use, expires in 15 minutes, rate limited per IP & email). Google OAuth (state + PKCE + `id_token` validation) can follow in this milestone too. *(Update: sign-in by email is gone; Google is the only way in. The `magic_links` table is still there but unused.)*
 - [x] Session cookie `HttpOnly; Secure; SameSite=Lax`, session rotation on sign-in, CSRF on all mutations.
 - [x] Max. 3 active devices; revoking a device invalidates its session on the server.
 - [x] *Account* drawer in the UI. Local mode keeps working without signing in.
@@ -149,7 +149,7 @@ Phase 1 Security Gate (`docs/architecture/security-baseline.md` §1), checked De
 | A. CSP, nosniff, HSTS, Referrer-Policy | Pass (`internal/server`) |
 | A. `/p/<slug>` can't run user content | Pass (no scripts in content, fetched without cookies, same CSP) |
 | A. Supply chain | Fixed: `govulncheck` added to CI next to `npm audit`; lockfiles pinned, no CDNs |
-| B. Magic link: 256-bit, single-use, 15 min, hashed, rate limited per IP and email | Pass |
+| B. Magic link: 256-bit, single-use, 15 min, hashed, rate limited per IP and email | Pass (removed since: sign-in is Google only) |
 | B. Google OAuth state, PKCE S256, `iss`/`aud`/`exp`/nonce | Pass |
 | B. Cookies, session rotation, CSRF | Pass (new session on sign-in; roles are checked live on every request, so a role change needs no new session; Origin check + CSRF token on mutations) |
 | B. Device revoke, member removal, role change take effect on the server | Pass |

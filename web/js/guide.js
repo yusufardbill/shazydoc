@@ -146,7 +146,7 @@ Anyone who uses this browser profile can open these notes.
 `],
   ['sync', `# Guide: Account and cloud sync
 
-An account is optional. Open the account button at the top right and sign in with an email link or Google.
+An account is optional. Open the account button at the top right and sign in with your Google account.
 
 **Turn on sync** copies this browser's notes to your account and keeps every device up to date. Before it uploads, it offers to download a backup first.
 

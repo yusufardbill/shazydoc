@@ -5,8 +5,7 @@ import (
 	"net/http"
 )
 
-// The sign-in and consent pages an MCP client sends the user to. They use
-// the same look as the sign-in link pages.
+// The sign-in and consent pages an MCP client sends the user to.
 var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -29,9 +28,8 @@ var oauthTmpl = template.Must(template.New("oauth").Parse(`<!doctype html>
   {{if .Continue}}
     <a class="auth-btn" href="{{.Continue}}">Continue</a>
   {{else if .SignIn}}
-    {{if .Google}}<a class="auth-btn" href="/auth/google/start">Continue with Google</a>{{end}}
-    <a class="auth-btn{{if .Google}} auth-btn-secondary{{end}}" href="/?account=sign-in">Sign in with email</a>
-    <p class="auth-note">{{.EmailNo}}</p>
+    {{if .Google}}<a class="auth-btn" href="/auth/google/start">Continue with Google</a>
+    {{else}}<p class="auth-warn">Sign-in isn't set up on this server.</p>{{end}}
   {{else if .Consent}}
     <form method="post" action="/oauth/authorize">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -83,9 +81,8 @@ type oauthPage struct {
 	Continue string
 
 	// Sign-in page.
-	SignIn  bool
-	Google  bool
-	EmailNo string
+	SignIn bool
+	Google bool
 
 	// Consent page.
 	Consent    bool

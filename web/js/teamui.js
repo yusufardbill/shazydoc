@@ -209,9 +209,9 @@ function manageView() {
         act(submit, async () => {
           await ctx.api('POST', `${base}/invites`, { email: addr, role: role.value });
           await reloadManage();
-        }, `Invite sent to ${addr}.`);
+        }, `Invited ${addr}.`);
       } }, email, el('div', { class: 'acct-row' }, role, submit)),
-      el('p', { class: 'acct-text muted' }, 'Editors can write and move notes to Trash. Viewers can only read. Only you can delete notes forever.'));
+      el('p', { class: 'acct-text muted' }, 'People join by signing in with the Google account for the address you invite. Editors can write and move notes to Trash. Viewers can only read. Only you can delete notes forever.'));
     } else {
       box.append(el('p', { class: 'acct-text muted' }, 'Your plan doesn\'t include inviting people to this workspace.'));
     }

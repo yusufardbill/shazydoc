@@ -22,7 +22,7 @@ Clients that sign in with OAuth only need the server URL; no token to paste.
 
 1. Turn on sync in Shazydoc.
 2. In claude.ai, open **Settings**, **Connectors**, **Add custom connector**, and enter `https://shazydoc.cloud/mcp` (no client ID or secret needed).
-3. Select **Connect**. A Shazydoc page opens; sign in if asked (Google or an email link opened in the same browser).
+3. Select **Connect**. A Shazydoc page opens; sign in with Google if asked.
 4. Pick **Read-only**, **Propose only** or **Read & write** and select **Allow**.
 
 The Gemini app works the same way: in gemini.google.com, open **Connectors**, add a custom MCP server with `https://shazydoc.cloud/mcp`, leave Client ID and Client secret empty, and select **Next**.

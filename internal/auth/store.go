@@ -43,7 +43,7 @@ type Device struct {
 	LastSeenAt time.Time `json:"last_seen_at"`
 }
 
-// Store holds the SQL for accounts, sessions, devices and magic links.
+// Store holds the SQL for accounts, sessions and devices.
 type Store struct{ db *pgxpool.Pool }
 
 // NewStore wraps a pool.
@@ -52,47 +52,6 @@ func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
 // liveDevice is true for a device that isn't revoked and has a live session.
 const liveDevice = `d.revoked_at IS NULL AND EXISTS (
 	SELECT 1 FROM sessions s WHERE s.device_id = d.id AND s.revoked_at IS NULL AND s.expires_at > now())`
-
-func (st *Store) CreateMagicLink(ctx context.Context, email string, hash []byte, expires time.Time) error {
-	_, err := st.db.Exec(ctx, `INSERT INTO magic_links (token_hash, email, expires_at) VALUES ($1, $2, $3)`, hash, email, expires)
-	return err
-}
-
-// RecentMagicLinks counts links requested for email since t.
-func (st *Store) RecentMagicLinks(ctx context.Context, email string, since time.Time) (int, error) {
-	var n int
-	err := st.db.QueryRow(ctx, `SELECT count(*) FROM magic_links WHERE email = $1 AND created_at > $2`, email, since).Scan(&n)
-	return n, err
-}
-
-// MagicLinkValid reports whether hash belongs to an unused, unexpired link.
-func (st *Store) MagicLinkValid(ctx context.Context, hash []byte) (bool, error) {
-	var ok bool
-	err := st.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM magic_links
-		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now())`, hash).Scan(&ok)
-	return ok, err
-}
-
-// ConsumeMagicLink marks the link used and returns its email. It succeeds at
-// most once per link.
-func (st *Store) ConsumeMagicLink(ctx context.Context, hash []byte) (string, bool, error) {
-	var email string
-	err := st.db.QueryRow(ctx, `UPDATE magic_links SET used_at = now()
-		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING email`, hash).Scan(&email)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	return email, err == nil, err
-}
-
-// UserByEmail returns the user with email, creating the account if needed.
-func (st *Store) UserByEmail(ctx context.Context, email string) (User, error) {
-	var u User
-	err := st.db.QueryRow(ctx, `INSERT INTO users (email) VALUES ($1)
-		ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-		RETURNING id::text, email, name`, email).Scan(&u.ID, &u.Email, &u.Name)
-	return u, err
-}
 
 // UserForGoogle finds the user by Google subject, links an existing account
 // with the same (verified) email, or creates one.
@@ -259,8 +218,9 @@ func (st *Store) RevokeSession(ctx context.Context, hash []byte) error {
 	})
 }
 
-// Cleanup deletes old links and sessions and retires devices whose sessions
-// all expired.
+// Cleanup deletes old sessions and retires devices whose sessions all
+// expired. Nothing writes magic_links anymore (sign-in links by email are
+// gone); the first line clears what an older version left.
 func (st *Store) Cleanup(ctx context.Context) error {
 	_, err := st.db.Exec(ctx, `
 		DELETE FROM magic_links WHERE expires_at < now() - interval '1 day';

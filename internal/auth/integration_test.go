@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -23,17 +22,20 @@ import (
 // These tests need a real PostgreSQL. Set TEST_DATABASE_URL to a database
 // they may wipe, e.g. postgres://postgres:postgres@localhost:5432/shazydoc_test.
 
-type captureMailer struct{ sent chan Message }
-
-func (c captureMailer) Send(_ context.Context, m Message) error { c.sent <- m; return nil }
-
 type env struct {
-	t      *testing.T
-	pool   *pgxpool.Pool
-	svc    *Service
-	srv    *httptest.Server
-	mail   captureMailer
-	google *httptest.Server
+	t    *testing.T
+	pool *pgxpool.Pool
+	svc  *Service
+	srv  *httptest.Server
+	// claims is what the stand-in for Google's token endpoint answers for each
+	// authorization code.
+	claims map[string]googleClaims
+}
+
+type googleClaims struct {
+	Sub, Email, Name string
+	Unverified       bool
+	nonce, challenge string
 }
 
 func setup(t *testing.T) *env {
@@ -57,12 +59,30 @@ func setup(t *testing.T) *env {
 	if applied, err := db.Migrate(ctx, pool); err != nil || len(applied) != 0 {
 		t.Fatalf("second migrate should be a no-op: %v %v", applied, err)
 	}
-	e := &env{t: t, pool: pool, mail: captureMailer{sent: make(chan Message, 20)}}
+	e := &env{t: t, pool: pool, claims: map[string]googleClaims{}}
 	e.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.svc.ServeHTTP(w, r) }))
 	t.Cleanup(e.srv.Close)
 	cfg := Config{PublicURL: e.srv.URL, GoogleClientID: "client-1", GoogleClientSecret: "secret-1"}
-	e.svc = New(cfg, pool, e.mail, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e.svc = New(cfg, pool, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	google := httptest.NewServer(http.HandlerFunc(e.googleToken))
+	t.Cleanup(google.Close)
+	e.svc.google.tokenURL = google.URL
 	return e
+}
+
+// googleToken checks the exchange the way Google does (secret and PKCE).
+func (e *env) googleToken(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	c, ok := e.claims[r.PostForm.Get("code")]
+	sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+	if !ok || r.PostForm.Get("client_secret") != "secret-1" || base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"id_token": idToken(map[string]any{
+		"iss": "https://accounts.google.com", "aud": "client-1", "exp": time.Now().Unix() + 300,
+		"sub": c.Sub, "email": c.Email, "email_verified": !c.Unverified, "name": c.Name, "nonce": c.nonce,
+	})})
 }
 
 // browser keeps its own cookies (the __Host- cookie is Secure, which Go's
@@ -127,60 +147,39 @@ func (b *browser) me() meResponse {
 	return m
 }
 
-func (b *browser) requestLink(email string) *http.Response {
-	return b.do(http.MethodPost, "/api/auth/magic-link", strings.NewReader(`{"email":"`+email+`"}`), map[string]string{"Content-Type": "application/json"})
-}
-
-var linkRe = regexp.MustCompile(`/auth/verify\?token=([A-Za-z0-9_-]{43})`)
-
-func (e *env) nextLink() string {
-	e.t.Helper()
-	select {
-	case m := <-e.mail.sent:
-		match := linkRe.FindStringSubmatch(m.Text)
-		if match == nil {
-			e.t.Fatalf("no link in email: %q", m.Text)
-		}
-		return match[1]
-	case <-time.After(3 * time.Second):
-		e.t.Fatal("no email sent")
+// startGoogle opens /auth/google/start and returns the state and a code the
+// token endpoint will answer with c.
+func (b *browser) startGoogle(c googleClaims) (state, code string) {
+	b.e.t.Helper()
+	resp := b.do(http.MethodGet, "/auth/google/start", nil, nil)
+	loc, _ := url.Parse(resp.Header.Get("Location"))
+	q := loc.Query()
+	if resp.StatusCode != http.StatusFound || q.Get("code_challenge_method") != "S256" || q.Get("state") == "" || q.Get("redirect_uri") != b.e.srv.URL+"/auth/google/callback" {
+		b.e.t.Fatalf("start: %d %s", resp.StatusCode, loc)
 	}
-	return ""
+	c.nonce, c.challenge = q.Get("nonce"), q.Get("code_challenge")
+	code = newToken()
+	b.e.claims[code] = c
+	return q.Get("state"), code
 }
 
-func (e *env) noMail() {
-	select {
-	case m := <-e.mail.sent:
-		e.t.Fatalf("unexpected email to %s", m.To)
-	case <-time.After(200 * time.Millisecond):
-	}
+func (b *browser) callback(query string) *http.Response {
+	return b.do(http.MethodGet, "/auth/google/callback?"+query, nil, nil)
 }
 
-func (b *browser) confirm(token string) *http.Response {
-	return b.do(http.MethodPost, "/auth/verify", strings.NewReader("token="+token), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+// google goes through the whole sign-in and returns where it ended.
+func (b *browser) google(c googleClaims) string {
+	b.e.t.Helper()
+	state, code := b.startGoogle(c)
+	return b.callback("code=" + code + "&state=" + state).Header.Get("Location")
 }
 
 func (b *browser) signIn(email string) {
 	b.e.t.Helper()
-	if resp := b.requestLink(email); resp.StatusCode != http.StatusAccepted {
-		b.e.t.Fatalf("request link: %d %s", resp.StatusCode, readBody(resp))
-	}
-	resp := b.confirm(b.e.nextLink())
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?account=signed-in" {
-		b.e.t.Fatalf("confirm: %d %s", resp.StatusCode, readBody(resp))
+	if to := b.google(googleClaims{Sub: "sub-" + email, Email: email}); to != "/?account=signed-in" {
+		b.e.t.Fatalf("sign in as %s went to %s", email, to)
 	}
 	b.me()
-}
-
-// signInDirect skips the email (and its per-address limit) by creating the
-// link in the database.
-func (b *browser) signInDirect(email string) {
-	b.e.t.Helper()
-	tok := newToken()
-	if err := b.e.svc.store.CreateMagicLink(context.Background(), email, hashToken(tok), time.Now().Add(time.Minute)); err != nil {
-		b.e.t.Fatal(err)
-	}
-	b.signInWith(tok)
 }
 
 const (
@@ -190,51 +189,27 @@ const (
 	uaLinux   = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
 )
 
-func TestMagicLinkFlow(t *testing.T) {
+func TestSignInAndOut(t *testing.T) {
 	e := setup(t)
 	b := e.browser(uaMac)
-
 	if m := b.me(); m.User != nil {
 		t.Fatal("should start signed out")
 	}
-	if resp := b.requestLink("Ucup@Example.com"); resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("request: %d", resp.StatusCode)
+	state, code := b.startGoogle(googleClaims{Sub: "g-1", Email: "Ucup@Example.com", Name: "Ucup"})
+	resp := b.callback("code=" + code + "&state=" + state)
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?account=signed-in" {
+		t.Fatalf("callback: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	tok := e.nextLink()
-
-	// The emailed link opens a confirm page and does not use the token up.
-	for i := 0; i < 2; i++ {
-		resp := b.do(http.MethodGet, "/auth/verify?token="+tok, nil, nil)
-		body := readBody(resp)
-		if resp.StatusCode != 200 || !strings.Contains(body, `action="/auth/verify"`) || !strings.Contains(body, "Chrome on macOS") {
-			t.Fatalf("confirm page: %d %s", resp.StatusCode, body)
-		}
-		if !strings.Contains(resp.Header.Get("Content-Security-Policy"), "form-action 'self'") {
-			t.Fatal("confirm page needs its own CSP")
-		}
-	}
-	resp := b.confirm(tok)
-	if resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("confirm: %d %s", resp.StatusCode, readBody(resp))
-	}
-	sc := resp.Header.Get("Set-Cookie")
-	for _, want := range []string{"__Host-sd_session=", "HttpOnly", "Secure", "SameSite=Lax", "Path=/"} {
+	sc := strings.Join(resp.Header.Values("Set-Cookie"), "\n")
+	sc = sc[strings.Index(sc, sessionCookie+"="):]
+	for _, want := range []string{"HttpOnly", "Secure", "SameSite=Lax", "Path=/"} {
 		if !strings.Contains(sc, want) {
 			t.Errorf("cookie missing %q: %s", want, sc)
 		}
 	}
 	m := b.me()
-	if m.User == nil || m.User.Email != "ucup@example.com" || m.Pending || len(m.Devices) != 1 || m.Devices[0].Name != "Chrome on macOS" || m.Devices[0].ID != m.DeviceID {
+	if m.User == nil || m.User.Email != "ucup@example.com" || m.User.Name != "Ucup" || m.Pending || len(m.Devices) != 1 || m.Devices[0].Name != "Chrome on macOS" || m.Devices[0].ID != m.DeviceID {
 		t.Fatalf("me: %+v", m)
-	}
-
-	// Single use.
-	other := e.browser(uaLinux)
-	if resp := other.confirm(tok); resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("reused token: %d", resp.StatusCode)
-	}
-	if resp := other.do(http.MethodGet, "/auth/verify?token="+tok, nil, nil); resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("used link page: %d", resp.StatusCode)
 	}
 
 	// Sign out ends the session on the server.
@@ -248,54 +223,86 @@ func TestMagicLinkFlow(t *testing.T) {
 	}
 }
 
-func TestExpiredLink(t *testing.T) {
+// Sign-in by email is gone: no route for it, not even for a link that an
+// older version stored and that hasn't expired yet.
+func TestNoSignInByEmail(t *testing.T) {
 	e := setup(t)
 	tok := newToken()
-	if err := e.svc.store.CreateMagicLink(context.Background(), "a@example.com", hashToken(tok), time.Now().Add(-time.Second)); err != nil {
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO magic_links (token_hash, email, expires_at) VALUES ($1, 'a@example.com', now() + interval '15 minutes')`, hashToken(tok)); err != nil {
 		t.Fatal(err)
 	}
-	if resp := e.browser(uaMac).confirm(tok); resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("expired link: %d", resp.StatusCode)
+	b := e.browser(uaMac)
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	for _, r := range []*http.Response{
+		b.do(http.MethodPost, "/api/auth/magic-link", strings.NewReader(`{"email":"a@example.com"}`), map[string]string{"Content-Type": "application/json"}),
+		b.do(http.MethodGet, "/auth/verify?token="+tok, nil, nil),
+		b.do(http.MethodPost, "/auth/verify", strings.NewReader("token="+tok), form),
+		b.do(http.MethodPost, "/auth/dev", strings.NewReader("email=a@example.com"), form),
+	} {
+		if r.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s: %d", r.Request.Method, r.Request.URL.Path, r.StatusCode)
+		}
 	}
-	if err := e.svc.store.Cleanup(context.Background()); err != nil {
-		t.Fatal(err)
+	if m := b.me(); m.User != nil {
+		t.Fatal("signed in without Google")
 	}
 }
 
-func TestMagicLinkRequestLimits(t *testing.T) {
+// An account from the time of sign-in links has no google_sub. The first
+// Google sign-in with the same address must open that same account, with its
+// notes and workspaces, and must not make a second one.
+func TestGoogleOpensAccountFromEmailSignIn(t *testing.T) {
 	e := setup(t)
+	ctx := context.Background()
+	var id, ws string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO users (email) VALUES ('old@example.com') RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO notes (user_id, id, title, content_md, updated_at, version) VALUES ($1, 'note-0001', 'Mine', '# Mine', now(), 1)`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `INSERT INTO workspaces (name, owner_id, plan) VALUES ('Team', $1, 'pro_team') RETURNING id::text`, id).Scan(&ws); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')`, ws, id); err != nil {
+		t.Fatal(err)
+	}
+
+	// An address Google hasn't verified proves nothing and links nothing.
+	stranger := e.browser(uaLinux)
+	if to := stranger.google(googleClaims{Sub: "g-evil", Email: "old@example.com", Unverified: true}); to != "/?account=error" || stranger.me().User != nil {
+		t.Fatalf("unverified address: %s", to)
+	}
+	var sub *string
+	if err := e.pool.QueryRow(ctx, `SELECT google_sub FROM users WHERE id = $1`, id).Scan(&sub); err != nil || sub != nil {
+		t.Fatalf("google_sub after an unverified address: %v %v", sub, err)
+	}
+
 	b := e.browser(uaMac)
-	// Per email: 3 links per 15 minutes, then quietly nothing (same answer).
-	for i := 0; i < 4; i++ {
-		resp := b.requestLink("limit@example.com")
-		if body := readBody(resp); resp.StatusCode != http.StatusAccepted || !strings.Contains(body, `"ok":true`) {
-			t.Fatalf("request %d: %d %s", i, resp.StatusCode, body)
+	for range 2 { // the first links the account, the second finds it by google_sub
+		if to := b.google(googleClaims{Sub: "g-old", Email: "Old@Example.com", Name: "Old User"}); to != "/?account=signed-in" {
+			t.Fatalf("sign in: %s", to)
 		}
-		if i < 3 {
-			e.nextLink()
+		sess, _, err := e.svc.store.SessionByToken(ctx, hashToken(b.cookies[sessionCookie]))
+		if err != nil || sess.ID != id || sess.Name != "Old User" {
+			t.Fatalf("signed in to %+v (%v), want account %s", sess, err, id)
 		}
 	}
-	e.noMail()
-	// Per IP: 10 requests per 15 minutes.
-	for i := 0; i < 6; i++ {
-		b.requestLink("other" + string(rune('a'+i)) + "@example.com")
+	var users, notes, member int
+	if err := e.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM users),
+		(SELECT count(*) FROM notes n JOIN users u ON u.id = n.user_id WHERE u.google_sub = 'g-old'),
+		(SELECT count(*) FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE u.google_sub = 'g-old')`).Scan(&users, &notes, &member); err != nil {
+		t.Fatal(err)
 	}
-	if resp := b.requestLink("one-more@example.com"); resp.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("IP limit: %d", resp.StatusCode)
-	}
-	// Bad input.
-	if resp := e.browser(uaLinux).requestLink("not-an-email"); resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("bad email: %d", resp.StatusCode)
+	if users != 1 || notes != 1 || member != 1 {
+		t.Fatalf("users %d, notes %d, memberships %d; want 1 of each", users, notes, member)
 	}
 }
 
 func TestCSRF(t *testing.T) {
 	e := setup(t)
 	b := e.browser(uaMac)
-	if resp := b.requestLink("x@example.com"); resp.StatusCode != http.StatusAccepted {
-		t.Fatal(resp.StatusCode)
-	}
-	b.signInWith(e.nextLink())
+	b.signIn("x@example.com")
 
 	if resp := b.do(http.MethodPost, "/api/auth/logout", nil, map[string]string{"Origin": "https://evil.example.com"}); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("foreign origin: %d", resp.StatusCode)
@@ -313,42 +320,22 @@ func TestCSRF(t *testing.T) {
 	if m := b.me(); m.User == nil {
 		t.Fatal("blocked requests must not sign out")
 	}
-	if resp := b.do(http.MethodPost, "/api/auth/magic-link", strings.NewReader(`{"email":"y@example.com"}`), map[string]string{"Origin": "https://evil.example.com"}); resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("cross-site link request: %d", resp.StatusCode)
-	}
 }
 
-// A real browser posts the confirm form with "Origin: null" because every
-// response sets Referrer-Policy: no-referrer.
-func TestConfirmWithNullOrigin(t *testing.T) {
+// A real browser posts a form with "Origin: null" because every response sets
+// Referrer-Policy: no-referrer. Then Sec-Fetch-Site decides.
+func TestNullOrigin(t *testing.T) {
 	e := setup(t)
 	b := e.browser(uaMac)
-	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": "null"}
-
-	if resp := b.requestLink("n@example.com"); resp.StatusCode != http.StatusAccepted {
-		t.Fatal(resp.StatusCode)
+	b.signIn("n@example.com")
+	for site, want := range map[string]int{"cross-site": http.StatusForbidden, "same-site": http.StatusForbidden, "": http.StatusForbidden} {
+		if resp := b.do(http.MethodPost, "/api/auth/logout", nil, map[string]string{"Origin": "null", "Sec-Fetch-Site": site}); resp.StatusCode != want {
+			t.Fatalf("null origin, %q: %d", site, resp.StatusCode)
+		}
 	}
-	tok := e.nextLink()
-	form["Sec-Fetch-Site"] = "cross-site"
-	if resp := b.do(http.MethodPost, "/auth/verify", strings.NewReader("token="+tok), form); resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("null origin, cross-site: %d", resp.StatusCode)
+	if resp := b.do(http.MethodPost, "/api/auth/logout", nil, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("null origin, same-origin: %d", resp.StatusCode)
 	}
-	form["Sec-Fetch-Site"] = "same-origin"
-	resp := b.do(http.MethodPost, "/auth/verify", strings.NewReader("token="+tok), form)
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?account=signed-in" {
-		t.Fatalf("null origin, same-origin: %d %s", resp.StatusCode, readBody(resp))
-	}
-	if m := b.me(); m.User == nil {
-		t.Fatal("not signed in")
-	}
-}
-
-func (b *browser) signInWith(token string) {
-	b.e.t.Helper()
-	if resp := b.confirm(token); resp.StatusCode != http.StatusSeeOther {
-		b.e.t.Fatalf("confirm: %d", resp.StatusCode)
-	}
-	b.me()
 }
 
 func TestSessionRotation(t *testing.T) {
@@ -374,12 +361,12 @@ func TestDeviceLimitAndRevoke(t *testing.T) {
 	e := setup(t)
 	const email = "devices@example.com"
 	mac, phone, win, linux := e.browser(uaMac), e.browser(uaIPhone), e.browser(uaWindows), e.browser(uaLinux)
-	mac.signInDirect(email)
-	phone.signInDirect(email)
-	win.signInDirect(email)
+	mac.signIn(email)
+	phone.signIn(email)
+	win.signIn(email)
 
 	// 4th device: signed in but pending, can only manage devices.
-	linux.signInDirect(email)
+	linux.signIn(email)
 	m := linux.me()
 	if !m.Pending || len(m.Devices) != 3 || m.DeviceID != "" {
 		t.Fatalf("4th device should be pending: %+v", m)
@@ -406,7 +393,7 @@ func TestDeviceLimitAndRevoke(t *testing.T) {
 
 	// Another user can't revoke these devices (anti-IDOR).
 	stranger := e.browser(uaMac)
-	stranger.signInDirect("stranger@example.com")
+	stranger.signIn("stranger@example.com")
 	if resp := stranger.do(http.MethodDelete, "/api/devices/"+m.DeviceID, nil, nil); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("foreign device revoke: %d", resp.StatusCode)
 	}
@@ -439,11 +426,11 @@ func TestPlanDeviceLimit(t *testing.T) {
 		return MaxDevices, nil
 	})
 	mac, phone := e.browser(uaMac), e.browser(uaIPhone)
-	mac.signInDirect("free@example.com")
+	mac.signIn("free@example.com")
 	if m := mac.me(); m.Pending || m.MaxDevices != 1 {
 		t.Fatalf("first device: %+v", m)
 	}
-	phone.signInDirect("free@example.com")
+	phone.signIn("free@example.com")
 	if m := phone.me(); !m.Pending || m.MaxDevices != 1 {
 		t.Fatalf("second device should wait: %+v", m)
 	}
@@ -461,84 +448,46 @@ func TestPlanDeviceLimit(t *testing.T) {
 
 func TestGoogleSignIn(t *testing.T) {
 	e := setup(t)
-	var nonce, challenge string
-	sub := "google-sub-1"
-	e.google = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-		if r.PostForm.Get("code") != "good-code" || r.PostForm.Get("client_secret") != "secret-1" ||
-			base64.RawURLEncoding.EncodeToString(sum[:]) != challenge {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"id_token": idToken(map[string]any{
-			"iss": "https://accounts.google.com", "aud": "client-1", "exp": time.Now().Unix() + 300,
-			"sub": sub, "email": "Linked@Example.com", "email_verified": true, "name": "Linked User", "nonce": nonce,
-		})})
-	}))
-	t.Cleanup(e.google.Close)
-	e.svc.google.tokenURL = e.google.URL
-
-	// An account that already exists from a magic link gets linked.
-	e.browser(uaMac).signIn("linked@example.com")
-
+	user := googleClaims{Sub: "google-sub-1", Email: "Linked@Example.com", Name: "Linked User"}
 	b := e.browser(uaWindows)
 	if body := readBody(b.do(http.MethodGet, "/api/config", nil, nil)); !strings.Contains(body, `"google":true`) {
 		t.Fatalf("config: %s", body)
 	}
-	start := func() url.Values {
-		resp := b.do(http.MethodGet, "/auth/google/start", nil, nil)
-		loc, _ := url.Parse(resp.Header.Get("Location"))
-		q := loc.Query()
-		if resp.StatusCode != http.StatusFound || q.Get("code_challenge_method") != "S256" || q.Get("state") == "" || q.Get("redirect_uri") != e.srv.URL+"/auth/google/callback" {
-			t.Fatalf("start: %d %s", resp.StatusCode, loc)
-		}
-		nonce, challenge = q.Get("nonce"), q.Get("code_challenge")
-		return q
-	}
 
 	// Wrong state is refused, and the attempt cookie is gone afterwards.
-	start()
-	resp := b.do(http.MethodGet, "/auth/google/callback?code=good-code&state=wrong", nil, nil)
-	if resp.Header.Get("Location") != "/?account=error" || b.me().User != nil {
-		t.Fatalf("wrong state: %s", resp.Header.Get("Location"))
+	state, code := b.startGoogle(user)
+	if to := b.callback("code=" + code + "&state=wrong").Header.Get("Location"); to != "/?account=error" || b.me().User != nil {
+		t.Fatalf("wrong state: %s", to)
+	}
+	if to := b.callback("code=" + code + "&state=" + state).Header.Get("Location"); to != "/?account=error" {
+		t.Fatalf("second try with the same attempt: %s", to)
 	}
 
-	q := start()
-	resp = b.do(http.MethodGet, "/auth/google/callback?code=good-code&state="+q.Get("state"), nil, nil)
-	if resp.Header.Get("Location") != "/?account=signed-in" {
-		t.Fatalf("callback: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	state, code = b.startGoogle(user)
+	if to := b.callback("code=" + code + "&state=" + state).Header.Get("Location"); to != "/?account=signed-in" {
+		t.Fatalf("callback: %s", to)
 	}
-	m := b.me()
-	if m.User == nil || m.User.Email != "linked@example.com" || len(m.Devices) != 2 {
+	if m := b.me(); m.User == nil || m.User.Email != "linked@example.com" || len(m.Devices) != 1 {
 		t.Fatalf("me after google: %+v", m)
 	}
-
 	// Replaying the callback (cookie already used) fails.
-	resp = b.do(http.MethodGet, "/auth/google/callback?code=good-code&state="+q.Get("state"), nil, nil)
-	if resp.Header.Get("Location") != "/?account=error" {
-		t.Fatalf("replayed callback: %s", resp.Header.Get("Location"))
+	if to := b.callback("code=" + code + "&state=" + state).Header.Get("Location"); to != "/?account=error" {
+		t.Fatalf("replayed callback: %s", to)
 	}
 
 	// User cancelled at Google.
-	q = start()
-	resp = e.browser(uaLinux).do(http.MethodGet, "/auth/google/callback?error=access_denied&state="+q.Get("state"), nil, nil)
-	if resp.Header.Get("Location") != "/?account=error" {
-		t.Fatalf("cancel without the attempt cookie: %s", resp.Header.Get("Location"))
+	state, _ = b.startGoogle(user)
+	if to := e.browser(uaLinux).callback("error=access_denied&state=" + state).Header.Get("Location"); to != "/?account=error" {
+		t.Fatalf("cancel without the attempt cookie: %s", to)
 	}
-	resp = b.do(http.MethodGet, "/auth/google/callback?error=access_denied&state="+q.Get("state"), nil, nil)
-	if resp.Header.Get("Location") != "/?account=cancelled" {
-		t.Fatalf("cancel: %s", resp.Header.Get("Location"))
+	if to := b.callback("error=access_denied&state=" + state).Header.Get("Location"); to != "/?account=cancelled" {
+		t.Fatalf("cancel: %s", to)
 	}
 
 	// The same email with a different Google account is refused.
-	sub = "google-sub-2"
-	c := e.browser(uaIPhone)
-	b = c
-	q = start()
-	resp = c.do(http.MethodGet, "/auth/google/callback?code=good-code&state="+q.Get("state"), nil, nil)
-	if resp.Header.Get("Location") != "/?account=google-conflict" {
-		t.Fatalf("conflict: %s", resp.Header.Get("Location"))
+	user.Sub = "google-sub-2"
+	if to := e.browser(uaIPhone).google(user); to != "/?account=google-conflict" {
+		t.Fatalf("conflict: %s", to)
 	}
 }
 
@@ -568,7 +517,7 @@ func TestIdentify(t *testing.T) {
 		t.Fatalf("signed out: %d", code)
 	}
 	mac := e.browser(uaMac)
-	mac.signInDirect(email)
+	mac.signIn(email)
 	if u, code := identify(mac, false, "", ""); code != 0 || u.Email != email || u.ID == "" {
 		t.Fatalf("read with a session: %d %+v", code, u)
 	}
@@ -583,10 +532,10 @@ func TestIdentify(t *testing.T) {
 	}
 	// A browser waiting for a device slot can't sync.
 	for _, ua := range []string{uaIPhone, uaWindows} {
-		e.browser(ua).signInDirect(email)
+		e.browser(ua).signIn(email)
 	}
 	linux := e.browser(uaLinux)
-	linux.signInDirect(email)
+	linux.signIn(email)
 	if _, code := identify(linux, false, "", ""); code != http.StatusForbidden {
 		t.Fatalf("pending session: %d", code)
 	}
@@ -604,13 +553,8 @@ func TestSignInReturnsToOAuth(t *testing.T) {
 	if b.cookies[nextCookie] == "" {
 		t.Fatal("no next cookie")
 	}
-	tok := newToken()
-	if err := b.e.svc.store.CreateMagicLink(context.Background(), "oauth@example.com", hashToken(tok), time.Now().Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	resp := b.confirm(tok)
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != back {
-		t.Fatalf("after sign-in: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	if to := b.google(googleClaims{Sub: "g-oauth", Email: "oauth@example.com"}); to != back {
+		t.Fatalf("after sign-in: %q", to)
 	}
 	if _, ok := b.cookies[nextCookie]; ok {
 		t.Fatal("next cookie kept after use")

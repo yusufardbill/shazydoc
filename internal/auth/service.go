@@ -18,12 +18,10 @@ import (
 )
 
 const (
-	sessionCookie  = "__Host-sd_session"
-	oauthCookie    = "__Host-sd_oauth"
-	sessionTTL     = 30 * 24 * time.Hour
-	pendingTTL     = 15 * time.Minute
-	magicLinkTTL   = 15 * time.Minute
-	emailLinkLimit = 3 // links per email per magicLinkTTL
+	sessionCookie = "__Host-sd_session"
+	oauthCookie   = "__Host-sd_oauth"
+	sessionTTL    = 30 * 24 * time.Hour
+	pendingTTL    = 15 * time.Minute
 )
 
 // Service serves the account API (/api/...) and sign-in pages (/auth/...).
@@ -31,12 +29,13 @@ type Service struct {
 	cfg    Config
 	store  *Store
 	mailer Mailer
-	google *google
+	google *google // nil when it isn't configured (localhost only)
 	log    *slog.Logger
 	mux    *http.ServeMux
 
-	linkIP   *ratelimit.Limiter // magic link requests per IP
-	verifyIP *ratelimit.Limiter // link confirmations and Google callbacks per IP
+	canSignIn bool // Google, or the local sign-in of a devlogin build
+
+	signInIP *ratelimit.Limiter // Google callbacks per IP
 	now      func() time.Time
 
 	// deviceLimit is how many devices a user may sign in on (the plan's
@@ -68,15 +67,14 @@ func devicesText(n int) string {
 	return fmt.Sprintf("You're signed in on %d devices. Sign out of one first.", n)
 }
 
-// New builds the service. mailer may be nil: then SMTP is used when
-// configured, otherwise links are only logged (dev mode: FromEnv allows that
-// on localhost only).
+// New builds the service. mailer may be nil: then SMTP is used when it is
+// configured, otherwise no email goes out.
 func New(cfg Config, pool *pgxpool.Pool, mailer Mailer, log *slog.Logger) *Service {
 	if mailer == nil {
 		if cfg.SMTP.Host != "" {
 			mailer = cfg.SMTP
 		} else {
-			mailer = LogMailer{Log: log}
+			mailer = noMailer{log: log}
 		}
 	}
 	s := &Service{
@@ -85,20 +83,19 @@ func New(cfg Config, pool *pgxpool.Pool, mailer Mailer, log *slog.Logger) *Servi
 		mailer:   mailer,
 		log:      log,
 		mux:      http.NewServeMux(),
-		linkIP:   ratelimit.New(10, 15*time.Minute),
-		verifyIP: ratelimit.New(30, 15*time.Minute),
+		signInIP: ratelimit.New(30, 15*time.Minute),
 		now:      time.Now,
 	}
+	m := s.mux
 	if cfg.GoogleEnabled() {
 		s.google = newGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.PublicURL)
+		m.HandleFunc("GET /auth/google/start", s.handleGoogleStart)
+		m.HandleFunc("GET /auth/google/callback", s.handleGoogleCallback)
+		s.canSignIn = true
+	} else {
+		s.canSignIn = s.addDevLogin(m)
 	}
-	m := s.mux
 	m.HandleFunc("GET /api/config", s.handleConfig)
-	m.HandleFunc("POST /api/auth/magic-link", s.mutation(s.handleMagicLink))
-	m.HandleFunc("GET /auth/verify", s.handleVerifyPage)
-	m.HandleFunc("POST /auth/verify", s.mutation(s.handleVerify))
-	m.HandleFunc("GET /auth/google/start", s.handleGoogleStart)
-	m.HandleFunc("GET /auth/google/callback", s.handleGoogleCallback)
 	m.HandleFunc("GET /api/me", s.handleMe)
 	m.HandleFunc("POST /api/auth/logout", s.mutation(s.withSession(true, s.handleLogout)))
 	m.HandleFunc("POST /api/devices/activate", s.mutation(s.withSession(true, s.handleActivate)))
@@ -109,7 +106,10 @@ func New(cfg Config, pool *pgxpool.Pool, mailer Mailer, log *slog.Logger) *Servi
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
 
-// RunCleanup deletes expired links and sessions every hour until ctx ends.
+// CanSignIn reports whether /auth/google/start works.
+func (s *Service) CanSignIn() bool { return s.canSignIn }
+
+// RunCleanup deletes expired sessions every hour until ctx ends.
 func (s *Service) RunCleanup(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -150,8 +150,8 @@ func Disabled(adminContact string) http.Handler {
 	})
 }
 
-// SendMail sends an email through the configured mailer (SMTP, or the log
-// in dev mode). Other packages use it for notices such as workspace invites.
+// SendMail sends an email through the configured mailer. Other packages use it
+// for notices such as workspace invites; sign-in never sends one.
 func (s *Service) SendMail(ctx context.Context, to, subject, text string) error {
 	return s.mailer.Send(ctx, Message{To: to, Subject: subject, Text: text})
 }
@@ -356,126 +356,10 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request, u User) (pendin
 // ---------- handlers ----------
 
 func (s *Service) handleConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"accounts": true, "google": s.google != nil, "admin_contact": s.cfg.AdminContact})
-}
-
-// handleMagicLink always answers the same way for valid input, whether or not
-// an account exists, so it can't be used to find out who has an account.
-func (s *Service) handleMagicLink(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Email string `json:"email"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		jsonError(w, http.StatusBadRequest, "invalid request")
-		return
-	}
-	email, ok := normalizeEmail(in.Email)
-	if !ok {
-		jsonError(w, http.StatusBadRequest, "Enter a valid email address.")
-		return
-	}
-	if !s.linkIP.Allow(s.clientIP(r)) {
-		jsonError(w, http.StatusTooManyRequests, "Too many sign-in requests. Try again in a few minutes.")
-		return
-	}
-	sent := map[string]bool{"ok": true}
-	ctx := r.Context()
-	n, err := s.store.RecentMagicLinks(ctx, email, s.now().Add(-magicLinkTTL))
-	if err != nil {
-		s.log.Error("count magic links", "err", err)
-		jsonError(w, http.StatusInternalServerError, "something went wrong")
-		return
-	}
-	if n >= emailLinkLimit {
-		// Quietly skip: the answer must not differ by address.
-		writeJSON(w, http.StatusAccepted, sent)
-		return
-	}
-	tok := newToken()
-	if err := s.store.CreateMagicLink(ctx, email, hashToken(tok), s.now().Add(magicLinkTTL)); err != nil {
-		s.log.Error("create magic link", "err", err)
-		jsonError(w, http.StatusInternalServerError, "something went wrong")
-		return
-	}
-	msg := Message{
-		To:      email,
-		Subject: "Sign in to Shazydoc",
-		Text: "Hi,\n\nUse this link to sign in to Shazydoc. It works once and expires in 15 minutes.\n\n" +
-			s.cfg.PublicURL + "/auth/verify?token=" + tok + "\n\n" +
-			"If you didn't ask for this, you can ignore this email. Nobody can sign in without the link.\n",
-	}
-	// Send in the background so the response time doesn't depend on the
-	// mail server.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := s.mailer.Send(ctx, msg); err != nil {
-			s.log.Error("send magic link", "err", err)
-		}
-	}()
-	writeJSON(w, http.StatusAccepted, sent)
-}
-
-func (s *Service) handleVerifyPage(w http.ResponseWriter, r *http.Request) {
-	tok := r.URL.Query().Get("token")
-	if !wellFormed(tok) {
-		linkExpiredPage(w)
-		return
-	}
-	ok, err := s.store.MagicLinkValid(r.Context(), hashToken(tok))
-	if err != nil {
-		s.log.Error("check magic link", "err", err)
-		http.Error(w, "something went wrong", http.StatusInternalServerError)
-		return
-	}
-	if !ok {
-		linkExpiredPage(w)
-		return
-	}
-	renderPage(w, http.StatusOK, page{
-		Title: "Sign in to Shazydoc",
-		Text:  "You're signing in on " + deviceName(r.UserAgent()) + ". Your local notes stay in this browser.",
-		Token: tok,
-	})
-}
-
-func (s *Service) handleVerify(w http.ResponseWriter, r *http.Request) {
-	if !s.verifyIP.Allow(s.clientIP(r)) {
-		renderPage(w, http.StatusTooManyRequests, page{Title: "Too many attempts", Text: "Wait a few minutes and try the link again."})
-		return
-	}
-	tok := r.PostFormValue("token")
-	if !wellFormed(tok) {
-		linkExpiredPage(w)
-		return
-	}
-	email, ok, err := s.store.ConsumeMagicLink(r.Context(), hashToken(tok))
-	if err != nil {
-		s.log.Error("consume magic link", "err", err)
-		http.Error(w, "something went wrong", http.StatusInternalServerError)
-		return
-	}
-	if !ok {
-		linkExpiredPage(w)
-		return
-	}
-	u, err := s.store.UserByEmail(r.Context(), email)
-	if err == nil {
-		_, err = s.signIn(w, r, u)
-	}
-	if err != nil {
-		s.log.Error("magic link sign-in", "err", err)
-		http.Error(w, "something went wrong", http.StatusInternalServerError)
-		return
-	}
-	s.afterSignIn(w, r)
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": true, "google": s.canSignIn, "admin_contact": s.cfg.AdminContact})
 }
 
 func (s *Service) handleGoogleStart(w http.ResponseWriter, r *http.Request) {
-	if s.google == nil {
-		http.NotFound(w, r)
-		return
-	}
 	a := newAttempt()
 	setCookie(w, oauthCookie, a.cookieValue(), 10*time.Minute)
 	w.Header().Set("Cache-Control", "no-store")
@@ -483,17 +367,13 @@ func (s *Service) handleGoogleStart(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
-	if s.google == nil {
-		http.NotFound(w, r)
-		return
-	}
 	fail := func(reason string, err error) {
 		if err != nil {
 			s.log.Warn("google sign-in failed", "reason", reason, "err", err)
 		}
 		http.Redirect(w, r, "/?account="+reason, http.StatusSeeOther)
 	}
-	if !s.verifyIP.Allow(s.clientIP(r)) {
+	if !s.signInIP.Allow(s.clientIP(r)) {
 		fail("error", errors.New("rate limited"))
 		return
 	}

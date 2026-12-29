@@ -604,11 +604,10 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			h.cfg.RememberNext(w, "/oauth/authorize?"+r.URL.RawQuery)
 		}
 		h.oauthPage(w, http.StatusOK, oauthPage{
-			Title:   "Sign in to connect " + a.Client.Name,
-			Text:    "Sign in to Shazydoc first. You'll come back here to choose what " + a.Client.Name + " can do.",
-			SignIn:  true,
-			Google:  h.cfg.GoogleSignIn,
-			EmailNo: "If you sign in with an email link, open the link in this browser.",
+			Title:  "Sign in to connect " + a.Client.Name,
+			Text:   "Sign in to Shazydoc first. You'll come back here to choose what " + a.Client.Name + " can do.",
+			SignIn: true,
+			Google: h.cfg.GoogleSignIn,
 		})
 		return
 	}

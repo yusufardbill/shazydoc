@@ -1,5 +1,5 @@
 // Package auth implements accounts, sessions and devices (milestone M2):
-// Magic Link and Google sign-in, session cookies, CSRF and the device limit.
+// Google sign-in, session cookies, CSRF and the device limit.
 package auth
 
 import (
@@ -61,10 +61,13 @@ func FromEnv(getenv func(string) string, port string) (Config, error) {
 	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
 		return c, errors.New("set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither")
 	}
-	// Without SMTP the sign-in links go to the log (LogMailer), where anyone
-	// who can read it could sign in as someone else. Only fine on a laptop.
-	if c.SMTP.Host == "" && !isLoopback(u.Hostname()) {
-		return c, errors.New("SMTP_HOST is required when PUBLIC_URL isn't localhost: without it, sign-in links would be written to the log")
+	if !isLoopback(u.Hostname()) {
+		if devLoginBuild {
+			return c, errors.New("this binary was built with -tags devlogin, which is for localhost only: build it without the tag")
+		}
+		if !c.GoogleEnabled() {
+			return c, errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required when PUBLIC_URL isn't localhost: Google is the only way to sign in")
+		}
 	}
 	if c.SMTP.Host != "" {
 		if c.SMTP.From == "" {

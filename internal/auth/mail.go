@@ -28,30 +28,13 @@ type Mailer interface {
 	Send(ctx context.Context, m Message) error
 }
 
-// LogMailer writes emails to the log instead of sending them (local dev).
-// Never use it in production: the log would contain sign-in links.
-type LogMailer struct{ Log *slog.Logger }
+// noMailer stands in when SMTP isn't configured. It logs that an email wasn't
+// sent, without the address or the text.
+type noMailer struct{ log *slog.Logger }
 
-func (l LogMailer) Send(_ context.Context, m Message) error {
-	l.Log.Warn("email not sent (dev mailer)", "to", m.To, "subject", m.Subject, "body", m.Text)
-	// The body attribute is quoted with escaped newlines, so a link copied
-	// from it can pick up a trailing "\n". Log each link on its own.
-	for _, link := range links(m.Text) {
-		l.Log.Warn("dev mailer link: open it in the browser", "to", m.To, "link", link)
-	}
+func (n noMailer) Send(_ context.Context, m Message) error {
+	n.log.Warn("email not sent: SMTP_HOST is not set", "subject", m.Subject)
 	return nil
-}
-
-// links returns the lines of text that are bare http(s) URLs.
-func links(text string) []string {
-	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if (strings.HasPrefix(line, "https://") || strings.HasPrefix(line, "http://")) && !strings.ContainsAny(line, " \t\"") {
-			out = append(out, line)
-		}
-	}
-	return out
 }
 
 // SMTPMailer sends through an SMTP server. TLS is "starttls" (port 587) or

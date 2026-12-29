@@ -27,12 +27,12 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 | `DATABASE_URL` | yes | Internal Connection URL from step 2. Setting it turns accounts on. |
 | `PUBLIC_URL` | yes | `https://shazydoc.cloud` (no trailing path). Used for links in emails, the Google OAuth redirect, the CSRF origin check, link previews (`og:image`) and the MCP OAuth metadata (`https` needed for claude.ai connectors). |
 | `TRUST_PROXY` | yes behind Traefik | `true`, so rate limits use the client IP from `X-Forwarded-For`. Leave unset if the app is reachable without the proxy. |
-| `SMTP_HOST` | yes, unless `PUBLIC_URL` is localhost | Your SMTP server. Without it the server stops at startup, because sign-in links would end up in the logs, where anyone who can read them could sign in. On localhost it's optional and the links are logged. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes, unless `PUBLIC_URL` is localhost | Google is the only way to sign in, so the server stops at startup without them. OAuth client type **Web application**, authorized redirect URI `https://shazydoc.cloud/auth/google/callback`. On Google's **Audience** page the app must be **In production**: while it is in testing, only the test users you list can sign in. |
+| `SMTP_HOST` | no | Your SMTP server, used only to email workspace invites. Without it no email is sent; the invited person still sees the invite under Account after signing in. |
 | `SMTP_PORT` | no | Default `587` (STARTTLS) or `465` when `SMTP_TLS=tls`. |
 | `SMTP_TLS` | no | `starttls` (default) or `tls` (implicit TLS). |
-| `SMTP_USERNAME`, `SMTP_PASSWORD` | usually | SMTP credentials. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | usually, with `SMTP_HOST` | SMTP credentials. |
 | `SMTP_FROM` | with `SMTP_HOST` | Sender, e.g. `Shazydoc <no-reply@shazydoc.cloud>`. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Set both to show "Continue with Google". OAuth client type **Web application**, authorized redirect URI `https://shazydoc.cloud/auth/google/callback`. |
 | `MIGRATE_DATABASE_URL` | recommended | URL of the database owner role, used only to run migrations at startup. Set it when `DATABASE_URL` uses the limited app role (see "Database roles"). |
 | `REQUIRE_PLAN` | **yes, once you start granting plans** | `true` makes the big sync quota, share links and team workspaces need a plan (granted with `shazydoc plan grant`) or a listed email; everyone else gets the Free quota. Without it, empty `SYNC_ALLOWED_EMAILS` / `TEAM_ALLOWED_EMAILS` still mean everyone gets Pro Team features. |
 | `ADMIN_CONTACT_URL` | no | `https://…` or `mailto:…` for the Enterprise "Chat with Admin" button and the "Report" link on shared pages. Unset disables the button and hides the link. |
@@ -44,13 +44,32 @@ Without `DATABASE_URL` the app stays in local mode, so an existing deploy keeps 
 
 Cloud sync needs no extra service: it uses the same database. The migration adds the `notes` and `note_history` tables on the next deploy. In the app, open the Account drawer and press **Turn on sync**; it offers to download a backup of this browser's notes before uploading them.
 
-Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed with the same SMTP settings (the invited person also sees the invite in their Account drawer).
+Workspaces and the MCP server need nothing extra either: migration `0003_workspaces.sql` runs on the next deploy. Invites are emailed when SMTP is set. The invited person signs in with the Google account for that address and accepts under Account.
 
 **Live review counts (SSE).** Owners and editors keep one Server-Sent Events stream open at `/api/events`, so the sidebar's **AI review** count updates when an AI files a proposal or report, or someone decides one. Dokploy's Traefik streams responses by default, so there is nothing to set. If you add a compression or buffering middleware to this router, or another proxy (nginx) in front, make sure `/api/events` isn't buffered; the app sends `X-Accel-Buffering: no` and `Cache-Control: no-store`. The stream sends a heartbeat every 25 seconds and closes after 15 minutes (the browser reconnects and signs in again), so proxy idle timeouts of a minute or more are fine. The event hub lives in the app process: run **one replica**. Several replicas would need the events passed between them (Postgres `LISTEN/NOTIFY`), which isn't built; without it the counts still update on the next sync.
 
 Payments are on hold: no payment integration is built yet. It will use an official payment gateway, chosen later (see `docs/planning/phase-1.md` M5).
 
 Any SMTP provider works; the app only speaks plain SMTP. Put secrets in Dokploy's environment settings, never in the repo (`.env` files are git-ignored). Turn on GitHub secret scanning for the repository (Settings → Code security).
+
+### Upgrading from a version with sign-in links
+
+Older versions could also sign people in with a link sent by email. Those accounts open with the Google account that has the same address: the first Google sign-in links them, and notes and workspaces stay. An account whose address isn't a Google account can't sign in anymore (browsers that are signed in stay so until their session ends, at most 30 days). Before you upgrade, count the accounts that haven't used Google yet. This only reads:
+
+```sql
+BEGIN TRANSACTION READ ONLY;
+SELECT count(*) AS accounts,
+       count(*) FILTER (WHERE google_sub IS NULL) AS without_google,
+       count(*) FILTER (WHERE google_sub IS NULL AND email ~ '@(gmail|googlemail)\.com$') AS without_google_gmail,
+       count(*) FILTER (WHERE google_sub IS NULL AND email !~ '@(gmail|googlemail)\.com$') AS without_google_other,
+       count(*) FILTER (WHERE google_sub IS NULL AND email !~ '@(gmail|googlemail)\.com$' AND (
+           EXISTS (SELECT 1 FROM notes n WHERE n.user_id = u.id AND n.deleted_at IS NULL)
+           OR EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id))) AS other_with_notes_or_workspace
+FROM users u;
+ROLLBACK;
+```
+
+`without_google_gmail` will be fine. `without_google_other` may be: company addresses are often Google accounts, and anyone can [make a Google account for an existing address](https://support.google.com/accounts/answer/27441).
 
 ## Plans (set by an admin)
 

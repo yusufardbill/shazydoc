@@ -16,7 +16,7 @@ shazydoc/
 ├─ internal/
 │  ├─ core/                  # Pure Go: tag parser (later YAML frontmatter, RBAC logic)
 │  ├─ server/                # Static server, security headers, CSP nonce
-│  ├─ auth/                  # Accounts: magic link, Google sign-in, sessions, devices, mailer
+│  ├─ auth/                  # Accounts: Google sign-in, sessions, devices, mailer (workspace invites)
 │  ├─ db/                    # PostgreSQL pool & embedded SQL migrations
 │  └─ api/                   # (M3+) REST handlers: notes sync, billing, RBAC
 ├─ web/                      # Static frontend, embedded into the binary
